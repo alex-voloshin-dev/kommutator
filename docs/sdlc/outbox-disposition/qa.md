@@ -51,8 +51,10 @@ readiness safety warning from the expected object. The assertion was corrected
 to require that exact warning; no production code or safety behavior changed.
 The original failing log is retained alongside the successful run.
 
-`git diff v0.18.0` is empty for protocol `operations.ts` and CLI
-`mcp-projections.ts`; the tested strict operation schemas and projection functions
+At isolated component QA commit e9ed492, `git diff v0.18.0` is empty for protocol
+`operations.ts` and CLI `mcp-projections.ts`. Integration adds name-resolution
+presentation to the latter, but its compactStatus/statusHealthDetails functions
+and the strict operation schemas remain unchanged. The tested functions
 are byte-identical to released 0.18.0. This verifies schema/projection compatibility,
 not a running old vendor client across a real deployment.
 

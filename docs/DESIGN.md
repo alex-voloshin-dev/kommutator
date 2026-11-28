@@ -976,10 +976,11 @@ connection can still time out in existing `ipc.hello`; no hard lookup availabili
 identity bypass is promised. Existing hook timers, receipt meaning, retirement
 fences, board CAS, hub replay retention and disabled pruning are unchanged.
 
-### Proposed explicit blocked-outbox disposition (2026-11-28, pending review)
+### Explicit blocked-outbox disposition (0.19.0 candidate, 2026-11-28)
 
-This is a proposed recovery contract, not installed functionality. The design in
-`sdlc/outbox-disposition/tech-design.md` must pass review before implementation.
+This reviewed recovery contract is implemented in the 0.19.0 candidate. See
+`sdlc/outbox-disposition/tech-design.md` and its qualification reports; publication
+and local deployment are tracked separately in the release report.
 The current queue already skips error rows; disposition records an operator's
 decision to stop treating exact reconciled work as an active queue issue. It does
 not establish that the hub rejected every attempt or cancel a remote effect.
