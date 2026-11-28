@@ -976,6 +976,44 @@ connection can still time out in existing `ipc.hello`; no hard lookup availabili
 identity bypass is promised. Existing hook timers, receipt meaning, retirement
 fences, board CAS, hub replay retention and disabled pruning are unchanged.
 
+### Proposed explicit blocked-outbox disposition (2026-11-28, pending review)
+
+This is a proposed recovery contract, not installed functionality. The design in
+`sdlc/outbox-disposition/tech-design.md` must pass review before implementation.
+The current queue already skips error rows; disposition records an operator's
+decision to stop treating exact reconciled work as an active queue issue. It does
+not establish that the hub rejected every attempt or cancel a remote effect.
+
+Only the private local CLI may preview and apply a disposition to one blocked
+`message.send` or `board.put` whose retained last failure is a hub RPC rejection.
+The local-user socket boundary is not a human-authentication guarantee. No MCP,
+automatic peer-triggered action, bulk clear, lifecycle/receipt disposal or retry is
+introduced. The operator supplies the exact row, full revision, unique request ID,
+fixed reason and bounded reference. Revision covers the original row, linked
+observation, owner and daemon-start nonce. Restart or any relevant change requires
+a new preview; a repeated identical committed request reads its retained result.
+
+Schema 6 retains original outbox rows and replay keys unchanged and atomically
+inserts an immutable disposition record including the reviewed observation snapshot
+and fixed byte charge. Operator linkage checks the historical observation's
+outbox ID/method/local key, not equality to a later owner's lifecycle epoch.
+Existing authorized observation refresh/attach remains allowed and does not
+rewrite this snapshot. Active queue queries exclude these rows;
+retained audit/operation queries include them. Apply and dispatch recheck state;
+in-flight/waiting work cannot be disposed. Stale callbacks cannot remove, confirm
+or resurrect disposed work. No await occurs inside apply's transaction. Neither
+failure nor a stopped local row proves absence of an earlier or late hub commit.
+
+Transport outcomes and their strict wire shapes remain unchanged: no disposition
+field is added to operation_status. Unknown never becomes confirmed. Existing
+exact-owner observation checks remain and use retained rows after disposition.
+The local inspect method exposes audit; permissive daemon status metadata separates
+active backlog from disposed audit count without hiding history. Released strict
+operation schemas must still parse the result in mixed-version regression tests.
+Retention is bounded and fail-closed, with no audit pruning or capacity-driven loss.
+Old schema runtimes must reject the new database, and recovery remains fix-forward.
+No existing local or remote queue is changed merely by implementing the feature.
+
 ### Claude offline tracked admission (2026-11-21)
 
 Before `operation.submit`, the Claude wrapper checks the same operation UUID through
