@@ -65,7 +65,7 @@ it.each([1, 2, 3])("creates schema4 observations from schema%i without rewriting
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-it("preserves schema4 owner, outbox and observation bytes when installing schema5 fence", async () => {
+it("preserves schema4 owner, outbox and observation bytes when installing schema6 fence", async () => {
   const directory = await mkdtemp(join(tmpdir(), "kom-birth-migration-")); const path = join(directory, "state.db");
   try {
     const old = new Registry(path);
@@ -77,6 +77,6 @@ it("preserves schema4 owner, outbox and observation bytes when installing schema
     const current = new Registry(path);
     expect(current.all()).toEqual(before.records); expect(current.outbox()).toEqual(before.outbox);
     expect(current.db.prepare("SELECT * FROM mutation_observations").all()).toEqual(before.operations);
-    expect(current.db.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 5 }); current.close();
+    expect(current.db.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 6 }); current.close();
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

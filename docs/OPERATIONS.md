@@ -250,3 +250,46 @@ A lost outer MCP response can lose its UUID; no content matching or global listi
 Schema4 rollback must preserve the current state database. Prefer a compatible fix forward.
 A pre-upgrade backup alone is insufficient if any work was admitted after the snapshot;
 restoration needs proof of no such work or separately reviewed lossless reconciliation.
+
+## Stop reconciled blocked work locally
+
+`kom outbox inspect --id <positive-integer>` previews exactly one retained row from
+an already-running local daemon. It never starts the daemon. The preview includes
+safe metadata, payload/replay digests, eligibility and a full revision, without
+message bodies, credentials, raw replay keys or arbitrary rejection text.
+
+Only explicitly RPC-rejected `message.send` and `board.put` rows can qualify.
+Pending work, receipts, lifecycle operations, unknown errors, missing owners,
+contradictory observations and in-flight requests fail closed. A former owner's
+retained row can be inspected by the local operator; this does not give the current
+session access to that owner's operation observations.
+
+After independently reconciling the work and obtaining explicit operator approval
+for this exact row, use the preview's full revision and a fresh UUID:
+
+```sh
+kom outbox dispose --id <id> --revision <full-revision> \
+  --request-id <uuid> --reason work-reconciled --reference <nonsecret-ticket>
+```
+
+Keep the exact arguments until the result is known. If its response is lost,
+repeat those exact arguments and UUID: a committed request returns its original
+audit even after daemon restart. A changed or unused revision requires a fresh
+inspection; never silently refresh and apply. Reusing a committed UUID with changed
+arguments fails. References must be printable ASCII, 1–256 characters, and must
+not contain secrets. Do not bulk-dispose rows or use this as a retry command.
+
+Disposition stops further local attempts only. A previous remote commit remains
+possible; it does not confirm delivery, acknowledge receipts, delete retained work,
+repair history or authorize resending. The row, replay key and immutable audit
+snapshot remain. `operation_status` keeps its existing strict wire format and may
+still report `blocked`; the CLI inspection is the source of disposition metadata.
+Active queue depth/health exclude disposed rows, while `disposed_count` and an
+explicit warning keep retained dispositions visible. Audit retention is bounded
+at 1,024 entries and 64 MiB of charged retained data; reaching either limit refuses
+new dispositions without pruning anything. There is no undo or replay action.
+
+These commands use the private local CLI socket, not MCP, the dashboard or hub RPC.
+The local CLI identity is a same-user trust boundary, not proof of human consent.
+Installing this feature or deploying a release does not authorize disposing any
+production row. Back up with `VACUUM INTO` before an approved operator action.

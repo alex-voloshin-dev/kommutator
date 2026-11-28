@@ -412,3 +412,29 @@ unchanged live owner locally without awaiting unrelated flush work. Exact owner/
 fresh process birth and retirement-marker checks still apply; pending owner lifecycle work
 uses ordinary synchronization. New registrations, hooks, Codex and manual generation-zero
 paths are unchanged. See DESIGN §19; this adds no RPC fields or replay authority.
+
+### Local retained-outbox disposition
+
+Local CLI IPC adds strict `outbox.inspect { id }` and `outbox.dispose { id,
+revision, request_id, reason: "work-reconciled", reference }`. IDs are positive
+safe integers; revision is a complete lowercase SHA-256; request_id is a UUID;
+reference is 1–256 printable ASCII characters. Executable request/result schemas
+are in `packages/protocol/src/dispositions.ts`. Neither method is a hub/MCP API.
+Both require an `ipc.hello` CLI peer and reject unknown fields.
+
+Inspection returns bounded metadata, eligibility, sanitized rejection code,
+payload/replay digests, revision and optional disposition audit. The revision
+covers the exact retained row, linked historical observation, current local owner
+record, existing disposition and a per-daemon random nonce. Applying rechecks these
+facts synchronously in one transaction. Exact committed request replay precedes
+nonce checking; changed arguments with the same request UUID fail.
+
+Only blocked RPC-rejected sends/board writes qualify. Exact in-flight requests and
+operation waiters exclude application. Active queue queries exclude dispositions;
+retained queries preserve original rows/replay keys for observations. Flush callback
+and registry-write guards prevent late callbacks from modifying disposed work.
+Schema 6 adds bounded immutable audit snapshots; older runtimes reject it. Runtime
+contract 4 and hub schema 8 remain unchanged. Session `operation_status` retains its
+previous strict schema and ownership checks; no new outcome or field is added.
+Daemon status adds `disposed_count` and a fixed warning outside aggregate issues.
+Disposition never proves non-commit or authorizes resend.

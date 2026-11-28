@@ -11,3 +11,5 @@ export * from "./results.js";
 export { RELEASE_VERSION } from "./release.js";
 
 export * from "./operations.js";
+
+export * from "./dispositions.js";

@@ -208,3 +208,17 @@ Verify backup integrity and its original schema separately. Failed index creatio
 rolls back the migration; preserve the blocked checkpoint and investigate. Older hub
 binaries reject schema 8: fix forward, never restore old history after new operations.
 Deploy the hub before daemons; old daemons retain legacy burst behavior until upgraded.
+
+## Local state schema 6 disposition transition
+
+Schema 6 adds retained local disposition audit records without changing hub schema
+8 or runtime contract 4. Back up both databases with `VACUUM INTO` as usual. The
+migration supports schemas 0–5, is transactional and preserves existing rows.
+Older daemons reject schema 6; do not downgrade the runtime or restore a prior
+backup after new work has been admitted. Prefer fix forward.
+
+Disposed rows remain in the database but leave the active queue and health counts.
+The existing updater's active outbox gate is unchanged; daemon status additionally
+reports a disposition count and warning. A release, restart or updater run never
+disposes work. Any production disposition requires separate explicit approval of
+the exact row after inspection; see `OPERATIONS.md`.

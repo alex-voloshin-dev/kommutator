@@ -1,3 +1,4 @@
+import { Dispositions } from "./dispositions.js";
 import { RESYNC_PAGE_CAPABILITY, RUNTIME_CONTRACT, DaemonRuntimeParams, OperationSubmit, OperationStatusParams } from "@kommutator/protocol";
 import { Operations, operationOwner, matchesOwner, type OperationOwner } from "./operations.js";
 import { RELEASE_VERSION, DaemonStatusParams } from "@kommutator/protocol";
@@ -48,6 +49,8 @@ const WRITE_METHODS = new Set(["message.send", "board.put", "receipt.mark", "top
 export class DaemonCore {
   readonly registry: Registry;
   readonly operations: Operations;
+  readonly dispositions: Dispositions;
+  private readonly inFlightOutbox = new Set<number>();
   readonly transport: HubTransport;
   readonly config: DaemonConfig;
   readonly clock: Clock;
@@ -76,6 +79,7 @@ export class DaemonCore {
     this.transport = options.transport;
     this.config = options.config;
     this.clock = options.clock ?? realClock;
+    this.dispositions = new Dispositions(this.registry, id => this.inFlightOutbox.has(id) || this.operationWaiters.has(id), () => this.clock.now());
     this.adapters = new Map((options.adapters ?? [claudeAdapter, codexAdapter, genericAdapter]).map((adapter) => [adapter.vendor, adapter]));
     this.resync = new ResyncCoordinator(this.transport, this.registry, () => !this.closed,
       (record, deliveries) => this.ingest(record, deliveries));
@@ -619,6 +623,10 @@ export class DaemonCore {
       return record?.session.id ? { bound: true, session: record.session } : { bound: Boolean(record), pending: true };
     }
     if (!peer.hello) throw new RpcError(-32020, "ipc.hello is required before requests");
+    if (method === "outbox.inspect" || method === "outbox.dispose") {
+      this.requireCli(peer);
+      return method === "outbox.inspect" ? this.dispositions.inspect(value) : this.dispositions.dispose(value);
+    }
     if (method === "daemon.runtime") {
       this.requireCli(peer);
       if (!DaemonRuntimeParams.safeParse(value).success) throw new RpcError(-32602, "invalid daemon.runtime parameters");
@@ -881,7 +889,7 @@ export class DaemonCore {
       let progressed = false;
       const blocked = new Set<string>();
       for (const queued of this.registry.outbox()) {
-        const entry = this.registry.outboxEntry(queued.id);
+        const entry = this.registry.activeOutboxEntry(queued.id);
         if (!entry) continue;
         if (blocked.has(entry.local_key)) continue;
         if (entry.error) {
@@ -900,7 +908,9 @@ export class DaemonCore {
         if (entry.method === "session.gone" && "after_reg_id" in ObjectParams.parse(params)) { blocked.add(entry.local_key); continue; }
         if (!record.session.id && !(entry.method === "session.upsert" && ObjectParams.parse(params)["op"] === "register")) { blocked.add(entry.local_key); continue; }
         try {
+          this.inFlightOutbox.add(entry.id);
           const result = await this.transport.request(entry.method, this.validate(entry.method, params));
+          if (this.registry.isDisposed(entry.id)) continue;
           this.registry.transaction(() => {
             if (entry.method === "session.upsert") {
               const updated = Results["session.upsert"].parse(result).session;
@@ -950,12 +960,13 @@ export class DaemonCore {
           this.operationWaiters.get(entry.id)?.settle();
           progressed = true;
         } catch (error) {
+          if (this.registry.isDisposed(entry.id)) continue;
           if (!(error instanceof RpcError)) { this.report("hub unavailable; commands remain queued"); return; }
           this.blockOperation(entry.id, `RPC ${error.code}: ${error.message}`, "hub-rpc", error.code);
           this.outcomes.set(entry.id, { error });
           this.report(`outbox command failed with RPC ${error.code}`);
           if (entry.method === "session.upsert") blocked.add(entry.local_key);
-        }
+        } finally { this.inFlightOutbox.delete(entry.id); }
       }
       if (!progressed || !this.transport.connected) break;
     }
@@ -1116,6 +1127,8 @@ export class DaemonCore {
       runtime_contract: RUNTIME_CONTRACT, daemon: { pid: process.pid, version: RELEASE_VERSION, running: true }, hub: { connected: this.transport.connected },
       health: { state: issues.length ? "degraded" : "healthy", issues },
       outbox_depth: outbox.length,
+      disposed_count: this.registry.disposedCount(),
+      ...(this.registry.disposedCount() ? { disposition_warning: "Disposed work retains uncertain remote outcomes; local attempts stopped, not confirmed delivery." } : {}),
       outbox: outbox.map((entry) => ({ id: entry.id, method: entry.method, age_ms: Math.max(0, this.clock.now() - entry.created_at), error: entry.error })),
       sessions: this.registry.all().map((record) => ({ ...record.session, acked_seq: record.acked, ...(record.permissionMode ? { permission_mode: record.permissionMode } : {}), ...(record.inboundPolicy ? { inbound_policy: record.inboundPolicy } : {}) })),
       ...(this.lastError ? { last_error: this.lastError, last_error_at: this.lastErrorAt } : {}),
