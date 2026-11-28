@@ -1,0 +1,73 @@
+{
+  "runtime_version": "0.18.0",
+  "first": "2026-11-28T19:15:35.944295+00:00",
+  "last": "2026-11-28T19:17:05.690705+00:00",
+  "guest_samples": 10,
+  "guest_outcomes": {
+    "401": 10
+  },
+  "all_birth_matched": true,
+  "linux_process_samples": 50,
+  "linux_accessible_range": [
+    33,
+    42
+  ],
+  "linux_unavailable_range": [
+    28,
+    33
+  ],
+  "scan_ms_max": 11.732,
+  "top10_delta_totals_by_class": {
+    "python3": [
+      3899648,
+      65536
+    ],
+    "codex": [
+      397312,
+      22437888
+    ],
+    "other": [
+      20480,
+      110592
+    ],
+    "node-MainThread": [
+      229376,
+      1527808
+    ],
+    "claude": [
+      0,
+      1073152
+    ],
+    "pnpm": [
+      0,
+      466944
+    ],
+    "zsh": [
+      0,
+      1806336
+    ]
+  },
+  "windows_samples": 40,
+  "counter_maxima": {
+    "\\physicaldisk(0 c:)\\avg. disk sec/write": 0.02399113123844732,
+    "\\physicaldisk(0 c:)\\avg. disk sec/read": 0.034570409259259256,
+    "\\physicaldisk(0 c:)\\current disk queue length": 0,
+    "\\memory\\available mbytes": 3218
+  },
+  "status_values": [
+    0
+  ],
+  "source_sha256": {
+    "day-observation.jsonl": "67732564220cb7e5aefba3334cf50e613386ced126ebd72de7ee3e650367b3bc",
+    "process-io.jsonl": "1d87574826d6b5bf048ac24003cf95a9c8b2e63eece1d19aa54000affee25afe",
+    "windows.jsonl": "52a4f8c1ebcba81bc4d6aa16140d073f3f4d314309f77b3ea25ecdfb2096640f"
+  },
+  "limits": [
+    "Linux top ten accessible processes per sample only; permissions/exits omit others.",
+    "Process IO deltas are not attribution of individual physical device requests.",
+    "No Windows process IO attribution collected.",
+    "Candidate development/build/focused tests overlapped; workload contributions not controlled.",
+    "No stress, kernel/durability changes, live queue changes or restart.",
+    "No observed failure in this window does not explain earlier failures."
+  ]
+}
