@@ -1,0 +1,42 @@
+{
+  "version": "0.18.0",
+  "guest": {
+    "finished_at": "2026-11-28T19:58:13.550216+00:00",
+    "samples": 25,
+    "unsuccessful": 0,
+    "duration_s": 250,
+    "bounded": true,
+    "termination_reason": "duration",
+    "bytes": 18467
+  },
+  "http401": 25,
+  "exit_codes": {
+    "guest": 0,
+    "linux-process": 0,
+    "windows": 1
+  },
+  "linux_samples": 25,
+  "linux_cancelled_bytes_recorded": true,
+  "windows_samples": 0,
+  "windows_result": "Get-Counter failed on invalid sample before producing corrected ranking; grouping synthetic control passed but live ranking not qualified",
+  "later_counter_diagnostic": {
+    "samples": 2,
+    "observed_statuses": [
+      "0"
+    ],
+    "does_not_explain_previous_failure": true
+  },
+  "source_sha256": {
+    "day-observation.jsonl": "6edf24755dd12d32c673ed110a9f3824aef67cde411613d804cd75b5007cf4f4",
+    "process-io.jsonl": "9e601f71f08cddb8e2558fc23af0ddb62a809d27a5fcd6a1c72d90f309e208ae",
+    "windows.stderr": "425636659e425a14e5de59956809e4c4e79568c837b60f821d94342cc4688242",
+    "completion.json": "2684ae8ba3f0739de98151c1d7a478011fa0e99c86d57d9f9a20c8ae97a7cf6d",
+    "counter-status-diagnostic.stdout": "d1e85302e39cd5b22cd6c501f9a870129af880933f88ce6606b164c96e104f81",
+    "counter-status-diagnostic.stderr": "2ce70d6c8c9ad6726c794690c8b14a2b83673648cac88edf4ff1acc50ec46348"
+  },
+  "limits": [
+    "No Windows attribution established",
+    "Successful guest window does not explain earlier timeouts",
+    "No production configuration or queue changes"
+  ]
+}

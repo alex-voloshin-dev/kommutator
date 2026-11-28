@@ -1,0 +1,79 @@
+{
+  "version": "0.18.0",
+  "collection": "completed pre-cutover observation",
+  "first": "2026-11-28T19:32:46.362810+00:00",
+  "last": "2026-11-28T19:52:36.279774+00:00",
+  "guest_summary": {
+    "finished_at": "2026-11-28T19:52:46.279593+00:00",
+    "samples": 120,
+    "unsuccessful": 2,
+    "duration_s": 1200,
+    "bounded": true,
+    "termination_reason": "duration",
+    "bytes": 89079
+  },
+  "exit_codes": {
+    "guest": 0,
+    "linux-process": 0,
+    "windows": 1
+  },
+  "http401": 118,
+  "failures": [
+    {
+      "at": "2026-11-28T19:38:06.240358+00:00",
+      "error": "timeout",
+      "elapsed_ms": 801.429,
+      "same_process_birth": true,
+      "before_wait": "jbd2_log_wait_commit",
+      "after_wait": "jbd2_log_wait_commit"
+    },
+    {
+      "at": "2026-11-28T19:38:47.367198+00:00",
+      "error": "timeout",
+      "elapsed_ms": 801.641,
+      "same_process_birth": true,
+      "before_wait": "jbd2_log_wait_commit",
+      "after_wait": "jbd2_log_wait_commit"
+    }
+  ],
+  "windows": {
+    "retained_samples": 117,
+    "first": "2026-11-28T19:32:57.1468343Z",
+    "last": "2026-11-28T19:52:34.5948630Z",
+    "disk_statuses_valid": true,
+    "termination": "Get-Counter reported invalid performance sample; raw exit1 retained",
+    "process_ranking_valid": false,
+    "reason": "duplicate instance-name groups produced arrays; no issuer attribution"
+  },
+  "linux": {
+    "samples": 120,
+    "accessible_range": [
+      34,
+      56
+    ],
+    "unavailable_range": [
+      27,
+      41
+    ],
+    "max_scan_ms": 22.807,
+    "cancelled_write_bytes_collected": false
+  },
+  "source_sha256": {
+    "day-observation.jsonl": "d5a045a5f65040b501b16eb1c21001eb2801d9ca6507be4c6bf79066a1c50326",
+    "windows.stdout": "f34a9c66c7c2f703ac00f4db70b654e2ac0226f0551f62be0f64597de208d18f",
+    "windows.stderr": "425636659e425a14e5de59956809e4c4e79568c837b60f821d94342cc4688242",
+    "process-io.jsonl": "0c02ec21e11a1a55ec94fdae88d882b0d725bc093077312a8b21ae2183fd943e",
+    "completion.json": "2684ae8ba3f0739de98151c1d7a478011fa0e99c86d57d9f9a20c8ae97a7cf6d",
+    "observe.py": "b17cee29b6bd2dcd31ca7f467fe614ca7d1b670995a978a952768a27f8b7f43e",
+    "counters.ps1": "26188c06b0ecdfd58c609e4bcd3ced83850e7688472bcb2cf0079a36fc69ea7d",
+    "process.py": "fa54f6e8d2976676c2309e8a3f19978bad18534989bdd94e09c752de15c9663d"
+  },
+  "limits": [
+    "No service restart during collection; old hub0.18.0 only",
+    "Not day-long delivery acceptance or universal storage cause",
+    "Windows process IO is not physical-disk attribution even with correct grouping",
+    "Linux write_bytes is page-dirtying accounting; cancellation and written files unobserved",
+    "Host/guest clock error unbounded; sample offsets must not be treated as exact ordering",
+    "Public install probes and ordinary workloads overlapped; contribution unmeasured"
+  ]
+}

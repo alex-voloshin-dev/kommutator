@@ -11,10 +11,10 @@ changelog:
 breaking:
   - "Local state migrates from schema5 to6; older daemons reject it. Do not downgrade or restore stale state after new operations."
 ---
-# Kommutator 0.19.0 candidate
+# Kommutator 0.19.0 release
 
-Not published or deployed yet. The release helper proposes a minor semver bump
-for the new local operator feature. Runtime contract4 and hub schema8 remain.
+Published November28 at19:37:36UTC, PR40 merged at19:38:14UTC. Immutable tag
+commit306e705c1369abd39c9bf62df81f0987e8e4c1e4. Runtime contract4 and hub schema8 remain.
 
 ## User-visible behavior
 
@@ -56,11 +56,32 @@ clean-PATH and synthetic exported E2E. Exact-source hosted branch46181449632 and
 PR46181453245 passed first attempt, as did both secret scans. Source scan had no
 findings; raw artifact scan exit1 had two verified path-key license SHA-256 false
 positives. An initial assessment helper used the wrong payload-relative path and
-failed without establishing anything; corrected byte checks matched. Public downloads,
-clean vendor installations and local rollout have not yet been performed.
+failed without establishing anything; corrected byte checks matched. Public anonymous downloads matched SHA-256; real clean Claude/Codex installations
+launched MCP0.19.0, private setup200 and foreign Origin403. Final-head branch
+46181686462, PR46181692212 and tag46181908489 passed first attempt.
 
 ## Not validated
 
 No claim of real model dialogs, native idle wake, physical subnet denial, unattended
 Windows reboot or day-long message delivery. Issue9/19/22/25 historical causes remain
 open. The bounded I/O follow-up had no failed probe and cannot attribute old stalls.
+
+## Completed local rollout
+
+The announced window began no earlier than20:00UTC. Ordinary pinned updater exited0
+without manual reconciliation. Hub started20:01:33.167975592UTC; daemon20:01:39UTC.
+Hub, daemon and actually reloaded Codex MCP report0.19.0, contract4, connected and
+caller active. Both plugin files updated; live Claude MCP was not verified. Five
+Codex hooks report trusted/enabled without manual trust writes; this is not proof
+of each new hook executing.
+
+Current daemon/hub schemas6/8 and VACUUM INTO backups5/8 passed quick_check.
+Required hub indexes exist. Checkpoint idle/appliedVersion0.19.0; timer restored active.
+Rows644/936/941 remain byte-hash equivalent in relevant parameters/errors; no
+disposition was applied, audit table empty. Aggregate remains degraded by those
+three old blocked rows. A read-only inspect644 preview succeeded.
+
+Bounded rollout observation:30 probes,29 expected401 and one800ms timeout on the
+old0.18.0 process at20:01:14UTC with matching journal wait. All19 probes attributed
+to0.19.0 returned401. This is neither a universal cause nor long-term stability
+proof. See rollout evidence and completed pre-cutover/counter-attempt evidence.

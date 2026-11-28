@@ -1745,3 +1745,36 @@ valid statuses. Nearest sample offsets are recorded, host/guest clock error is n
 bounded. The collection is ongoing, not completed acceptance. See
 [fixed evidence](evidence/2026-11-28-pre-cutover-storage-prefix.json) and the
 [research brief](../docs/sdlc/hub-storage-isolation/research-brief.md).
+
+## 2026-11-28 — completed pre-cutover observation
+
+The 1,200-second guest collector completed120 probes:118 expected401 and the
+same two birth-matched journal-wait timeouts recorded in the fixed prefix. Hub
+remained0.18.0 throughout; no restart occurred. Linux sampling completed120
+iterations. Windows retained117 samples, then exited1 on an invalid performance
+counter sample; retained disk counter statuses are valid, process ranking is invalid
+due to duplicate-name grouping. These failures and partial coverage are preserved.
+A corrected short collection was started in a fresh private directory, not over the
+original evidence. No kernel/durability or production queue change was made.
+See [completed evidence](evidence/2026-11-28-completed-pre-cutover-observation.json).
+
+The separate corrected-counter attempt completed25 guest probes, all expected401,
+and25 Linux samples including cancelled-write accounting. Its Windows component
+failed on an invalid counter sample before emitting any corrected ranking. A later
+two-sample diagnostic saw only valid status0 counters; it does not explain that
+failure. Synthetic duplicate-instance grouping passed, but live corrected ranking
+is not qualified. All collectors have exited. See
+[attempt evidence](evidence/2026-11-28-corrected-counter-attempt.json).
+
+## 2026-11-28 — 0.19.0 published and locally deployed
+
+Immutable306e705 release and PR40 merge completed. Public hashes and clean vendor
+installations verified; final branch/PR/tag CI passed. Ordinary pinned updater
+completed without reconciliation; actual hub/daemon/Codex MCP0.19.0, contract4,
+connected caller. Current databases6/8 and backups5/8 quick_check passed; timer
+active/checkpoint idle0.19.0. Three old blocked rows retained, zero dispositions;
+aggregate degraded remains visible. Rollout observer30 probes:29 expected401,
+one old-version journal-wait timeout before cutover;19 new-version probes passed.
+See [rollout evidence](evidence/2026-11-28-feedback-rollout.json) and
+[release report](../docs/sdlc/feedback-nov28/release.md). No universal storage cause,
+real-model/native-wake or long-term delivery acceptance is claimed.

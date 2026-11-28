@@ -1,6 +1,6 @@
 # Current roadmap
 
-Updated 2026-11-28. Released baseline: [0.18.0](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.18.0).
+Updated 2026-11-28. Released baseline: [0.19.0](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.0).
 This roadmap separates implemented behavior, remaining acceptance and deferred product work.
 Historical task order remains in [MVP_PLAN](MVP_PLAN.md); current recovery and scope decisions
 are in [DESIGN §17–19](DESIGN.md). Observed execution is recorded in [spikes/RESULTS](../spikes/RESULTS.md).
@@ -10,17 +10,27 @@ full release qualification and ordinary local updater completion are recorded in
 [RESULTS](../spikes/RESULTS.md). The previous chat MCP was compatible 0.12.2;
 clean-profile installed MCP probes verified 0.12.3.
 
-## Candidate 0.19.0 (not yet published)
+## Released 0.19.0
 
 [PR40](https://github.com/alex-voloshin-dev/kommutator/pull/40) adds audited local
 blocked-work disposition, explicit resolved-name feedback, static Claude authority
 failure categories and bounded test IPC phase evidence. Component review and QA
-passed; integrated qualification, publication and deployment are pending.
+passed. Ordered 960 workspace tests, 163 script tests and full local/hosted release
+gates passed; public clean installations and local rollout verified MCP/hub/daemon
+0.19.0, contract4. Current databases6/8 and backups5/8 passed quick_check.
+Timer is active; aggregate remains degraded only by the three retained blocked rows.
 Disposition preserves retained rows and uncertain remote outcomes; it is never an
 automatic cleanup action. Local state migrates to schema6, with no old-runtime rollback.
 See the [release report](sdlc/feedback-nov28/release.md).
 
-A fresh November28 bounded process/Windows I/O observation returned ten expected401
+The completed rollout observer recorded30 probes:29 expected401 and one timeout
+on the old0.18.0 process with birth-matched journal wait before cutover. All19
+probes attributed to0.19.0 returned401; this short window does not establish
+long-term availability. Continue [storage isolation research](sdlc/hub-storage-isolation/research-brief.md):
+bounded phase evidence first, isolated storage-owner experiment second. No worker
+or durability change was deployed.
+
+An earlier November28 bounded process/Windows I/O observation returned ten expected401
 responses and no timeout. Its accessible Linux process sample cannot identify a
 Windows I/O issuer or explain the prior stalls. Issue22 remains open. Current local
 blocked rows are644,936,941, all retained; historical reply-parent errors do not imply

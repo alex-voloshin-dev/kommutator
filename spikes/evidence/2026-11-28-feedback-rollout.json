@@ -1,0 +1,94 @@
+{
+  "version": "0.19.0",
+  "tag_commit": "306e705c1369abd39c9bf62df81f0987e8e4c1e4",
+  "hub_started": "2026-11-28T20:01:33.167975592Z",
+  "daemon_started": "2026-11-28T20:01:39Z",
+  "client_version": "0.19.0",
+  "runtime_contract": 4,
+  "schemas": {
+    "daemon": 6,
+    "hub": 8,
+    "daemon_backup": 5,
+    "hub_backup": 8
+  },
+  "quick_check": "ok for all four databases",
+  "checkpoint": "idle",
+  "appliedVersion": "0.19.0",
+  "timer": "active",
+  "retained_blocked_ids": [
+    644,
+    936,
+    941
+  ],
+  "disposition_count": 0,
+  "aggregate_health": "degraded",
+  "hub_connected": true,
+  "caller_active": true,
+  "observer": {
+    "finished_at": "2026-11-28T20:04:44.816361+00:00",
+    "samples": 30,
+    "unsuccessful": 1,
+    "duration_s": 300,
+    "bounded": true,
+    "termination_reason": "duration",
+    "bytes": 22126
+  },
+  "new_version_expected_401": 19,
+  "failures": [
+    {
+      "at": "2026-11-28T20:01:14.812736+00:00",
+      "container": {
+        "started": "2026-11-27T21:42:33.467200495Z",
+        "image": "kommutator-hub:release-0.18.0",
+        "node_pid": 2012984,
+        "node_birth": "51733514"
+      },
+      "container_refreshed_at": "2026-11-28T20:00:44.884793+00:00",
+      "cache_age_ms": 30002,
+      "before": {
+        "pid": 2012984,
+        "birth_ticks": "51733514",
+        "state": "D",
+        "wait": "jbd2_log_wait_commit",
+        "cpu_ns": 614249283400,
+        "runqueue_ns": 1429836100
+      },
+      "io": {
+        "some": {
+          "avg10": 13.86,
+          "avg60": 8.08
+        },
+        "full": {
+          "avg10": 11.57,
+          "avg60": 6.74
+        }
+      },
+      "memory": {
+        "some": {
+          "avg10": 3.25,
+          "avg60": 1.95
+        },
+        "full": {
+          "avg10": 2.91,
+          "avg60": 1.69
+        }
+      },
+      "error": "timeout",
+      "http_elapsed_ms": 801.333,
+      "after": {
+        "pid": 2012984,
+        "birth_ticks": "51733514",
+        "state": "D",
+        "wait": "jbd2_log_wait_commit",
+        "cpu_ns": 614250210500,
+        "runqueue_ns": 1429836100
+      },
+      "same_process_birth": true
+    }
+  ],
+  "limits": [
+    "Short unauthenticated probes do not establish message delivery or long-term availability.",
+    "Historical causes remain open.",
+    "Live Claude MCP and each new hook execution not verified."
+  ]
+}
