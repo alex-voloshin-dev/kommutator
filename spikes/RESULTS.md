@@ -1726,3 +1726,22 @@ contains two verified license-hash false positives, not a raw clean scan.
 
 No release or rollout yet at this entry. Local blocked644/936/941 retained,
 no disposition applied. See feedback-qualification evidence and release report.
+
+## 2026-11-28 — fixed pre-cutover storage prefix on 0.18.0
+
+Before the scheduled 20:00 UTC cutover, a fixed prefix ending before 19:40 UTC
+contains 44 unauthenticated loopback probes: 42 expected HTTP401 and two 800ms
+timeouts (19:38:06.240 and19:38:47.367). Both observe the same0.18.0 hub birth
+in D-state/jbd2_log_wait_commit before and after. No hub restart occurred in this
+prefix. One nearby Linux process sample reports a Codex write-byte increment of
+1,026,494,464 bytes across its sample interval; the nearest sample before the second failed probe reports a smaller increment,
+but write activity during that timeout is unestablished. The counter is page-dirtying accounting; cancelled writes were not collected.
+This is not completed physical I/O, causation or per-file attribution. Public
+installation probes and ordinary host work overlap; their contribution is unmeasured.
+
+Windows process ranking is invalid because duplicate InstanceName groups became
+arrays; do not infer an I/O issuer from it. Separate disk0 counter samples retain
+valid statuses. Nearest sample offsets are recorded, host/guest clock error is not
+bounded. The collection is ongoing, not completed acceptance. See
+[fixed evidence](evidence/2026-11-28-pre-cutover-storage-prefix.json) and the
+[research brief](../docs/sdlc/hub-storage-isolation/research-brief.md).
