@@ -1704,3 +1704,12 @@ Incident handoff parsed successfully (investigating, not resolved); no code test
 were run for these documentation/evidence-only changes. See
 [incident](../docs/sdlc/storage-correlation/incident.md) and
 [evidence](evidence/2026-11-27-backing-disk-correlation.json).
+
+## 2026-11-28 bounded process IO follow-up
+
+Hub0.18.0: ten loopback probes returned401, all process births matched.
+Fifty Linux process snapshots and forty Windows disk0 samples completed; no
+failed probe captured. Linux access omitted28–33 processes per scan, and only
+top-ten deltas were retained. Thus no causal IO issuer was established.
+No stress/service/kernel/durability changes; issue22 remains unresolved.
+See [evidence](evidence/2026-11-28-process-io-observation.json).

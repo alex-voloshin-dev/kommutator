@@ -89,3 +89,19 @@ signals, without dumping command lines, credentials or message contents.
 Both collectors exited zero; neither is a permanent monitor.
 
 See [correlated evidence](../../../spikes/evidence/2026-11-27-backing-disk-correlation.json).
+
+## November 28 bounded process follow-up
+
+The next 100-second observation completed with ten expected401 responses and no
+timeout. Fifty Linux process-IO snapshots and forty Windows disk0 samples completed,
+all collectors exit0. Per scan33–42 Linux processes were readable and28–33 were
+unavailable; maximum scan duration11.732ms. Only the ten largest accessible deltas
+per sample were retained. Windows sampled average write/read maxima were23.991ms
+and34.570ms, with instantaneous queue0 at sample points.
+
+These accessible process deltas cannot attribute earlier failed probes or individual
+physical IO requests. No Windows process-level attribution was collected. Candidate
+development/build/focused tests overlapped and were not a controlled workload.
+No stress, restart or storage-policy change. No failure in this window is not
+evidence of resolution. See
+[process evidence](../../../spikes/evidence/2026-11-28-process-io-observation.json).
