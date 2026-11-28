@@ -447,3 +447,7 @@ is presented with `name_resolution` (`requested_name`, `resolved_name`,
 projection, not a hub wire result or extra mutation. It leaves queued responses and
 status-only calls unchanged. A mismatch can be a retained allocation on replay, not
 proof of a current collision. Hub allocation, occupancy and replay rules are unchanged.
+Claude registration-reader failures preserve restart instructions and append a static
+local authority category (missing/ended/malformed/mismatched/changed/unreadable, or
+process-birth unavailable). No journal data or raw filesystem error is reflected.
+This is error guidance, not a new RPC or authority-recovery path; see DESIGN §19.

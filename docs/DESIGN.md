@@ -2160,3 +2160,16 @@ A displayed `gone` state alone is not proof of a released name. After an actual 
 end, a different registration can claim a name; existing resolved updates remain stable.
 Changing this requires a separately keyed rename contract, not reevaluating an old update.
 No runtime contract, wire schema, storage schema or timeout changes are introduced.
+### Claude authority failure categories (2026-11-28)
+
+The local registration reader retains the existing actionable restart guidance and
+adds one static reason: missing, ended, malformed, mismatched, changed or unreadable
+authority, or unavailable process-birth evidence. It never reflects the journal,
+filesystem error, path, token or vendor ID. Categories identify the failed local
+check, not the historical cause or whether an earlier operation committed.
+
+The reader still requires genuine SessionStart authority and repeats process-birth,
+generation and retirement checks. Later hooks/MCP cannot publish missing authority.
+No timer, retry, runtime/schema contract or recovery permission changes. An entrypoint
+failure before delivery diagnostics load can still leave no hook observation; this
+change does not insert diagnostic IO before authority publication.
