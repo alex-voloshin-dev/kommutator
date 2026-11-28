@@ -406,3 +406,31 @@ test('readiness retains only remaining old failures without mutating snapshots o
   current.outbox[1].error = 'new failure after activation';
   assert.equal(deploymentReadiness(current, previous, '0.4.0'), undefined);
 });
+
+
+test('disposed audit metadata never hides remaining or newly introduced active failures', () => {
+  const issue = 'Outbox has blocked entries; inspect their error before deciding whether to resend.';
+  const previous = { daemon: { running: true, version: '0.18.0', pid: 122 }, runtime_contract: 4,
+    hub: { connected: true }, health: { state: 'degraded', issues: [issue] }, outbox_depth: 2,
+    outbox: [{ id: 1, method: 'message.send', error: 'RPC -32004: old rejection' },
+      { id: 2, method: 'board.put', error: 'RPC -32009: old CAS conflict' }] };
+  const current = { ...structuredClone(previous), daemon: { running: true, version: '0.19.0', pid: 123 },
+    disposed_count: 1, disposition_warning: 'Disposed work retains uncertain remote outcomes; local attempts stopped, not confirmed delivery.',
+    outbox_depth: 1, outbox: [structuredClone(previous.outbox[1])] };
+  const before = JSON.stringify({ previous, current });
+  assert.deepEqual(deploymentReadiness(current, previous, '0.19.0'), { state: 'degraded', retainedBlocked: 1,
+    warning: 'Preexisting blocked work remains unresolved; deployment acceptance does not authorize resend or deletion.' });
+  assert.equal(JSON.stringify({ previous, current }), before);
+  for (const mutate of [
+    x => { x.outbox[0].error = 'RPC -32009: changed rejection'; },
+    x => { x.outbox.push({ id: 3, method: 'message.send', error: 'RPC -32004: new rejection' }); x.outbox_depth++; },
+    x => { x.hub.connected = false; },
+    x => { x.health = { state: 'healthy', issues: [] }; },
+  ]) {
+    const changed = structuredClone(current); mutate(changed);
+    assert.equal(deploymentReadiness(changed, previous, '0.19.0'), undefined);
+  }
+  const noActiveWork = { ...current, outbox: [], outbox_depth: 0, health: { state: 'healthy', issues: [] } };
+  assert.deepEqual(deploymentReadiness(noActiveWork, previous, '0.19.0'), { state: 'healthy', retainedBlocked: 0 });
+  assert.equal(noActiveWork.disposed_count, 1);
+});
