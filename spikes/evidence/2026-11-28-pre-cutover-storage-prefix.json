@@ -1,0 +1,177 @@
+{
+  "collection": "bounded1200s ongoing; fixed prefix only",
+  "cutoff_exclusive": "2026-11-28T19:40:00Z",
+  "samples": 44,
+  "http401": 42,
+  "failed": 2,
+  "events": [
+    {
+      "at": "2026-11-28T19:38:06.240358+00:00",
+      "error": "timeout",
+      "http_elapsed_ms": 801.429,
+      "birth_matched": true,
+      "hub_version": "0.18.0",
+      "before_wait": "jbd2_log_wait_commit",
+      "after_wait": "jbd2_log_wait_commit",
+      "windows_nearest": {
+        "at": "2026-11-28T19:38:02.2347296Z",
+        "offset_s": -4.005629,
+        "disk": [
+          {
+            "counter": "\\physicaldisk(0 c:)\\avg. disk sec/write",
+            "instance": "0 c:",
+            "value": 0.04192525592618879,
+            "status": 0
+          },
+          {
+            "counter": "\\physicaldisk(0 c:)\\avg. disk sec/read",
+            "instance": "0 c:",
+            "value": 0.03134705170212766,
+            "status": 0
+          },
+          {
+            "counter": "\\physicaldisk(0 c:)\\current disk queue length",
+            "instance": "0 c:",
+            "value": 9,
+            "status": 0
+          },
+          {
+            "counter": "\\memory\\available mbytes",
+            "instance": null,
+            "value": 2220,
+            "status": 0
+          }
+        ]
+      },
+      "linux_nearest": {
+        "at": "2026-11-28T19:38:06.243353+00:00",
+        "offset_s": 0.002995,
+        "accessible": 34,
+        "unavailable": 30,
+        "top": [
+          {
+            "name": "codex",
+            "read_bytes": 31798272,
+            "write_bytes": 1026494464
+          },
+          {
+            "name": "claude",
+            "read_bytes": 2629632,
+            "write_bytes": 253952
+          },
+          {
+            "name": "node-MainThread",
+            "read_bytes": 0,
+            "write_bytes": 69632
+          },
+          {
+            "name": "python3",
+            "read_bytes": 0,
+            "write_bytes": 8192
+          },
+          {
+            "name": "powershell.exe",
+            "read_bytes": 0,
+            "write_bytes": 4096
+          }
+        ]
+      }
+    },
+    {
+      "at": "2026-11-28T19:38:47.367198+00:00",
+      "error": "timeout",
+      "http_elapsed_ms": 801.641,
+      "birth_matched": true,
+      "hub_version": "0.18.0",
+      "before_wait": "jbd2_log_wait_commit",
+      "after_wait": "jbd2_log_wait_commit",
+      "windows_nearest": {
+        "at": "2026-11-28T19:38:42.7763078Z",
+        "offset_s": -4.590891,
+        "disk": [
+          {
+            "counter": "\\physicaldisk(0 c:)\\avg. disk sec/write",
+            "instance": "0 c:",
+            "value": 0.032718234599884856,
+            "status": 0
+          },
+          {
+            "counter": "\\physicaldisk(0 c:)\\avg. disk sec/read",
+            "instance": "0 c:",
+            "value": 0.02223380293696275,
+            "status": 0
+          },
+          {
+            "counter": "\\physicaldisk(0 c:)\\current disk queue length",
+            "instance": "0 c:",
+            "value": 11,
+            "status": 0
+          },
+          {
+            "counter": "\\memory\\available mbytes",
+            "instance": null,
+            "value": 2155,
+            "status": 0
+          }
+        ]
+      },
+      "linux_nearest": {
+        "at": "2026-11-28T19:38:46.272992+00:00",
+        "offset_s": -1.094206,
+        "accessible": 53,
+        "unavailable": 27,
+        "top": [
+          {
+            "name": "codex",
+            "read_bytes": 0,
+            "write_bytes": 708608
+          },
+          {
+            "name": "codex",
+            "read_bytes": 196608,
+            "write_bytes": 507904
+          },
+          {
+            "name": "node-MainThread",
+            "read_bytes": 20480,
+            "write_bytes": 73728
+          },
+          {
+            "name": "claude",
+            "read_bytes": 0,
+            "write_bytes": 24576
+          },
+          {
+            "name": "MainThread",
+            "read_bytes": 4096,
+            "write_bytes": 16384
+          },
+          {
+            "name": "python3",
+            "read_bytes": 0,
+            "write_bytes": 8192
+          },
+          {
+            "name": "python3",
+            "read_bytes": 0,
+            "write_bytes": 4096
+          },
+          {
+            "name": "powershell.exe",
+            "read_bytes": 0,
+            "write_bytes": 4096
+          }
+        ]
+      }
+    }
+  ],
+  "limits": [
+    "No service restart in this prefix; all on0.18.0",
+    "Windows process ranking invalid: duplicate InstanceName groups create arrays; not used for attribution",
+    "Windows process IO includes non-disk IO even after collector correction",
+    "Sample offsets shown, host/guest clock error unbounded",
+    "Readable Linux process IO is partial and does not identify written file or prove causation",
+    "Natural sample overlaps public installation probes and ordinary host workloads; contribution not measured",
+    "Linux write_bytes is page-dirtying accounting; cancelled_write_bytes not collected, so physical completion cannot be inferred"
+  ]
+}
