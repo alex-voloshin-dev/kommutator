@@ -52,3 +52,13 @@ Pinned Node 26.13.0 / pnpm 12.18.0, isolated frozen dependency installation.
 Full workspace and packaging gates have not been run by this implementation role; root
 requested review first. Independent review/QA and release qualification remain pending.
 The historical name routing reports and registration/storage failures are not declared fixed.
+
+## First integrated gate
+
+After integration with authority diagnostics, ordered build/typecheck passed.
+Workspace tests: protocol41, hub209, agentd305, CLI375 passed/1 failed
+(total930 passed/1 failed). Existing operation-timeout.test.ts first case threw
+an IPC timeout at ipc-client.ts229; the output did not identify failing method.
+No timeout budget was increased. Fifteen hook timing samples were below200ms.
+The log is retained privately as phase1-test.log; a separate test diagnostics
+change is being prepared. A later passing repeat cannot establish this cause.
