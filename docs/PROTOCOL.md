@@ -438,3 +438,12 @@ contract 4 and hub schema 8 remain unchanged. Session `operation_status` retains
 previous strict schema and ownership checks; no new outcome or field is added.
 Daemon status adds `disposed_count` and a fixed warning outside aggregate issues.
 Disposition never proves non-commit or authorizes resend.
+
+## MCP name-update presentation
+
+For an explicit name in `set_status`, a validated successful `session.upsert` response
+is presented with `name_resolution` (`requested_name`, `resolved_name`,
+`resolved_handle`, `exact_match`, plus static guidance on mismatch). This is an MCP
+projection, not a hub wire result or extra mutation. It leaves queued responses and
+status-only calls unchanged. A mismatch can be a retained allocation on replay, not
+proof of a current collision. Hub allocation, occupancy and replay rules are unchanged.

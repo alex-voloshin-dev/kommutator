@@ -2143,3 +2143,20 @@ hello enables tracked operations; local operation.status remains owner-scoped ev
 unknown never authorizes resend. Hub-dependent calls and mutation settlement may still wait
 for connectivity; this does not make all operations independent of the hub. No schema,
 runtime contract or timer changes.
+
+### Explicit name resolution in MCP status updates (2026-11-28)
+
+MCP `set_status` with an explicit `name` preserves hub allocation and update replay
+semantics. A successful validated session update adds presentation-only `name_resolution`
+with the normalized requested name, resolved name/handle and `exact_match`. A mismatch
+includes static guidance: the returned handle is authoritative for that result; repeating
+an identical requested name preserves its earlier resolution even if another holder exits.
+A mismatch does not prove a current collision, and no other owner's identity/state is exposed.
+Status-only calls and queued updates do not fabricate a resolution. The projection performs
+no lookup, retry, extra mutation or receipt change. This is not an exact-name acquisition API.
+
+Hub name occupancy remains `ended_at IS NULL` on the same host, independent of project.
+A displayed `gone` state alone is not proof of a released name. After an actual terminal
+end, a different registration can claim a name; existing resolved updates remain stable.
+Changing this requires a separately keyed rename contract, not reevaluating an old update.
+No runtime contract, wire schema, storage schema or timeout changes are introduced.

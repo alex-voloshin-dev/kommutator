@@ -139,3 +139,54 @@ it("keeps missing old-daemon evidence unknown and reports empty ages as unavaila
     health_details: { connectivity: "disconnected", caller: "conflict", backlog: { total: 0, blocked: 0, oldest_age_ms: null, warning: null } },
   });
 });
+
+it("reports an adjusted set_status name without a second mutation or identity lookup", async () => {
+  const result = { session: { id: "registered-owner", host: "laptop", name: "reviewer-2", handle: "reviewer-2@laptop", vendor: "claude-code" }, replayed: false };
+  const { call, calls } = await setup(result);
+  expect(await call("set_status", { name: "Reviewer", status_line: "Reviewing" })).toEqual({ ...result,
+    name_resolution: { requested_name: "reviewer", resolved_name: "reviewer-2", resolved_handle: "reviewer-2@laptop", exact_match: false,
+      guidance: expect.stringContaining("Repeating the same requested name preserves its previous resolution") },
+  });
+  expect(calls).toEqual([{ method: "session.upsert", params: { op: "update", session: { name: "reviewer", status_line: "Reviewing" } } }]);
+  expect(result).not.toHaveProperty("name_resolution");
+});
+
+it("reports an exact normalized name and preserves hub replay evidence", async () => {
+  const result = { session: { id: "registered-owner", host: "laptop", name: "reviewer", handle: "reviewer@laptop", vendor: "codex" }, replayed: true };
+  const { call } = await setup(result);
+  expect(await call("set_status", { name: " REVIEWER " })).toEqual({ ...result,
+    name_resolution: { requested_name: "reviewer", resolved_name: "reviewer", resolved_handle: "reviewer@laptop", exact_match: true },
+  });
+  expect(await call("set_status", { status_line: "Working" })).toEqual(result);
+});
+
+it("does not invent a resolved name for a queued update", async () => {
+  const result = { status: "queued", outbox_id: 25, outbox_depth: 1 };
+  const { call, calls } = await setup(result);
+  expect(await call("set_status", { name: "reviewer" })).toEqual(result);
+  expect(calls).toHaveLength(1);
+});
+
+it("reports the retained adjusted name on update replay without claiming a current collision", async () => {
+  const result = { session: { id: "registered-owner", host: "laptop", name: "reviewer-2", handle: "reviewer-2@laptop", vendor: "claude-code" }, replayed: true };
+  const { call } = await setup(result);
+  expect(await call("set_status", { name: "reviewer" })).toMatchObject({ replayed: true,
+    name_resolution: { exact_match: false, guidance: expect.stringContaining("does not prove another session currently holds it") },
+  });
+});
+
+it.each([
+  { session: { name: "reviewer-2" }, replayed: false },
+  { session: { id: "owner", host: "laptop", name: "not a name", handle: "invalid@laptop", vendor: "codex" }, replayed: false },
+  { session: { id: "owner", host: "laptop", name: "reviewer-2", handle: "reviewer-2@laptop", vendor: "codex" }, replayed: "false" },
+])("does not add name-resolution evidence to a malformed update result %#", async (result) => {
+  const { call } = await setup(result);
+  expect(await call("set_status", { name: "reviewer" })).toEqual(result);
+});
+
+it("keeps role-only update results unchanged and does not submit a name", async () => {
+  const result = { session: { id: "owner", host: "laptop", name: "reviewer-2", handle: "reviewer-2@laptop", role: "reviewer", vendor: "codex" }, replayed: false };
+  const { call, calls } = await setup(result);
+  expect(await call("set_status", { role: "reviewer" })).toEqual(result);
+  expect(calls).toEqual([{ method: "session.upsert", params: { op: "update", session: { role: "reviewer" } } }]);
+});

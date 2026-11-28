@@ -1,3 +1,5 @@
+import { Results } from "@kommutator/protocol";
+
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -72,5 +74,19 @@ export function statusHealthDetails(result: unknown): unknown {
       examples, omitted: Math.max(0, (blocked?.length ?? 0) - examples.length) },
     last_error_at: (typeof result.last_error_at === "string" || typeof result.last_error_at === "number" && Number.isFinite(result.last_error_at)) ? result.last_error_at : null,
     last_error_evidence: "historical",
+  } };
+}
+
+/** Describe only the returned update; a replay does not prove current name occupancy. */
+export function statusNameResolution(result: unknown, requested: unknown): unknown {
+  if (typeof requested !== "string" || !record(result)) return result;
+  const parsed = Results["session.upsert"].safeParse(result);
+  if (!parsed.success) return result;
+  const session = parsed.data.session;
+  const exact = requested === session.name;
+  return { ...result, name_resolution: {
+    requested_name: requested, resolved_name: session.name, resolved_handle: session.handle,
+    exact_match: exact,
+    ...(exact ? {} : { guidance: "The returned name differs from the requested name. Use the returned handle. Repeating the same requested name preserves its previous resolution; this does not prove another session currently holds it. Choose a different explicit name if needed, then verify the returned name. This is not an exact-name acquisition API." }),
   } };
 }

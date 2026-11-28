@@ -293,3 +293,17 @@ These commands use the private local CLI socket, not MCP, the dashboard or hub R
 The local CLI identity is a same-user trust boundary, not proof of human consent.
 Installing this feature or deploying a release does not authorize disposing any
 production row. Back up with `VACUUM INTO` before an approved operator action.
+
+## Interpret requested names and delivery policy
+
+Inspect the actual name/handle returned by MCP `set_status`, including `name_resolution`
+for an explicit name. A resolved suffix is a successful allocation, not acceptance of
+exact-name ownership. Repeating the same requested name retains its previous resolution;
+it does not acquire a newly freed name. A queued update has no confirmed result. Choose a
+different explicit name if needed; no automatic retry, takeover or queue deletion is implied.
+The hub reserves names until terminal end (`ended_at`), not merely a displayed `gone` state;
+there is no guaranteed release interval inferred from the status label.
+
+Hook delivery with `wake:on` runs at supported hook opportunities, not by starting an idle
+window. After a new hub identity is created, begin with `inbox(unread_only:true)` rather than
+using a polling cursor copied from the predecessor. Stable handles do not identify mailboxes.
