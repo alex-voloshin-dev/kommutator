@@ -140,7 +140,7 @@ async function fixture() {
         throw error;
       }
     },
-    async hook(id: string, event = "SessionStart", preload?: string) {
+    async hook(id: string, event = "SessionStart", preload?: string, completeInput = true) {
       // Both children have this real test process as owner. MCP retains launch-a forever.
       const started = performance.now();
       const child = spawn(process.execPath, [...(preload ? ["--import", preload] : []), entry, "hook", event], { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
@@ -148,7 +148,7 @@ async function fixture() {
       child.stdout.on("data", chunk => { stdout += String(chunk); });
       child.stderr.resume();
       const done = new Promise<number | null>((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
-      child.stdin.end(JSON.stringify({ session_id: id, cwd, permission_mode: "default" }));
+      if (completeInput) child.stdin.end(JSON.stringify({ session_id: id, cwd, permission_mode: "default" }));
       const exitCode = await done;
       remember({ phase: ["SessionStart", "SessionEnd", "UserPromptSubmit"].includes(event) ? `hook ${event}` : "hook other",
         started_ms: started - fixtureStarted, elapsed_ms: elapsed(started), outcome: "closed", exit_code: exitCode });
@@ -264,8 +264,12 @@ it("a running MCP resolves resumed hook identity despite its stale launch ID, th
   await withCleanup(async () => {
     const pid = f.transport.pid;
     expect(JSON.parse((await f.call("setup_status")).text)).toMatchObject({ configured: true });
+    // An incomplete vendor input must expire before publishing any authority.
+    expectHookProcessTime(await f.hook("resumed-b", "SessionStart", undefined, false), "SessionStart incomplete input");
+    expect(f.hookEvidence.at(-1)).toMatchObject({ authority: [] });
     const unregistered = await f.call("whoami");
     expect(unregistered.error).toBe(true);
+    expect(unregistered.text).toContain("Reason: missing-authority.");
     expect(unregistered.text).toContain("Run /exit, then run claude --resume from a terminal in the same project and select this conversation");
     expect(unregistered.text).toContain("Trust the updated plugin hooks so SessionStart can register it");
     expect(unregistered.text).toContain("/reload-plugins alone is insufficient");

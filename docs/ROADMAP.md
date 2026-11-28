@@ -1,6 +1,6 @@
 # Current roadmap
 
-Updated 2026-11-27. Released baseline: [0.18.0](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.18.0).
+Updated 2026-11-28. Released baseline: [0.18.0](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.18.0).
 This roadmap separates implemented behavior, remaining acceptance and deferred product work.
 Historical task order remains in [MVP_PLAN](MVP_PLAN.md); current recovery and scope decisions
 are in [DESIGN §17–19](DESIGN.md). Observed execution is recorded in [spikes/RESULTS](../spikes/RESULTS.md).
@@ -9,6 +9,22 @@ Issue #15 is complete in 0.12.3: deterministic reset regression, independent rev
 full release qualification and ordinary local updater completion are recorded in
 [RESULTS](../spikes/RESULTS.md). The previous chat MCP was compatible 0.12.2;
 clean-profile installed MCP probes verified 0.12.3.
+
+## Candidate 0.19.0 (not yet published)
+
+[PR40](https://github.com/alex-voloshin-dev/kommutator/pull/40) adds audited local
+blocked-work disposition, explicit resolved-name feedback, static Claude authority
+failure categories and bounded test IPC phase evidence. Component review and QA
+passed; integrated qualification, publication and deployment are pending.
+Disposition preserves retained rows and uncertain remote outcomes; it is never an
+automatic cleanup action. Local state migrates to schema6, with no old-runtime rollback.
+See the [release report](sdlc/feedback-nov28/release.md).
+
+A fresh November28 bounded process/Windows I/O observation returned ten expected401
+responses and no timeout. Its accessible Linux process sample cannot identify a
+Windows I/O issuer or explain the prior stalls. Issue22 remains open. Current local
+blocked rows are644,936,941, all retained; historical reply-parent errors do not imply
+a current outage or safe resend.
 
 ## Released 0.18.0
 
@@ -24,9 +40,14 @@ See [release report](sdlc/project-context-recovery/release.md).
 The 24-hour sampled HTTP observer completed:8640 probes,8636 expected401 and
 four timeouts. One post-restart0.17.2 failure matched journal wait. This is not
 day-long message-delivery acceptance and does not establish a universal storage
-cause. A separate bounded one-hour observation began November27 during release
-preparation; fixed snapshot through19:03:58UTC captured five timeouts, four after0.18.0 activation,
-with journal/folio waits. See [rollout availability](../spikes/evidence/2026-11-27-project-context-availability.json).
+cause. The separate November27 one-hour observation completed with 360 probes,
+355 expected401 and five timeouts, four after0.18.0 activation, with matching
+journal/folio waits. No later failures occurred after19:03:58UTC in that window.
+The WSL hub VHD maps to Windows C:, physical disk0; continue contemporaneous
+per-device correlation. A later bounded run captured three more timeouts
+with matching journal/folio waits and overlapping disk0 latency samples;
+process-specific IO attribution remains open. See [storage investigation](sdlc/storage-correlation/incident.md)
+and [final hour evidence](../spikes/evidence/2026-11-27-final-hour-availability.json).
 Local hub, shared daemon and loaded Codex MCP0.18.0 are connected/caller active;
 current+backup databases5/8 pass quick_check; checkpoint idle and timer active.
 Old blocked644 remains and aggregate degraded; no blanket stability claim.
@@ -232,10 +253,10 @@ outside-subnet denial and unattended reboot acceptance remain separate.
 | 1 | Blocked operation diagnostics | Completed in 0.15.2: retained blocked evidence and allowlisted reasons; safe queue disposition remains separate |
 | Done | Updater readiness and MCP argument guidance | Released0.16.1; controlled baseline regressions, independent gates and normal local rollout with old blocked work retained |
 | 2 | Historical inbox/read rejection | Two pre-0.16.0 reports lack exact IDs/caller evidence; controls pass, original cause not established. No authorization bypass |
-| 2 | Safe blocked-outbox disposition | Latest remote report lists 93 retained RPC-rejected entries on 0.15.0. Design explicit owner visibility and replay-safe disposition; do not delete rows or infer non-commit from the last rejection |
+| 2 | Safe blocked-outbox disposition | Candidate0.19.0 implements reviewed local preview/CAS/audit, retains original work and excludes stopped attempts from active health. Integrated release gate pending; no production disposition performed |
 | 1 | [#19: intermittent lifecycle registration fixture failure](https://github.com/alex-voloshin-dev/kommutator/issues/19) | Controlled accepted-registration race fixed in 0.12.6; old core fails and delayed process control passes. CI captures queue/birth/local-save phases; original historical trigger and separate missing-generation failures remain unproven. Preserve deadlines, fences and single attempts |
 | 2 | [#9: hook startup latency](https://github.com/alex-voloshin-dev/kommutator/issues/9) | Reopened on 2026-11-14 after a 450.480 ms non-stalled IPC Stop in exact-version candidate qualification; original cause remains unproven. Natural traced 207.380 ms sample measured 54.349 ms main-thread scheduler wait; untraced 310.501 ms cause unknown. Capture equivalent CI phase evidence; retain the temporary 300 ms cap, 200 ms target and unchanged 140/90 ms internal timers |
-| 1 | [#22: recurrent hub availability](https://github.com/alex-voloshin-dev/kommutator/issues/22) | 0.13.0 adds request-specific send/ack reconciliation, not an availability fix. Correlate simultaneous endpoint/resource/kernel observations; blocked-outbox disposition still needs separate design. No blanket queue deletion or kernel tuning |
+| 1 | [#22: recurrent hub availability](https://github.com/alex-voloshin-dev/kommutator/issues/22) | 0.13.0 adds request-specific send/ack reconciliation, not an availability fix. Correlate simultaneous endpoint/resource/kernel observations; local disposition has an independent reviewed contract and does not repair availability. No blanket queue deletion or kernel tuning |
 | 2 | [#25: exported E2E status timeout](https://github.com/alex-voloshin-dev/kommutator/issues/25) | First 0.13.0 candidate gate timed out on owner-2 set_status despite intact registration. One diagnostic replay passed; retain failed IPC dispatch/response phases before assigning a cause or linking it to #19/#22 |
 | 3 | Claude conversation context prevalidation | The 0.15.0 client rejects a changed project at daemon binding, but A(cwd1) → B(cwd2) → A(cwd3) can publish conflicting journal authority first. Add bounded per-conversation validation before publication without weakening the hook deadline. Same-project resume is the current supported path |
 | 2 | Claude native-wake setup clarity | Field measurements on capability `hook` describe polling latency, not a demonstrated wake regression. Clarify the two per-session policy gates and what accept permits; do not globally enable inbound delivery |

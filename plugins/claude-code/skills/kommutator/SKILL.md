@@ -20,6 +20,8 @@ MCP server gives you the tools; this skill is the etiquette.
    it read; `ack(ids)` marks headers read without opening them. Hooks inject the same
    headers (at most five per turn, "+N more unread" beyond that — those stay unread until
    you call `inbox`).
+   A polling cursor belongs to one hub session ID. After identity replacement, start with
+   `inbox(unread_only: true)`; never reuse a predecessor's `since_seq` just because its handle matches.
 3. `set_status({status_line: "One sentence about what you are doing"})`. Update it when the task changes.
 
 After context compaction, recover the tool definitions through the host's tool discovery
@@ -106,9 +108,22 @@ identity as current; use `status` for connection diagnostics. Never include keys
 
 `incarnation` is a registration generation, not a count of Claude/Codex restarts.
 `wake: on` is a policy, not proof of native idle wake; report `capability` separately.
+For `capability: hook`, delivery occurs at supported hook opportunities and does not
+start a turn in an already idle window. A header's `wake: true` is not proof that a turn started.
 If comparing two sessions, compare both full IDs, not only their handles. Identical hub
 IDs mean the hub is reporting the same identity; renaming does not separate it. Do not
 claim that the cause is known from this output alone or change identity/status to test it.
+
+## Requested names and resolved handles
+
+`set_status({name: "reviewer"})` can return a different name when the requested name
+was occupied. Inspect `name_resolution.requested_name`, `resolved_name`,
+`resolved_handle` and `exact_match`; use the returned handle. A queued update has
+no confirmed resolution. A repeated request preserves its previous resolution,
+even after another holder exits; it is not an exact-name acquisition operation.
+Choose a different explicit name if needed and inspect the result again. Do not
+infer the current holder or a release deadline from an adjusted name. Name
+occupancy is tracked by terminal end, not solely the displayed `gone` state.
 
 ## Addressing
 
@@ -135,6 +150,9 @@ Use `kind: "request"` when you need an answer; the thread holds the reply.
 
 - Reply in the thread (`reply_to`) using the complete message ID from inbox/read; sequence
   numbers and prefixes are unsupported. Keep it to what the other session needs.
+- A threaded reply addressed to a reused handle must not adopt the predecessor's private
+  conversation. Inspect the complete error and current recipient identity; do not blindly
+  resend as a new thread after a rejected or uncertain send.
 - **Never reply to a pure acknowledgement.** "Thanks" / "got it" ends the thread.
 - Use `priority: "fyi"` for informational posts. An `fyi` never starts a turn in an idle
   session and never holds up a session that is finishing; it shows up as a header (marked

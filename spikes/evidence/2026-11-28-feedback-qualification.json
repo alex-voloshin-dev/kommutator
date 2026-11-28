@@ -1,0 +1,57 @@
+{
+  "version": "0.19.0",
+  "candidate": "3da94993083c1b174469f3764abb216ced69ca0b",
+  "ordered_gate": {
+    "build": "pass",
+    "typecheck": "pass",
+    "workspace_tests": 960
+  },
+  "release_gate": {
+    "result": "pass",
+    "workspace_tests": 960,
+    "script_tests": 163,
+    "export_integrity": "pass",
+    "clean_path": "pass",
+    "synthetic_e2e": "pass"
+  },
+  "ci": {
+    "branch": 46181449632,
+    "pr": 46181453245,
+    "secret_scans": [
+      46181449642,
+      46181453253
+    ],
+    "result": "success"
+  },
+  "review": "independent component, integrated and external approve; QA passed",
+  "source_scan_findings": 0,
+  "artifact_scan": {
+    "raw_exit": 1,
+    "findings": 2,
+    "assessment": "verified path-key license SHA-256 false positives"
+  },
+  "earlier_failure": {
+    "workspace_passed": 930,
+    "workspace_failed": 1,
+    "error": "existing operation-timeout IPC timeout; original method missing",
+    "cause": "unestablished"
+  },
+  "logs_sha256": {
+    "final-build.log": "65c32afd188c9924c944c2aecaf11d64a120a41f0dec19b490ae191b14746c4c",
+    "final-typecheck.log": "ac9e9e7779b39739f51c271204cbf49580876572512e53de5611f7b33e11c48f",
+    "final-test.log": "a9058ab9573b69c951906c644d381f4088db0f0a8b89432bf07ad4ba69f3270d",
+    "release-check.log": "d228cbac133933a51fb5d8108c6aa87dd765dc825cc9f717249b288cfc7e11e9",
+    "integrated-external-review.log": "c0c937c09da8b99149d4545e17aca60e51b36e5db0a463263d84357750211588",
+    "source-scan.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "artifact-scan-assessment.json": "17836aaaecdf91a06aa8339d37b5647b31044dc793dabf6dd4ca0039cd40576b"
+  },
+  "publication": "pending",
+  "deployment": "pending",
+  "remaining_gates": [
+    "historical issues9/19/22/25",
+    "native idle wake",
+    "physical subnet deny",
+    "unattended reboot",
+    "day-long delivery"
+  ]
+}

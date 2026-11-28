@@ -46,6 +46,37 @@ async function fixture() {
 }
 
 describe("MCP and hooks against production daemon and hub conformance handlers", () => {
+  it("reports real name allocation and preserves replay after the original name holder ends", async () => {
+    const { sender, receiver } = await fixture();
+    const rename = async (client: Client, name: string) => {
+      const reply = await client.callTool({ name: "set_status", arguments: { name } });
+      expect(reply.isError).not.toBe(true);
+      const text = z.object({ content: z.array(z.object({ type: z.literal("text"), text: z.string() })).min(1) }).parse(reply);
+      return JSON.parse(text.content[0]!.text) as unknown;
+    };
+    expect(await rename(sender.client, "reviewer")).toMatchObject({
+      session: { id: sender.identity.id, handle: "reviewer@mac" },
+      name_resolution: { exact_match: true },
+    });
+    const adjusted = await rename(receiver.client, " REVIEWER ");
+    expect(adjusted).toMatchObject({
+      session: { id: receiver.identity.id, incarnation: receiver.identity.incarnation, handle: "reviewer-2@mac" },
+      replayed: false,
+      name_resolution: { requested_name: "reviewer", resolved_name: "reviewer-2", resolved_handle: "reviewer-2@mac", exact_match: false },
+    });
+    await sender.hookRpc.call("session.gone");
+    await receiver.rpc.call("whoami"); // Flush terminal lifecycle work before testing the released name.
+    const replayed = await rename(receiver.client, "reviewer");
+    expect(replayed).toEqual({ ...(adjusted as Record<string, unknown>), replayed: true });
+    expect(replayed).toMatchObject({ name_resolution: {
+      guidance: expect.stringContaining("does not prove another session currently holds it"),
+    } });
+    expect(await rename(receiver.client, "independent-reviewer")).toMatchObject({
+      session: { id: receiver.identity.id, incarnation: receiver.identity.incarnation, handle: "independent-reviewer@mac" },
+      name_resolution: { requested_name: "independent-reviewer", exact_match: true },
+    });
+  });
+
   it("returns distinct hub identities for same-folder sessions and leaves the sixth injected header unread", async () => {
     const { sender, receiver, send } = await fixture();
     expect(sender.identity.id).not.toBe(receiver.identity.id);

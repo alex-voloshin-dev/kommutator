@@ -112,21 +112,60 @@ export async function claudeRegistration(id: string, ownerPid: number): Promise<
   if (active.hello.vendor_session_id !== id) throw new Error("Claude root registration unavailable or expired");
   return active.hello;
 }
+type ClaudeAuthorityReason = "missing-authority" | "ended-authority" | "malformed-authority" |
+  "mismatched-authority" | "process-birth-unavailable" | "changed-authority" | "unreadable-authority";
+function fileErrorCode(error: unknown): unknown {
+  return error && typeof error === "object" && "code" in error ? error.code : undefined;
+}
 export async function activeClaudeRegistration(ownerPid: number, legacyId?: string): Promise<ActiveClaudeRegistration> {
+  let reason: ClaudeAuthorityReason = "process-birth-unavailable";
   try {
     const { directory, birth } = await claudeOwnerPaths("", ownerPid);
-    const generation = await latestGeneration(directory);
+    let generation: number;
+    try { generation = await latestGeneration(directory); }
+    catch (error) {
+      reason = fileErrorCode(error) === "ENOENT" ? "missing-authority"
+        : fileErrorCode(error) ? "unreadable-authority" : "malformed-authority";
+      throw error;
+    }
+    reason = "missing-authority";
     if (!generation) throw new Error("incomplete");
-    try { await readFile(join(directory, `${generation}.ended`)); throw new Error("ended"); }
-    catch (error) { if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error; }
-    const value = z.object({ hello: IpcHello, birth: z.string(), generation: z.number().int().positive() }).strict().parse(JSON.parse(readRegistration(join(directory, `${generation}.json`))) as unknown);
+    reason = "unreadable-authority";
+    try { await readFile(join(directory, `${generation}.ended`)); reason = "ended-authority"; throw new Error("ended"); }
+    catch (error) { if (fileErrorCode(error) !== "ENOENT") throw error; }
+    reason = "malformed-authority";
+    let text: string;
+    try { text = readRegistration(join(directory, `${generation}.json`)); }
+    catch (error) {
+      if (fileErrorCode(error)) reason = fileErrorCode(error) === "ENOENT" ? "changed-authority" : "unreadable-authority";
+      throw error;
+    }
+    const value = z.object({ hello: IpcHello, birth: z.string(), generation: z.number().int().positive() }).strict().parse(JSON.parse(text) as unknown);
+    reason = "mismatched-authority";
     if (value.hello.runtime_contract !== RUNTIME_CONTRACT || value.generation !== generation || value.hello.owner_generation !== generation || value.birth !== birth || value.hello.ppid !== ownerPid || value.hello.client !== "hook" || value.hello.vendor !== "claude-code" || !value.hello.vendor_session_id) throw new Error("expired");
+    reason = "malformed-authority";
     Context.parse({ cwd: value.hello.cwd });
-    if (await processStart(ownerPid) !== birth || await latestGeneration(directory) !== generation) throw new Error("changed");
-    try { await readFile(join(directory, `${generation}.ended`)); throw new Error("ended"); }
-    catch (error) { if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) throw error; }
+    reason = "process-birth-unavailable";
+    const currentBirth = await processStart(ownerPid);
+    if (!currentBirth) throw new Error("birth unavailable");
+    reason = "changed-authority";
+    if (currentBirth !== birth) throw new Error("changed");
+    let currentGeneration: number;
+    try { currentGeneration = await latestGeneration(directory); }
+    catch (error) {
+      reason = fileErrorCode(error) === "ENOENT" ? "changed-authority"
+        : fileErrorCode(error) ? "unreadable-authority" : "malformed-authority";
+      throw error;
+    }
+    if (currentGeneration !== generation) throw new Error("changed");
+    reason = "unreadable-authority";
+    try { await readFile(join(directory, `${generation}.ended`)); reason = "ended-authority"; throw new Error("ended"); }
+    catch (error) { if (fileErrorCode(error) !== "ENOENT") throw error; }
     return { hello: value.hello, generation: `${birth}:${generation}`, birth };
-  } catch { throw new Error("Claude root registration unavailable or expired. Run /exit, then run claude --resume from a terminal in the same project and select this conversation. Trust the updated plugin hooks so SessionStart can register it. /reload-plugins alone is insufficient; setup_status configuration and daemon compatibility do not prove session registration."); }
+  } catch {
+    // Only static local categories cross the tool boundary, never journal data or filesystem errors.
+    throw new Error(`Claude root registration unavailable or expired. Reason: ${reason}. Run /exit, then run claude --resume from a terminal in the same project and select this conversation. Trust the updated plugin hooks so SessionStart can register it. /reload-plugins alone is insufficient; setup_status configuration and daemon compatibility do not prove session registration.`);
+  }
 }
 export async function forgetClaudeRegistration(id: string, ownerPid: number, observed?: ActiveClaudeRegistration): Promise<void> {
   // SessionEnd must retire exactly its captured generation, never a later A → B → A.

@@ -976,6 +976,45 @@ connection can still time out in existing `ipc.hello`; no hard lookup availabili
 identity bypass is promised. Existing hook timers, receipt meaning, retirement
 fences, board CAS, hub replay retention and disabled pruning are unchanged.
 
+### Explicit blocked-outbox disposition (0.19.0 candidate, 2026-11-28)
+
+This reviewed recovery contract is implemented in the 0.19.0 candidate. See
+`sdlc/outbox-disposition/tech-design.md` and its qualification reports; publication
+and local deployment are tracked separately in the release report.
+The current queue already skips error rows; disposition records an operator's
+decision to stop treating exact reconciled work as an active queue issue. It does
+not establish that the hub rejected every attempt or cancel a remote effect.
+
+Only the private local CLI may preview and apply a disposition to one blocked
+`message.send` or `board.put` whose retained last failure is a hub RPC rejection.
+The local-user socket boundary is not a human-authentication guarantee. No MCP,
+automatic peer-triggered action, bulk clear, lifecycle/receipt disposal or retry is
+introduced. The operator supplies the exact row, full revision, unique request ID,
+fixed reason and bounded reference. Revision covers the original row, linked
+observation, owner and daemon-start nonce. Restart or any relevant change requires
+a new preview; a repeated identical committed request reads its retained result.
+
+Schema 6 retains original outbox rows and replay keys unchanged and atomically
+inserts an immutable disposition record including the reviewed observation snapshot
+and fixed byte charge. Operator linkage checks the historical observation's
+outbox ID/method/local key, not equality to a later owner's lifecycle epoch.
+Existing authorized observation refresh/attach remains allowed and does not
+rewrite this snapshot. Active queue queries exclude these rows;
+retained audit/operation queries include them. Apply and dispatch recheck state;
+in-flight/waiting work cannot be disposed. Stale callbacks cannot remove, confirm
+or resurrect disposed work. No await occurs inside apply's transaction. Neither
+failure nor a stopped local row proves absence of an earlier or late hub commit.
+
+Transport outcomes and their strict wire shapes remain unchanged: no disposition
+field is added to operation_status. Unknown never becomes confirmed. Existing
+exact-owner observation checks remain and use retained rows after disposition.
+The local inspect method exposes audit; permissive daemon status metadata separates
+active backlog from disposed audit count without hiding history. Released strict
+operation schemas must still parse the result in mixed-version regression tests.
+Retention is bounded and fail-closed, with no audit pruning or capacity-driven loss.
+Old schema runtimes must reject the new database, and recovery remains fix-forward.
+No existing local or remote queue is changed merely by implementing the feature.
+
 ### Claude offline tracked admission (2026-11-21)
 
 Before `operation.submit`, the Claude wrapper checks the same operation UUID through
@@ -2105,3 +2144,33 @@ hello enables tracked operations; local operation.status remains owner-scoped ev
 unknown never authorizes resend. Hub-dependent calls and mutation settlement may still wait
 for connectivity; this does not make all operations independent of the hub. No schema,
 runtime contract or timer changes.
+
+### Explicit name resolution in MCP status updates (2026-11-28)
+
+MCP `set_status` with an explicit `name` preserves hub allocation and update replay
+semantics. A successful validated session update adds presentation-only `name_resolution`
+with the normalized requested name, resolved name/handle and `exact_match`. A mismatch
+includes static guidance: the returned handle is authoritative for that result; repeating
+an identical requested name preserves its earlier resolution even if another holder exits.
+A mismatch does not prove a current collision, and no other owner's identity/state is exposed.
+Status-only calls and queued updates do not fabricate a resolution. The projection performs
+no lookup, retry, extra mutation or receipt change. This is not an exact-name acquisition API.
+
+Hub name occupancy remains `ended_at IS NULL` on the same host, independent of project.
+A displayed `gone` state alone is not proof of a released name. After an actual terminal
+end, a different registration can claim a name; existing resolved updates remain stable.
+Changing this requires a separately keyed rename contract, not reevaluating an old update.
+No runtime contract, wire schema, storage schema or timeout changes are introduced.
+### Claude authority failure categories (2026-11-28)
+
+The local registration reader retains the existing actionable restart guidance and
+adds one static reason: missing, ended, malformed, mismatched, changed or unreadable
+authority, or unavailable process-birth evidence. It never reflects the journal,
+filesystem error, path, token or vendor ID. Categories identify the failed local
+check, not the historical cause or whether an earlier operation committed.
+
+The reader still requires genuine SessionStart authority and repeats process-birth,
+generation and retirement checks. Later hooks/MCP cannot publish missing authority.
+No timer, retry, runtime/schema contract or recovery permission changes. An entrypoint
+failure before delivery diagnostics load can still leave no hook observation; this
+change does not insert diagnostic IO before authority publication.

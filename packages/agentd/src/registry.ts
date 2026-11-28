@@ -3,12 +3,12 @@ import * as z from "zod";
 import { Session, Notifications } from "@kommutator/protocol";
 import type { LocalSession } from "./adapters/types.js";
 
-export const STATE_SCHEMA_VERSION = 5;
+export const STATE_SCHEMA_VERSION = 6;
 
 export { processStart, processExists } from "./process.js";
 
 export type GoneReason = "liveness" | "session-end" | "superseded";
-const LocalRecordSchema = z.object({
+export const LocalRecordSchema = z.object({
   key: z.string(), session: Session.extend({ handle: z.string().optional() }),
   ownerGeneration: z.number().int().positive().optional(),
   lifecycleEpoch: z.number().int().nonnegative().default(0),
@@ -43,8 +43,9 @@ export class Registry {
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
     const version = z.object({ user_version: z.number() }).parse(this.db.prepare("PRAGMA user_version").get()).user_version;
-    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== STATE_SCHEMA_VERSION) { this.db.close(); throw new Error("unsupported agentd state schema"); }
-    this.db.exec(`
+    if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== STATE_SCHEMA_VERSION) { this.db.close(); throw new Error("unsupported agentd state schema"); }
+    try { this.db.exec(`
+      BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS sessions (local_key TEXT PRIMARY KEY, record TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS outbox (
         id INTEGER PRIMARY KEY AUTOINCREMENT, local_key TEXT NOT NULL, method TEXT NOT NULL,
@@ -62,8 +63,19 @@ export class Registry {
       );
       CREATE INDEX IF NOT EXISTS mutation_owner ON mutation_observations(owner, observed_at);
       CREATE INDEX IF NOT EXISTS mutation_terminal ON mutation_observations(outcome, observed_at, outbox_id);
+      CREATE TABLE IF NOT EXISTS outbox_dispositions (
+        outbox_id INTEGER PRIMARY KEY REFERENCES outbox(id), request_id TEXT NOT NULL UNIQUE,
+        revision TEXT NOT NULL, disposed_at INTEGER NOT NULL, reason TEXT NOT NULL,
+        reference TEXT NOT NULL, actor TEXT NOT NULL, observation_snapshot TEXT,
+        charged_bytes INTEGER NOT NULL
+      );
       PRAGMA user_version = ${STATE_SCHEMA_VERSION};
-    `);
+      COMMIT;
+    `); } catch (error) {
+      try { this.db.exec("ROLLBACK"); } catch { /* The transaction may not have started. */ }
+      this.db.close();
+      throw error;
+    }
   }
   transaction<T>(run: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
@@ -95,14 +107,19 @@ export class Registry {
   enqueue(key: string, method: string, params: unknown, now: number): number {
     return Number(this.db.prepare("INSERT INTO outbox(local_key,method,params,created_at) VALUES(?,?,?,?)").run(key, method, JSON.stringify(params), now).lastInsertRowid);
   }
-  outbox(): OutboxEntry[] { return this.db.prepare("SELECT * FROM outbox ORDER BY id").all().map((row) => OutboxRow.parse(row)); }
+  outbox(): OutboxEntry[] { return this.db.prepare("SELECT * FROM outbox WHERE NOT EXISTS (SELECT 1 FROM outbox_dispositions d WHERE d.outbox_id=outbox.id) ORDER BY id").all().map((row) => OutboxRow.parse(row)); }
   outboxEntry(id: number): OutboxEntry | undefined {
     const row = this.db.prepare("SELECT * FROM outbox WHERE id=?").get(id);
     return row ? OutboxRow.parse(row) : undefined;
   }
-  updateParams(id: number, params: unknown): void { this.db.prepare("UPDATE outbox SET params=? WHERE id=?").run(JSON.stringify(params), id); }
-  remove(id: number): void { this.db.prepare("DELETE FROM outbox WHERE id=?").run(id); }
-  fail(id: number, reason: string): void { this.db.prepare("UPDATE outbox SET error=? WHERE id=?").run(reason, id); }
+  activeOutboxEntry(id: number): OutboxEntry | undefined {
+    return this.isDisposed(id) ? undefined : this.outboxEntry(id);
+  }
+  isDisposed(id: number): boolean { return Boolean(this.db.prepare("SELECT 1 FROM outbox_dispositions WHERE outbox_id=?").get(id)); }
+  disposedCount(): number { return z.object({ count: z.number() }).parse(this.db.prepare("SELECT COUNT(*) AS count FROM outbox_dispositions").get()).count; }
+  updateParams(id: number, params: unknown): void { this.db.prepare("UPDATE outbox SET params=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM outbox_dispositions WHERE outbox_id=outbox.id)").run(JSON.stringify(params), id); }
+  remove(id: number): void { this.db.prepare("DELETE FROM outbox WHERE id=? AND NOT EXISTS (SELECT 1 FROM outbox_dispositions WHERE outbox_id=outbox.id)").run(id); }
+  fail(id: number, reason: string): void { this.db.prepare("UPDATE outbox SET error=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM outbox_dispositions WHERE outbox_id=outbox.id)").run(reason, id); }
   receive(delivery: Delivery): boolean {
     return this.db.prepare("INSERT OR IGNORE INTO deliveries(session_id,seq,notification) VALUES(?,?,?)").run(delivery.session_id, delivery.seq, JSON.stringify(delivery)).changes === 1;
   }

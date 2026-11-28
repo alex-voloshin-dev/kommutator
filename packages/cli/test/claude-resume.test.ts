@@ -34,15 +34,15 @@ it("requires committed current authority and rejects missing, ended or malformed
   const directory = join(home, "contexts", directoryName);
   const original = await readFile(join(directory, "1.json"), "utf8");
   await rm(directory, { recursive: true });
-  await expect(activeClaudeRegistration(process.pid, "A")).rejects.toThrow("unavailable or expired");
+  await expect(activeClaudeRegistration(process.pid, "A")).rejects.toThrow("Reason: missing-authority.");
   await expect(activeClaudeRegistration(process.pid, "B")).rejects.toThrow("unavailable or expired");
   await saveClaudeRegistration(hello("A"));
   await writeFile(join(directory, "1.json"), "malformed");
-  await expect(activeClaudeRegistration(process.pid, "A")).rejects.toThrow("unavailable or expired");
+  await expect(activeClaudeRegistration(process.pid, "A")).rejects.toThrow("Reason: malformed-authority.");
   await writeFile(join(directory, "1.json"), original);
   await saveClaudeRegistration(hello("B"));
   await forgetClaudeRegistration("B", process.pid);
-  await expect(activeClaudeRegistration(process.pid, "A")).rejects.toThrow("unavailable or expired");
+  await expect(activeClaudeRegistration(process.pid, "A")).rejects.toThrow("Reason: ended-authority.");
 });
 
 it("routes a long-lived MCP client through fresh immutable IPC connections after A to B to A", async () => {
