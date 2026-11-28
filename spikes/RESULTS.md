@@ -1713,3 +1713,16 @@ failed probe captured. Linux access omitted28–33 processes per scan, and only
 top-ten deltas were retained. Thus no causal IO issuer was established.
 No stress/service/kernel/durability changes; issue22 remains unresolved.
 See [evidence](evidence/2026-11-28-process-io-observation.json).
+
+## 2026-11-28 — feedback candidate0.19.0 qualified locally and in hosted CI
+
+Independent component/integrated correctness, security, external reviews and QA
+approve. Ordered build/typecheck and960 tests passed; full local gate passed960
+workspace/163 scripts plus integrity/clean-PATH/synthetic E2E. Exact-source CI
+branch46181449632 andPR46181453245 passed first attempt. Earlier930-pass/1-fail
+IPC result is retained without causal attribution. New test-only phase evidence
+does not increase runtime budgets. Source scan clean; raw artifact scan exit1
+contains two verified license-hash false positives, not a raw clean scan.
+
+No release or rollout yet at this entry. Local blocked644/936/941 retained,
+no disposition applied. See feedback-qualification evidence and release report.

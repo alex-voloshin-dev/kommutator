@@ -51,9 +51,13 @@ assertion initially omitted an existing warning; the assertion now requires it.
 
 Final integrated ordered build/typecheck and960 workspace tests passed on the
 0.19.0 candidate. Integrated correctness/API/security and external reviews approve;
-two minor documentation qualifications were corrected. Full packaging gate is
-running. Public downloads, clean vendor installations and local rollout have not
-yet been performed.
+two minor documentation qualifications were corrected. Full local release gate passed960 workspace and163 script tests, audit, integrity,
+clean-PATH and synthetic exported E2E. Exact-source hosted branch46181449632 and
+PR46181453245 passed first attempt, as did both secret scans. Source scan had no
+findings; raw artifact scan exit1 had two verified path-key license SHA-256 false
+positives. An initial assessment helper used the wrong payload-relative path and
+failed without establishing anything; corrected byte checks matched. Public downloads,
+clean vendor installations and local rollout have not yet been performed.
 
 ## Not validated
 
