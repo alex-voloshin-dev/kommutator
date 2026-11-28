@@ -69,3 +69,28 @@ it("distinguishes unavailable birth evidence from a changed process after the jo
   vi.mocked(processStart).mockResolvedValueOnce(registration.birth).mockResolvedValueOnce(undefined);
   await failure("process-birth-unavailable");
 });
+
+it("rejects a newly published generation during validation instead of returning the previous conversation", async () => {
+  const registration = await saveClaudeRegistration(hello);
+  if (!registration) throw new Error("fixture authority missing");
+  vi.mocked(processStart).mockResolvedValueOnce(registration.birth).mockImplementationOnce(async () => {
+    await saveClaudeRegistration({ ...hello, vendor_session_id: "next-conversation" });
+    return registration.birth;
+  });
+  await failure("changed-authority");
+  const current = await activeClaudeRegistration(process.pid);
+  expect(current.hello.vendor_session_id).toBe("next-conversation");
+  expect(current.generation).not.toBe(registration.generation);
+});
+
+it("rejects retirement published during validation and never resurrects that authority", async () => {
+  const directory = await journal();
+  const registration = await activeClaudeRegistration(process.pid);
+  vi.mocked(processStart).mockResolvedValueOnce(registration.birth).mockImplementationOnce(async () => {
+    await writeFile(join(directory, "1.ended"), "");
+    return registration.birth;
+  });
+  await failure("ended-authority");
+  await failure("ended-authority");
+  expect((await readdir(directory)).sort()).toEqual(["1.ended", "1.json"]);
+});
