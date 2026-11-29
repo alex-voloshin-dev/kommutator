@@ -66,7 +66,8 @@ export async function runHook(rawEvent: string | undefined, args: string[] = [],
       if (!vendor) {
         const active = (event === "SessionEnd" ? prepared?.retired : undefined) ?? observed ?? await activeClaudeRegistration(process.ppid, payload.session_id);
         if (active.hello.vendor_session_id !== payload.session_id) return;
-        hello = { ...hello, owner_generation: active.hello.owner_generation };
+        hello = { ...hello, owner_generation: active.hello.owner_generation,
+          ...(event !== "SessionStart" ? { cwd: active.hello.cwd } : {}) };
         if (event === "SessionEnd") {
           if (!prepared?.retired) await forgetClaudeRegistration(payload.session_id, process.ppid, active);
           retiredLocally = true;
