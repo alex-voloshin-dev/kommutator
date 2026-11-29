@@ -1,6 +1,6 @@
 # Current roadmap
 
-Updated 2026-11-29. Released baseline: [0.19.0](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.0).
+Updated 2026-11-29. Released baseline: [0.19.1](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.1).
 This roadmap separates implemented behavior, remaining acceptance and deferred product work.
 Historical task order remains in [MVP_PLAN](MVP_PLAN.md); current recovery and scope decisions
 are in [DESIGN §17–19](DESIGN.md). Observed execution is recorded in [spikes/RESULTS](../spikes/RESULTS.md).
@@ -10,15 +10,16 @@ full release qualification and ordinary local updater completion are recorded in
 [RESULTS](../spikes/RESULTS.md). The previous chat MCP was compatible 0.12.2;
 clean-profile installed MCP probes verified 0.12.3.
 
-## Candidate 0.19.1 and current investigation
+## Released 0.19.1 and current investigation
 
 The [transaction repair](sdlc/transaction-error-preservation/release.md) preserves
 primary and rollback errors without changing remote error disclosure. A narrow
 pending-delivery guard avoids inbox traversal when required process evidence is
 absent; the fresh post-I/O ownership checks remain. Independent reviews and ordered
 977-test QA and the complete local release gate passed (including 163 script
-tests, integrity, clean-PATH and synthetic E2E). Publication and deployment
-are pending.
+tests, integrity, clean-PATH and synthetic E2E). Public hashes and real clean vendor installations passed; local hub/daemon and
+loaded Codex MCP are 0.19.1, contract 4. Ordinary updater, database/backup checks
+and timer recovery completed. Old blocked work remains retained.
 Two prior full-suite resync timeouts remain unexplained; bounded profiles isolate
 avoidable inbox work but do not establish the historical cause.
 
