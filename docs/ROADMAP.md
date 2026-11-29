@@ -1,6 +1,6 @@
 # Current roadmap
 
-Updated 2026-11-29. Released baseline: [0.19.1](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.1).
+Updated 2026-11-29. Released baseline: [0.19.2](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.2).
 This roadmap separates implemented behavior, remaining acceptance and deferred product work.
 Historical task order remains in [MVP_PLAN](MVP_PLAN.md); current recovery and scope decisions
 are in [DESIGN §17–19](DESIGN.md). Observed execution is recorded in [spikes/RESULTS](../spikes/RESULTS.md).
@@ -9,6 +9,19 @@ Issue #15 is complete in 0.12.3: deterministic reset regression, independent rev
 full release qualification and ordinary local updater completion are recorded in
 [RESULTS](../spikes/RESULTS.md). The previous chat MCP was compatible 0.12.2;
 clean-profile installed MCP probes verified 0.12.3.
+
+## Released 0.19.2
+
+[Claude activity-hook cwd recovery](sdlc/claude-hook-activity-cwd/release.md) is
+qualified and locally deployed. Non-SessionStart plugin hooks use verified
+SessionStart cwd without replacing fresh identity/project/policy assertions.
+Independent reviews, 993 workspace/163 script tests, exact-head CI and public
+installation probes passed. Hub/daemon/loaded Codex MCP are 0.19.2, contract 4;
+bases/backups pass and old blocked work is unchanged. Remote hook execution is
+not automatically established. Locally, Codex cwd inventory requires fresh hook
+approval despite trusted thread inventory; no approval was transferred. The bounded
+900-second rollout observer completed with 90 expected HTTP 401 responses (59
+on 0.19.1, 31 on 0.19.2), not day-long delivery or continuous availability proof.
 
 ## Released 0.19.1 and current investigation
 
@@ -26,7 +39,8 @@ avoidable inbox work but do not establish the historical cause.
 The reviewed storage-phase design is documentation only, with low-load qualification
 required before any production capture. Fresh remote Claude feedback reports
 hook rejection while MCP works: activity cwd versus established SessionStart context
-is under controlled investigation, not an established cause of those reports.
+has a qualified controlled repair in 0.19.2, without retrospectively proving the
+cause of every remote report.
 
 ## Released 0.19.0
 

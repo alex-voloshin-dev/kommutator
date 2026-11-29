@@ -1,0 +1,111 @@
+{
+  "version": "0.19.2",
+  "commit": "bda01aaf3ebad7e340abb771f317a8d267dbd8d9",
+  "published": true,
+  "pr": 45,
+  "hub_started": "2026-11-29T01:01:15.546621426Z",
+  "daemon_pid": 3751165,
+  "loaded_mcp": "0.19.2",
+  "contract": 4,
+  "connected": true,
+  "caller_active": true,
+  "retained_blocked_ids": [
+    644,
+    936,
+    941
+  ],
+  "disposed_count": 0,
+  "aggregate_health": "degraded",
+  "timer": "active",
+  "checkpoint": {
+    "status": "idle",
+    "appliedVersion": "0.19.2"
+  },
+  "databases": [
+    {
+      "database": "daemon",
+      "quick_check": "ok",
+      "schema": 6,
+      "mode": "0o600",
+      "dispositions": 0,
+      "retained_blocked_ids": [
+        644,
+        936,
+        941
+      ]
+    },
+    {
+      "database": "hub",
+      "quick_check": "ok",
+      "schema": 8,
+      "mode": "0o600",
+      "verified_indexes": [
+        "deliveries_unread_session_seq",
+        "message_targets_message_id"
+      ]
+    },
+    {
+      "database": "daemon-backup",
+      "quick_check": "ok",
+      "schema": 6,
+      "mode": "0o600"
+    },
+    {
+      "database": "hub-backup",
+      "quick_check": "ok",
+      "schema": 8,
+      "mode": "0o600"
+    }
+  ],
+  "public_assets": [
+    {
+      "asset": "kommutator-v0.19.2-claude-linux-x64.zip",
+      "sha256": "2bef83683ac9961fb3b75d31c91be947a5d7aa4a65d6b82fdeb7d82a5adb4ff9",
+      "anonymous": true
+    },
+    {
+      "asset": "kommutator-v0.19.2-claude-linux-x64.zip.sha256",
+      "sha256": "20499c4410b699cc9d11bac9f9631c10f26cb3306dfe10370c4669f17b374dbb",
+      "anonymous": true
+    },
+    {
+      "asset": "kommutator-v0.19.2-linux-x64.tar.gz",
+      "sha256": "7f9ffbed44e341c5075e7c7b77f97ab7a9190b49e9c721927f1d5064a5a7d85e",
+      "anonymous": true
+    },
+    {
+      "asset": "kommutator-v0.19.2-linux-x64.tar.gz.sha256",
+      "sha256": "a7b98ce451cc4cb8e29ea0b614b4c5b0e004f2f4517be0bed778ae83119cb03a",
+      "anonymous": true
+    }
+  ],
+  "announcement": "74013842-e160-417d-976b-7ee2441f4680",
+  "hooks": {
+    "thread_inventory_trusted": 5,
+    "cwd_inventory_modified": 5,
+    "approval_changed": false,
+    "execution_confirmed": false,
+    "installed_codex_cli": "0.172.0"
+  },
+  "observer": {
+    "finished_at": "2026-11-29T01:06:34.810620+00:00",
+    "samples": 90,
+    "unsuccessful": 0,
+    "duration_s": 900,
+    "bounded": true,
+    "termination_reason": "duration",
+    "bytes": 66115,
+    "started_at": "2026-11-29T00:51:34.841257+00:00",
+    "last_probe_at": "2026-11-29T01:06:24.835617+00:00",
+    "http_401": 90,
+    "birth_matched": 90,
+    "by_image": {
+      "kommutator-hub:release-0.19.1": 59,
+      "kommutator-hub:release-0.19.2": 31
+    },
+    "max_http_elapsed_ms": 32.493,
+    "hub_0192_started": "2026-11-29T01:01:15.546621426Z",
+    "delivery_acceptance": false,
+    "continuous_availability_proof": false
+  }
+}
