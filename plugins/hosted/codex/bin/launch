@@ -3,8 +3,8 @@
 set -eu
 umask 077
 vendor='codex'
-expected='faacf324e5182de3d0764a09617f4f2bbf4e243e4467ee062683188d036cae61'
-url='https://github.com/alex-voloshin-dev/kommutator/releases/download/v0.19.0/kommutator-v0.19.0-linux-x64.tar.gz'
+expected='6f45bf60235ce3c6aed1601e078d1b91918bd641740b0e15a6add785c0ab40f6'
+url='https://github.com/alex-voloshin-dev/kommutator/releases/download/v0.19.1/kommutator-v0.19.1-linux-x64.tar.gz'
 mode=${1:-mcp}
 [ "$#" -eq 0 ] || shift
 fail() { printf 'kommutator: %s\n' "$*" >&2; exit 1; }

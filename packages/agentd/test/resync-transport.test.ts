@@ -25,9 +25,21 @@ it("recovers 200 large unread deliveries through real sockets and reincarnation 
   core.registry.save({ key: "recipient", session: recipient, acked: 0, stopBlocked: false });
   try {
     await core.start();
-    const deadline = Date.now() + 5000;
+    const started = Date.now();
+    const deadline = started + 5000;
     while (core.registry.pending(recipient.id).length !== 200) {
-      if (Date.now() > deadline) throw new Error("backlog recovery timed out");
+      if (Date.now() > deadline) {
+        console.warn("backlog recovery timeout", JSON.stringify({
+          pending_count: core.registry.pending(recipient.id).length,
+          elapsed_wait_ms: Date.now() - started,
+          epoch: link.epoch,
+          connected: link.connected,
+          outbox_depth: core.registry.outbox().length,
+          connection_error_count: errors,
+          link_error_count: failures.length,
+        }));
+        throw new Error("backlog recovery timed out");
+      }
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     await core.synchronize();
