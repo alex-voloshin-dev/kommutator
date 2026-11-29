@@ -1,7 +1,7 @@
 ---
 type: release
 feature: transaction-error-preservation
-status: draft
+status: released
 version: 0.19.1
 changelog:
   - "Preserve the primary hub transaction error when rollback also fails."
@@ -9,9 +9,10 @@ changelog:
   - "Capture bounded backlog-recovery timeout evidence before test cleanup."
 breaking: []
 ---
-# Kommutator 0.19.1 candidate
+# Kommutator 0.19.1
 
-Not published or deployed. The release workflow selected a patch increment from
+Published and locally deployed on 2026-11-29. The qualification history below records
+the candidate stages and retained failures. The release workflow selected a patch increment from
 0.19.0 for the transaction helper repair. No database schema, runtime contract,
 wire response, retry, durability or hook deadline change is introduced.
 
@@ -66,3 +67,23 @@ reviewed behavior under those tests; it does not explain the previous two
 timeouts. The full local release gate passed: 977 workspace and 163 script tests, audit,
 integrity, clean-PATH smoke and synthetic exported E2E. Publication, public
 installation and deployment checks remain pending.
+
+## Completed rollout
+
+PR #43 merged after matching assets were published. Release/tag commit is
+2d2512d62d4d2b654250686f09278579f8d01c7c. Branch 46207032774, PR 46207049602
+and tag 46207272197 release gates passed on the first attempt; secret scans passed.
+Anonymous asset downloads matched SHA-256. Real clean Claude/Codex installations
+started MCP 0.19.1 and passed private setup/foreign Origin checks. Source/history
+scans had no findings; raw artifact scan exit 1 contained two byte-verified
+path-key license checksum inventory false positives.
+
+The ordinary pinned updater completed without manual reconciliation. Hub started
+00:41:49 UTC; daemon PID 3702429 and loaded Codex MCP are 0.19.1, contract 4,
+connected with an active caller. Current and backup databases are schema 6/8 and
+passed quick_check. Three old blocked rows 644/936/941 retained their parameters
+and errors; dispositions remain zero and aggregate health remains degraded.
+Timer restored active; checkpoint idle/appliedVersion 0.19.1. Both plugin files
+updated; live Claude MCP and remote clients are not automatically qualified.
+Five Codex hooks reported trusted/enabled without manual trust writes; this is
+not execution proof. Release announcement: 81b7cab1-c085-41d8-9766-b151fa1115a6.

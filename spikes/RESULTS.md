@@ -1800,6 +1800,17 @@ or service restart occurred. See [qualification](evidence/2026-11-29-transaction
 and [release record](../docs/sdlc/transaction-error-preservation/release.md).
 
 
+### 0.19.1 rollout completion
+
+Published immutable tag 2d2512d62d4d2b654250686f09278579f8d01c7c; PR #43 merged.
+Exact-head branch/PR/tag gates passed. Anonymous assets/checksums and real clean
+Claude/Codex MCP installs passed. Ordinary pinned local updater completed; actual
+hub, daemon and loaded Codex MCP 0.19.1, contract4, connected/current caller active.
+Current and backup schemas6/8 quick_check passed, old blocked644/936/941 unchanged,
+zero dispositions. Timer active, checkpoint idle/applied0.19.1. See
+[rollout evidence](evidence/2026-11-29-transaction-error-rollout.json).
+
+
 ## 2026-11-29 — Claude hook activity cwd candidate 0.19.2
 
 Controlled real hook/journal/IPC/daemon/hub fixtures reproduce changed activity cwd
