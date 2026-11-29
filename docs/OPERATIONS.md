@@ -307,3 +307,18 @@ there is no guaranteed release interval inferred from the status label.
 Hook delivery with `wake:on` runs at supported hook opportunities, not by starting an idle
 window. After a new hub identity is created, begin with `inbox(unread_only:true)` rather than
 using a polling cursor copied from the predecessor. Stable handles do not identify mailboxes.
+
+
+### Codex hook approval after a plugin upgrade
+
+An open-thread hook inventory is not sufficient evidence that a changed plugin
+bundle is approved. In the observed Codex installation, listing by thread ID
+reported trusted hooks while listing for the project cwd reported the same five
+hooks as modified. Runtime approval and hook execution remain separate from
+MCP registration and daemon connectivity.
+
+Use the native approval flow for the current checkout and installed bundle; do
+not copy trust from a stale thread inventory or another version. Verify actual
+new hook execution afterward. An attempted-only observation is incomplete and
+does not prove success or receipt. See the versioned
+[rollout evidence](../spikes/evidence/2026-11-29-hook-activity-cwd-rollout.json).

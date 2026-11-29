@@ -1828,3 +1828,24 @@ Remote worktree reports are correlated observations, not proof of original failu
 category; attempted-only hook observations are not successful delivery. No live
 remote hooks were replayed or authority records edited. Public installation, CI
 and rollout remain pending. See [qualification](evidence/2026-11-29-hook-activity-cwd-qualification.json).
+
+
+### 0.19.2 rollout and bounded observation complete
+
+Immutable release bda01aaf3ebad7e340abb771f317a8d267dbd8d9 and PR #45 completed.
+Public archives/hashes and actual clean Claude/Codex MCP installations passed.
+Ordinary pinned updater started after the announced 01:00 UTC window; the hub
+started 01:01:15 UTC. Actual hub, daemon and loaded Codex MCP are 0.19.2, contract4,
+connected with active caller. Current and backup schemas6/8 quick_check passed;
+blocked644/936/941 unchanged, zero dispositions, timer active and checkpoint idle.
+
+The 900-second observer ended normally at01:06:34: 90 expected HTTP401 responses,
+59 on0.19.1 and31 on0.19.2. This sampled transport check does not establish
+continuous availability, storage readiness, delivery or historical causes.
+
+Installed Codex CLI0.172.0 exposes a local approval discrepancy: thread-scoped
+inventory shows five trusted hooks; cwd-scoped inventory shows five modified
+hooks. No trust was changed and new hook execution remains unconfirmed pending
+explicit user approval. MCP connectivity is independent of this approval gate.
+See [rollout](evidence/2026-11-29-hook-activity-cwd-rollout.json) and
+[observation](evidence/2026-11-29-hook-cwd-availability.json).
