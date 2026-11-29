@@ -8,10 +8,10 @@
       "name": "kommutator",
       "source": {
         "source": "archive",
-        "url": "https://github.com/alex-voloshin-dev/kommutator/releases/download/v0.19.1/kommutator-v0.19.1-claude-linux-x64.zip",
-        "sha256": "74e87e43e774f7ed7788b14b94618927a06804e69318adb0aafbea3a317d68bb"
+        "url": "https://github.com/alex-voloshin-dev/kommutator/releases/download/v0.19.2/kommutator-v0.19.2-claude-linux-x64.zip",
+        "sha256": "2bef83683ac9961fb3b75d31c91be947a5d7aa4a65d6b82fdeb7d82a5adb4ff9"
       },
-      "version": "0.19.1"
+      "version": "0.19.2"
     }
   ]
 }

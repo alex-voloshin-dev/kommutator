@@ -1,7 +1,7 @@
 {
-  "version": "0.19.1",
+  "version": "0.19.2",
   "platform": "linux",
   "arch": "x64",
-  "url": "https://github.com/alex-voloshin-dev/kommutator/releases/download/v0.19.1/kommutator-v0.19.1-linux-x64.tar.gz",
-  "sha256": "6f45bf60235ce3c6aed1601e078d1b91918bd641740b0e15a6add785c0ab40f6"
+  "url": "https://github.com/alex-voloshin-dev/kommutator/releases/download/v0.19.2/kommutator-v0.19.2-linux-x64.tar.gz",
+  "sha256": "7f9ffbed44e341c5075e7c7b77f97ab7a9190b49e9c721927f1d5064a5a7d85e"
 }

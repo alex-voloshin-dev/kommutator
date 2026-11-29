@@ -2174,3 +2174,24 @@ generation and retirement checks. Later hooks/MCP cannot publish missing authori
 No timer, retry, runtime/schema contract or recovery permission changes. An entrypoint
 failure before delivery diagnostics load can still leave no hook observation; this
 change does not insert diagnostic IO before authority publication.
+
+### Claude plugin hook activity cwd (2026-11-29)
+
+For non-SessionStart Claude plugin hooks, an activity payload's `cwd` is not a request
+to migrate the established owner. After the existing owner PID/process-birth, current
+generation, retirement and exact payload conversation checks succeed, construct the
+current hook hello as before and project only its `cwd` from that verified SessionStart
+registration, together with the existing `owner_generation`. SessionEnd uses its already
+captured authority from before local retirement. Never replace the whole hello: current
+hook PID/PPID, vendor/conversation facts, explicit `KOM_PROJECT`, endpoint/token and
+permission/policy inputs retain their existing validation and daemon checks.
+
+SessionStart still validates its supplied cwd and cannot silently retarget the same owner;
+the daemon's changed-cwd/explicit-project rejection remains unchanged. Later hooks cannot
+create missing authority or choose it by activity cwd. Wrong conversation, stale generation,
+wrong owner/birth and ended authority still fail; no fallback to another owner is added.
+Payload validation and existing payload-cwd plugin conflict inspection remain unchanged.
+Manual hooks and Codex are outside this projection. Keep the 140/90 ms timers, fail-open
+output, `packHeaders` and shown-header-only receipts unchanged. This reviewed clarification
+requires implementation qualification; it does not establish the
+cause of historical report 550. See [design](sdlc/claude-hook-activity-cwd/tech-design.md).

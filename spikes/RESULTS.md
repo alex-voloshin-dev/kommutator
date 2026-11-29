@@ -1809,3 +1809,22 @@ hub, daemon and loaded Codex MCP 0.19.1, contract4, connected/current caller act
 Current and backup schemas6/8 quick_check passed, old blocked644/936/941 unchanged,
 zero dispositions. Timer active, checkpoint idle/applied0.19.1. See
 [rollout evidence](evidence/2026-11-29-transaction-error-rollout.json).
+
+
+## 2026-11-29 — Claude hook activity cwd candidate 0.19.2
+
+Controlled real hook/journal/IPC/daemon/hub fixtures reproduce changed activity cwd
+rejection while the saved-context MCP still works. The fix projects only verified
+registered cwd for non-SessionStart Claude plugin hooks, preserving fresh identity,
+explicit project and policy assertions and existing daemon fences. Independent
+design/code/security/external review and QA passed. Ordered build/typecheck and
+993 workspace tests passed; full local packaging gate also passed 163 script
+tests, audit, integrity, clean-PATH and synthetic E2E. Incomplete external review
+snapshot omitted generated catalogs and returned changes; the complete packaged
+diff was approved. Source scan found no secrets; raw artifact scan exit1's two
+license hash findings were verified against actual bytes.
+
+Remote worktree reports are correlated observations, not proof of original failure
+category; attempted-only hook observations are not successful delivery. No live
+remote hooks were replayed or authority records edited. Public installation, CI
+and rollout remain pending. See [qualification](evidence/2026-11-29-hook-activity-cwd-qualification.json).
