@@ -1798,3 +1798,22 @@ versus75 resync page calls (278.8ms); this does not establish historic causation
 Publication and live deployment remain pending. No production disposition, resend
 or service restart occurred. See [qualification](evidence/2026-11-29-transaction-error-qualification.json)
 and [release record](../docs/sdlc/transaction-error-preservation/release.md).
+
+
+## 2026-11-29 — Claude hook activity cwd candidate 0.19.2
+
+Controlled real hook/journal/IPC/daemon/hub fixtures reproduce changed activity cwd
+rejection while the saved-context MCP still works. The fix projects only verified
+registered cwd for non-SessionStart Claude plugin hooks, preserving fresh identity,
+explicit project and policy assertions and existing daemon fences. Independent
+design/code/security/external review and QA passed. Ordered build/typecheck and
+993 workspace tests passed; full local packaging gate also passed 163 script
+tests, audit, integrity, clean-PATH and synthetic E2E. Incomplete external review
+snapshot omitted generated catalogs and returned changes; the complete packaged
+diff was approved. Source scan found no secrets; raw artifact scan exit1's two
+license hash findings were verified against actual bytes.
+
+Remote worktree reports are correlated observations, not proof of original failure
+category; attempted-only hook observations are not successful delivery. No live
+remote hooks were replayed or authority records edited. Public installation, CI
+and rollout remain pending. See [qualification](evidence/2026-11-29-hook-activity-cwd-qualification.json).

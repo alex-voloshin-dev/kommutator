@@ -77,3 +77,12 @@ This controlled mechanism does not establish the cause of historical report 550.
 Full ordered workspace gates, implementation review, independent QA, packaging and
 live qualification remain with the coordinator. No version bump, commit or
 publication was performed by the implementer.
+
+## Additional remote observations
+
+Messages 553 and 555 from the remote knowledge-engineer report differing shell
+and registered cwd with repeated registration-rejected hook observations. After
+returning to registered cwd, two observations were attempted-only. This supports
+correlation with the controlled scenario, but attempted-only does not prove
+successful execution or delivery, and shell cwd is not direct saved payload
+evidence. No live hook was replayed or authority record edited.

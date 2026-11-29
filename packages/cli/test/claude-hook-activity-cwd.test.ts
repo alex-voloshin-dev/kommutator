@@ -144,6 +144,25 @@ it("keeps real integration-conflict inspection at the activity cwd", async () =>
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
 });
 
+it("applies fresh activity policy while retaining the registered owner cwd", async () => {
+  const f = await fixture();
+  const endpoint = join(f.home, "fresh-synthetic.sock");
+  vi.stubEnv("CLAUDE_CODE_MESSAGING_SOCKET", endpoint);
+  vi.stubEnv("CLAUDE_CODE_MESSAGING_TOKEN", "fresh-synthetic-token");
+  vi.stubEnv("KOM_CLAUDE_INBOUND_POLICY", "hold");
+  await runHook("PostToolUse", [], { payload: { session_id: "fixture-conversation", cwd: f.worktreeB, permission_mode: "manual" } });
+
+  expect(await readHookObservations("fixture-conversation", f.home)).toMatchObject([{ outcome: "success" }]);
+  expect(f.daemon.core.registry.all()).toHaveLength(1);
+  expect(f.daemon.core.registry.byId(f.identity.session.id)).toMatchObject({
+    session: { id: f.identity.session.id, cwd: f.repoA, project_key: f.identity.session.project_key },
+    endpoint, token: "fresh-synthetic-token", inboundPolicy: "hold", permissionMode: "manual",
+  });
+  expect(await activeClaudeRegistration(process.ppid)).toEqual(f.active);
+  expect(f.output.join("")).toContain("synthetic unread hook message");
+  expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "read" }]);
+});
+
 it("keeps conflicting SessionStart cwd rejected", async () => {
   const f = await fixture();
   await runHook("SessionStart", [], { payload: { session_id: "fixture-conversation", cwd: f.worktreeB } });
@@ -173,6 +192,7 @@ it.each([false, true])("uses captured SessionEnd cwd without retiring a newer ge
     expect(record?.session.state).not.toBe("gone");
     expect(record?.ownerGeneration).toBe((f.active.hello.owner_generation ?? 0) + 1);
     expect((await activeClaudeRegistration(process.ppid)).hello.owner_generation).toBe(record?.ownerGeneration);
+    expect(f.hub.db.prepare("SELECT state FROM sessions WHERE id = ?").get(f.identity.session.id)).toEqual({ state: "active" });
   } else {
     expect(record?.session.state).toBe("gone");
     // Compatibility preflight can reconcile retirement; inspect the actual remote state.
@@ -180,6 +200,19 @@ it.each([false, true])("uses captured SessionEnd cwd without retiring a newer ge
     expect(f.daemon.core.registry.outbox()).toEqual([]);
     expect(f.hub.db.prepare("SELECT state FROM sessions WHERE id = ?").get(f.identity.session.id)).toEqual({ state: "gone" });
   }
+  expect(f.output).toEqual([]);
+  expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
+});
+
+it("resolves and retires SessionEnd authority before projecting its registered cwd", async () => {
+  const f = await fixture();
+  await runHook("SessionEnd", [], { payload: { session_id: "fixture-conversation", cwd: f.worktreeB } });
+  const hello = f.requests.mock.calls.filter(([, method]) => method === "ipc.hello")
+    .map(([, , params]) => Methods["ipc.hello"].parse(params)).find(hello => hello.client === "hook");
+  expect(hello).toMatchObject({ cwd: f.repoA, owner_generation: f.active.hello.owner_generation });
+  await expect(activeClaudeRegistration(process.ppid)).rejects.toThrow();
+  expect(f.daemon.core.registry.byId(f.identity.session.id)?.session.state).toBe("gone");
+  expect(f.hub.db.prepare("SELECT state FROM sessions WHERE id = ?").get(f.identity.session.id)).toEqual({ state: "gone" });
   expect(f.output).toEqual([]);
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
 });
@@ -209,7 +242,7 @@ it.each(["manual", "codex"])("does not project Claude authority into %s activity
 
 it("rejects a wrong conversation and a stale generation without serving unread headers", async () => {
   const f = await fixture();
-  await runHook("PostToolUse", [], { payload: { session_id: "wrong-conversation", cwd: f.repoA } });
+  await runHook("PostToolUse", [], { payload: { session_id: "wrong-conversation", cwd: f.worktreeB } });
   expect(await readHookObservations("wrong-conversation", f.home)).toMatchObject([
     { outcome: "identity-unavailable" },
   ]);

@@ -1,0 +1,52 @@
+{
+  "version": "0.19.2",
+  "state": "candidate",
+  "published": false,
+  "controlled_baseline": {
+    "activity_cwd_changed": "expected failure",
+    "matching_cwd": "passed",
+    "wrong_conversation_stale_generation": "passed"
+  },
+  "design_reviews": [
+    "skeptic approve",
+    "security approve",
+    "external approve"
+  ],
+  "code_reviews": [
+    "correctness approve",
+    "security approve",
+    "external initial approve",
+    "external version snapshot changes: generated catalogs absent from supplied diff",
+    "external packaged approve"
+  ],
+  "qa": {
+    "new_fixture_cases": 16,
+    "build": "passed",
+    "typecheck": "passed",
+    "workspace_tests": 993,
+    "script_tests": 163,
+    "release_check": "passed"
+  },
+  "remote_evidence": {
+    "messages": [
+      550,
+      553,
+      555
+    ],
+    "original_reason": "not retained",
+    "attempted_only": "not success proof",
+    "historical_attribution": false
+  },
+  "secrets": {
+    "source_findings": 0,
+    "raw_artifact_exit": 1,
+    "findings": 2,
+    "assessment": "actual license and all payload hashes verified"
+  },
+  "limits": [
+    "Synthetic ownership, not real model dialogue",
+    "Remote hooks not verified upgraded",
+    "No schema, contract or hook deadline change",
+    "Historic availability causes unresolved"
+  ]
+}
