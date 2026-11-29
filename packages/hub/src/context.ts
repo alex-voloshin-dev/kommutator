@@ -81,7 +81,12 @@ export function transaction<T>(ctx: HubContext, fn: () => T): T {
     ctx.db.exec("COMMIT");
     return result;
   } catch (error) {
-    ctx.db.exec("ROLLBACK");
+    try {
+      ctx.db.exec("ROLLBACK");
+    } catch (rollbackError) {
+      // Keep uncertain transaction outcomes internal, even when the cause is an RpcFault.
+      throw new AggregateError([error, rollbackError], "transaction failed and rollback failed", { cause: error });
+    }
     throw error;
   }
 }

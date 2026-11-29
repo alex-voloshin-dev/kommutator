@@ -1,0 +1,60 @@
+{
+  "version": "0.19.1",
+  "state": "candidate",
+  "published": false,
+  "baseline": {
+    "transaction_masking": "reproduced with real INSERT OR ROLLBACK",
+    "missing_process_evidence": "three expected failures, valid-owner control passes"
+  },
+  "review": {
+    "correctness": "approve",
+    "security": "approve",
+    "external": "approve",
+    "qa": "approve"
+  },
+  "ordered_gate": {
+    "build": "passed",
+    "typecheck": "passed",
+    "workspace_tests": 977
+  },
+  "prior_failures": [
+    {
+      "gate": "exact-version first",
+      "protocol_passed": 41,
+      "hub_passed": 222,
+      "agentd_passed": 324,
+      "agentd_failed": 1,
+      "cli": "not reached",
+      "cause": "unknown"
+    },
+    {
+      "gate": "exact-version second",
+      "pending_count": 184,
+      "elapsed_wait_ms": 5121,
+      "epoch": 1,
+      "connected": true,
+      "link_errors": 0,
+      "cause": "unknown"
+    }
+  ],
+  "profile": {
+    "isolated": true,
+    "inbox_calls": 25,
+    "inbox_wall_ms": 2583.9,
+    "resync_calls": 75,
+    "resync_wall_ms": 278.8,
+    "historical_attribution": false
+  },
+  "release_check": {
+    "result": "passed",
+    "workspace_tests": 977,
+    "script_tests": 163,
+    "synthetic_only": true
+  },
+  "deployment": "not started",
+  "limits": [
+    "Historical availability and registration causes remain unproven",
+    "No production disposition or resend",
+    "No native model/idle wake or day-long acceptance"
+  ]
+}

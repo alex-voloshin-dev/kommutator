@@ -1042,6 +1042,8 @@ export class DaemonCore {
   private async performDelivery(key: string): Promise<void> {
     let record = this.registry.get(key);
     if (!record?.session.id || record.session.state === "gone" || record.session.wake === "off" || !this.transport.connected) return;
+    // Missing owner evidence cannot pass the fresh authority check after hub I/O.
+    if (!record.pid || !record.processStartedAt) return;
     if (record.lastWake !== undefined && this.clock.now() < record.lastWake + this.wake.cooldown) { this.wake.schedule(key, record.lastWake); return; }
     const expected = { pid: record.pid, birth: record.processStartedAt, generation: record.ownerGeneration, epoch: record.lifecycleEpoch };
     const sameGeneration = (current: LocalRecord | undefined): current is LocalRecord => Boolean(current && current.session.state !== "gone" && current.pid === expected.pid && current.processStartedAt === expected.birth && current.ownerGeneration === expected.generation && current.lifecycleEpoch === expected.epoch);
