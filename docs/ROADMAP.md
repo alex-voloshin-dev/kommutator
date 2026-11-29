@@ -1,6 +1,6 @@
 # Current roadmap
 
-Updated 2026-11-28. Released baseline: [0.19.0](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.0).
+Updated 2026-11-29. Released baseline: [0.19.0](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.0).
 This roadmap separates implemented behavior, remaining acceptance and deferred product work.
 Historical task order remains in [MVP_PLAN](MVP_PLAN.md); current recovery and scope decisions
 are in [DESIGN §17–19](DESIGN.md). Observed execution is recorded in [spikes/RESULTS](../spikes/RESULTS.md).
@@ -9,6 +9,23 @@ Issue #15 is complete in 0.12.3: deterministic reset regression, independent rev
 full release qualification and ordinary local updater completion are recorded in
 [RESULTS](../spikes/RESULTS.md). The previous chat MCP was compatible 0.12.2;
 clean-profile installed MCP probes verified 0.12.3.
+
+## Candidate 0.19.1 and current investigation
+
+The [transaction repair](sdlc/transaction-error-preservation/release.md) preserves
+primary and rollback errors without changing remote error disclosure. A narrow
+pending-delivery guard avoids inbox traversal when required process evidence is
+absent; the fresh post-I/O ownership checks remain. Independent reviews and ordered
+977-test QA and the complete local release gate passed (including 163 script
+tests, integrity, clean-PATH and synthetic E2E). Publication and deployment
+are pending.
+Two prior full-suite resync timeouts remain unexplained; bounded profiles isolate
+avoidable inbox work but do not establish the historical cause.
+
+The reviewed storage-phase design is documentation only, with low-load qualification
+required before any production capture. Fresh remote Claude feedback reports
+hook rejection while MCP works: activity cwd versus established SessionStart context
+is under controlled investigation, not an established cause of those reports.
 
 ## Released 0.19.0
 
@@ -263,7 +280,7 @@ outside-subnet denial and unattended reboot acceptance remain separate.
 | 1 | Blocked operation diagnostics | Completed in 0.15.2: retained blocked evidence and allowlisted reasons; safe queue disposition remains separate |
 | Done | Updater readiness and MCP argument guidance | Released0.16.1; controlled baseline regressions, independent gates and normal local rollout with old blocked work retained |
 | 2 | Historical inbox/read rejection | Two pre-0.16.0 reports lack exact IDs/caller evidence; controls pass, original cause not established. No authorization bypass |
-| 2 | Safe blocked-outbox disposition | Candidate0.19.0 implements reviewed local preview/CAS/audit, retains original work and excludes stopped attempts from active health. Integrated release gate pending; no production disposition performed |
+| 2 | Safe blocked-outbox disposition | Released 0.19.0 implements reviewed local preview/CAS/audit, retains original work and excludes stopped attempts from active health. Qualification and rollout completed; production disposition still requires exact-row approval after inspect and none has been performed |
 | 1 | [#19: intermittent lifecycle registration fixture failure](https://github.com/alex-voloshin-dev/kommutator/issues/19) | Controlled accepted-registration race fixed in 0.12.6; old core fails and delayed process control passes. CI captures queue/birth/local-save phases; original historical trigger and separate missing-generation failures remain unproven. Preserve deadlines, fences and single attempts |
 | 2 | [#9: hook startup latency](https://github.com/alex-voloshin-dev/kommutator/issues/9) | Reopened on 2026-11-14 after a 450.480 ms non-stalled IPC Stop in exact-version candidate qualification; original cause remains unproven. Natural traced 207.380 ms sample measured 54.349 ms main-thread scheduler wait; untraced 310.501 ms cause unknown. Capture equivalent CI phase evidence; retain the temporary 300 ms cap, 200 ms target and unchanged 140/90 ms internal timers |
 | 1 | [#22: recurrent hub availability](https://github.com/alex-voloshin-dev/kommutator/issues/22) | 0.13.0 adds request-specific send/ack reconciliation, not an availability fix. Correlate simultaneous endpoint/resource/kernel observations; local disposition has an independent reviewed contract and does not repair availability. No blanket queue deletion or kernel tuning |

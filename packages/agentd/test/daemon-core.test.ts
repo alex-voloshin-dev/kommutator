@@ -2011,6 +2011,45 @@ it.each([undefined, 1])("adopts a unique dead legacy predecessor retaining topic
   expect(core.registry.all()).toHaveLength(1); expect(core.registry.all()[0]?.acked).toBe(7);
 });
 
+it.each(["pid", "birth", "both"])("skips inbox traversal when a pending owner lacks %s evidence", async missing => {
+  const { core, transport, hub, attempts, clock } = await fixture();
+  const recipient = await hook(core, "missing-owner-evidence");
+  const sender = await hook(core, "verified-sender", { ppid: 57 });
+  const record = core.registry.all().find(item => item.session.vendor_session_id === "missing-owner-evidence");
+  if (!record || !recipient.session) throw new Error("missing recipient");
+  if (missing !== "birth") delete record.pid;
+  if (missing !== "pid") delete record.processStartedAt;
+  core.registry.save(record);
+  transport.calls.length = 0;
+
+  await send(core, sender.peer, recipient.session.handle);
+  await clock.advance(0);
+
+  expect(attempts).toHaveLength(0);
+  expect(core.registry.pending(recipient.session.id)).toHaveLength(1);
+  expect(core.registry.get(record.key)).toMatchObject({ acked: record.acked });
+  expect(core.registry.get(record.key)?.lastWake).toBe(record.lastWake);
+  expect(hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
+  expect(transport.calls.filter(call => call.method === "inbox.list")).toEqual([]);
+});
+
+it("keeps inbox traversal and native delivery for a verified pending owner", async () => {
+  const { core, transport, hub, attempts, clock } = await fixture();
+  const recipient = await hook(core, "verified-recipient");
+  const sender = await hook(core, "verified-sender", { ppid: 57 });
+  if (!recipient.session) throw new Error("missing recipient");
+  transport.calls.length = 0;
+
+  await send(core, sender.peer, recipient.session.handle);
+  await clock.advance(0);
+
+  expect(transport.calls.filter(call => call.method === "inbox.list")).toHaveLength(1);
+  expect(attempts).toHaveLength(1);
+  expect(core.registry.pending(recipient.session.id)).toEqual([]);
+  expect(core.registry.byId(recipient.session.id)?.acked).toBe(1);
+  expect(hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
+});
+
 it("retains unread native work for an unverified legacy owner until safe new-process adoption", async () => {
   let dead = false;
   const { core, attempts, clock } = await fixture({ exists: pid => pid === 55 && dead ? false : true,

@@ -1778,3 +1778,23 @@ one old-version journal-wait timeout before cutover;19 new-version probes passed
 See [rollout evidence](evidence/2026-11-28-feedback-rollout.json) and
 [release report](../docs/sdlc/feedback-nov28/release.md). No universal storage cause,
 real-model/native-wake or long-term delivery acceptance is claimed.
+
+
+## 2026-11-29 — transaction error preservation candidate 0.19.1
+
+Real SQLite INSERT OR ROLLBACK reproduced a primary error masked by a failed
+explicit rollback. The candidate preserves both locally with generic wire errors.
+A narrow pending-delivery guard skips inbox traversal when required PID/birth is
+absent, preserving fresh post-I/O authority checks and unread state. Three
+baseline missing-evidence checks failed and the valid-owner control passed.
+Independent correctness/security/external review and QA approved. Ordered
+build/typecheck and 977 workspace tests passed, followed by the complete local
+release gate with 163 script tests, audit, integrity, clean-PATH and synthetic E2E.
+
+Two previous exact-version resync deadline failures remain unexplained. The second
+recorded pending184 after5121ms, connected epoch1, no link errors. A bounded
+method-attributed profile identified 25 avoidable inbox calls (2583.9ms wall)
+versus75 resync page calls (278.8ms); this does not establish historic causation.
+Publication and live deployment remain pending. No production disposition, resend
+or service restart occurred. See [qualification](evidence/2026-11-29-transaction-error-qualification.json)
+and [release record](../docs/sdlc/transaction-error-preservation/release.md).
