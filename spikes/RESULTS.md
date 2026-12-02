@@ -1849,3 +1849,25 @@ hooks. No trust was changed and new hook execution remains unconfirmed pending
 explicit user approval. MCP connectivity is independent of this approval gate.
 See [rollout](evidence/2026-11-29-hook-activity-cwd-rollout.json) and
 [observation](evidence/2026-11-29-hook-cwd-availability.json).
+
+## 2026-12-02 — bounded storage phase candidate qualification
+
+Candidate `55249cf2a525bf26f00ba951657220a4c57d29bb` completed independent review/QA:
+ordered build/typecheck, 1,084 workspace tests, full packaging gate with 163 script tests,
+clean-PATH and synthetic exported E2E; 17 standalone analyzer/terminal tests passed separately.
+Twenty 300-second cells completed: four low-load coverage, six overload safety-only and
+five enabled/control overhead pairs. Low-load coverage was complete with zero loss;
+overload retained domain outcomes and bounded accurate loss, not useful incident coverage.
+Median overhead was +1.81306% p95 and 0.00014184% achieved-throughput loss. Two p99 pairs
+increased about 13%, CPU totals about 6–7%; these costs remain explicit.
+
+The first 10-RPC/s attempt lacked terminal evidence despite successful replies and exit0;
+it remains inconclusive. A controlled large-report IPC disconnect mechanism was reproduced,
+then the qualification fixture gained a bounded matching parent ACK. This does not establish
+historical production IPC causes. Six earlier complete cells retain their original protocol
+and revision; continuation results are separate. Earlier fixture failures remain in QA.
+No production capture, release, service restart, queue deletion or resend occurred.
+The installed baseline remains 0.19.2; unknown production workload excludes live enablement.
+See [QA](../docs/sdlc/storage-phase-diagnostics/qa.md),
+[final review](../docs/sdlc/storage-phase-diagnostics/review-change-4.md) and
+[machine evidence](evidence/2026-12-02-storage-phase-qualification.json).

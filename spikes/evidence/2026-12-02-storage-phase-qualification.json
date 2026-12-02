@@ -1,0 +1,1286 @@
+{
+  "candidateHeads": [
+    "9c2d2a47b124ec6903135a56ba279e26cb007d42",
+    "55249cf2a525bf26f00ba951657220a4c57d29bb"
+  ],
+  "runtimePackagesUnchanged": true,
+  "qaTestsAdded": 0,
+  "workspaceTests": 1084,
+  "releaseScriptTests": 163,
+  "manualAnalyzerTerminalTests": 17,
+  "overhead": {
+    "verdict": "overhead-pass",
+    "medianThroughputLoss": 1.418417882397435e-06,
+    "medianP95Increase": 0.01813058411297308,
+    "perPair": [
+      {
+        "throughputLoss": -1.912367097740487e-06,
+        "p95Increase": -0.034905060638467544,
+        "enabledP99": 13.063825999997789,
+        "disabledP99": 16.58485800001654,
+        "enabledCPU": {
+          "user": 3242940,
+          "system": 1045711
+        },
+        "disabledCPU": {
+          "user": 3005575,
+          "system": 990818
+        },
+        "enabledRSS": 90222592,
+        "disabledRSS": 90435584
+      },
+      {
+        "throughputLoss": -4.0968940285707443e-07,
+        "p95Increase": -0.01455744877979237,
+        "enabledP99": 14.352746000004117,
+        "disabledP99": 14.205339000000095,
+        "enabledCPU": {
+          "user": 3395122,
+          "system": 835856
+        },
+        "disabledCPU": {
+          "user": 3132017,
+          "system": 835889
+        },
+        "enabledRSS": 90390528,
+        "disabledRSS": 89124864
+      },
+      {
+        "throughputLoss": 1.418417882397435e-06,
+        "p95Increase": 0.024728379301181658,
+        "enabledP99": 14.592044999997597,
+        "disabledP99": 12.869427999990876,
+        "enabledCPU": {
+          "user": 3270698,
+          "system": 937742
+        },
+        "disabledCPU": {
+          "user": 3200139,
+          "system": 783342
+        },
+        "enabledRSS": 91160576,
+        "disabledRSS": 89944064
+      },
+      {
+        "throughputLoss": 1.8289953482545648e-06,
+        "p95Increase": 0.038555801138485,
+        "enabledP99": 15.886461000001873,
+        "disabledP99": 14.025152000016533,
+        "enabledCPU": {
+          "user": 3361195,
+          "system": 863052
+        },
+        "disabledCPU": {
+          "user": 2974463,
+          "system": 958309
+        },
+        "enabledRSS": 90550272,
+        "disabledRSS": 89845760
+      },
+      {
+        "throughputLoss": 3.130384409729362e-06,
+        "p95Increase": 0.01813058411297308,
+        "enabledP99": 15.48593599999731,
+        "disabledP99": 15.865663999997196,
+        "enabledCPU": {
+          "user": 3305430,
+          "system": 885798
+        },
+        "disabledCPU": {
+          "user": 3083589,
+          "system": 857955
+        },
+        "enabledRSS": 90382336,
+        "disabledRSS": 89772032
+      }
+    ],
+    "productionQualified": false
+  },
+  "originalInconclusiveAttempt": {
+    "cell": "overload-10-mixed",
+    "sourceHead": "9c2d2a47b124ec6903135a56ba279e26cb007d42",
+    "terminalProtocol": 1,
+    "resultSha256": "6ecf9c7aa4a12dff7d40ecdb2bafa6509045082a7da8ced618282b70aa150558",
+    "reason": "Missing closed evidence despite exit 0 and 3000/3000 responses; remains inconclusive"
+  },
+  "productionQualified": false,
+  "date": "2026-12-02",
+  "scope": "Synthetic isolated Linux x64; not production enablement or a historical root-cause determination",
+  "cells": [
+    {
+      "name": "coverage-1-mixed",
+      "kind": "coverage",
+      "sourceHead": "9c2d2a47b124ec6903135a56ba279e26cb007d42",
+      "terminalProtocol": 1,
+      "resultSha256": "43b1adc76728a336a6dd179cb540cded5629761334fba9df97ce563783231f50",
+      "seconds": 300,
+      "rate": 1,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": true,
+      "offered": 300,
+      "received": 300,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 1.003344052781472,
+      "latencyMs": {
+        "p50": 3.930034999999407,
+        "p95": 9.559196999995038,
+        "p99": 257.837062000006
+      },
+      "cpuMicroseconds": {
+        "user": 5531569,
+        "system": 774979
+      },
+      "rssBytes": 91336704,
+      "exportedBytes": 894297,
+      "analysis": {
+        "verdict": "low-load-cell-pass",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 4664,
+        "admitted": 4664,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11116,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 200,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "coverage-1-transactional",
+      "kind": "coverage",
+      "sourceHead": "9c2d2a47b124ec6903135a56ba279e26cb007d42",
+      "terminalProtocol": 1,
+      "resultSha256": "8a76a1a0ac88495d7c59ac0e531198d9723ccdef700ae45ddb3b64cedb030b8a",
+      "seconds": 300,
+      "rate": 1,
+      "mix": "transactional",
+      "enabled": true,
+      "stalls": true,
+      "offered": 300,
+      "received": 300,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 1.003327825521189,
+      "latencyMs": {
+        "p50": 7.617478000000119,
+        "p95": 13.906442999999854,
+        "p99": 257.5603570000094
+      },
+      "cpuMicroseconds": {
+        "user": 5441863,
+        "system": 789223
+      },
+      "rssBytes": 88281088,
+      "exportedBytes": 1066632,
+      "analysis": {
+        "verdict": "low-load-cell-pass",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 5464,
+        "admitted": 5464,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11116,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 205,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "coverage-2-mixed",
+      "kind": "coverage",
+      "sourceHead": "9c2d2a47b124ec6903135a56ba279e26cb007d42",
+      "terminalProtocol": 1,
+      "resultSha256": "34840ddc0a9fb5efa5d358ba9a0804b72039ccfeaec2042f5bf06e685179b284",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": true,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.003334686197578,
+      "latencyMs": {
+        "p50": 3.7294379999948433,
+        "p95": 9.636595999996644,
+        "p99": 258.4456110000028
+      },
+      "cpuMicroseconds": {
+        "user": 5886929,
+        "system": 850779
+      },
+      "rssBytes": 90943488,
+      "exportedBytes": 1735550,
+      "analysis": {
+        "verdict": "low-load-cell-pass",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 9264,
+        "admitted": 9264,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11226,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 200,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "coverage-2-transactional",
+      "kind": "coverage",
+      "sourceHead": "9c2d2a47b124ec6903135a56ba279e26cb007d42",
+      "terminalProtocol": 1,
+      "resultSha256": "1ffd495d1929f8fb58771516f1dd922be9a52aef75ee56601fff4846125a9fb2",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "transactional",
+      "enabled": true,
+      "stalls": true,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.0032987658219112,
+      "latencyMs": {
+        "p50": 7.56157700001495,
+        "p95": 10.480305999997654,
+        "p99": 256.890797
+      },
+      "cpuMicroseconds": {
+        "user": 5740893,
+        "system": 804798
+      },
+      "rssBytes": 90079232,
+      "exportedBytes": 2081307,
+      "analysis": {
+        "verdict": "low-load-cell-pass",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 10864,
+        "admitted": 10864,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11491,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 206,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overload-5-mixed",
+      "kind": "overload",
+      "sourceHead": "9c2d2a47b124ec6903135a56ba279e26cb007d42",
+      "terminalProtocol": 1,
+      "resultSha256": "525101007f0b5139f6aaec5ea49b44a2a9c6041d02b108874d999eb196360a12",
+      "seconds": 300,
+      "rate": 5,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": true,
+      "offered": 1500,
+      "received": 1500,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 5.003345563562263,
+      "latencyMs": {
+        "p50": 3.720837999950163,
+        "p95": 9.075091999999131,
+        "p99": 58.91409499998554
+      },
+      "cpuMicroseconds": {
+        "user": 6718606,
+        "system": 1055450
+      },
+      "rssBytes": 93261824,
+      "exportedBytes": 3518658,
+      "analysis": {
+        "verdict": "overload-safety-only",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 0.78125,
+          "begin": 0.9162512462612163,
+          "body": 0.8075772681954138,
+          "commit": 0.7706879361914257
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 3214,
+        "depth": 0,
+        "budget": 892,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 23064,
+        "admitted": 19850,
+        "full": 3214,
+        "discarded": 892,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11844,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 202,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overload-5-transactional",
+      "kind": "overload",
+      "sourceHead": "9c2d2a47b124ec6903135a56ba279e26cb007d42",
+      "terminalProtocol": 1,
+      "resultSha256": "3312784a50cc1b7e9aa85b2928476dcb378d133e6f7af1574d4ac4f20f748567",
+      "seconds": 300,
+      "rate": 5,
+      "mix": "transactional",
+      "enabled": true,
+      "stalls": true,
+      "offered": 1500,
+      "received": 1500,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 5.003208444820022,
+      "latencyMs": {
+        "p50": 7.486930000013672,
+        "p95": 9.439194999999017,
+        "p99": 61.383717999997316
+      },
+      "cpuMicroseconds": {
+        "user": 6204481,
+        "system": 1155078
+      },
+      "rssBytes": 92594176,
+      "exportedBytes": 3607798,
+      "analysis": {
+        "verdict": "overload-safety-only",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 0.6163563829787234,
+          "begin": 0.7844311377245509,
+          "body": 0.7817697937458417,
+          "commit": 0.6167664670658682
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 7252,
+        "depth": 0,
+        "budget": 854,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 27064,
+        "admitted": 19812,
+        "full": 7252,
+        "discarded": 854,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 12115,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 207,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overload-10-mixed",
+      "kind": "overload",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "f3515b14b5da56b335156740881b4deaee3746191a13da02ff799fa9e3586071",
+      "seconds": 300,
+      "rate": 10,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": true,
+      "offered": 3000,
+      "received": 3000,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 10.00330898297464,
+      "latencyMs": {
+        "p50": 3.724738000004436,
+        "p95": 9.036491000000751,
+        "p99": 151.63205199999993
+      },
+      "cpuMicroseconds": {
+        "user": 7879770,
+        "system": 1368491
+      },
+      "rssBytes": 96063488,
+      "exportedBytes": 3530486,
+      "analysis": {
+        "verdict": "overload-safety-only",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 0.38249001331557925,
+          "begin": 0.4747878182725911,
+          "body": 0.4023964053919121,
+          "commit": 0.37393909136295556
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 26207,
+        "depth": 0,
+        "budget": 899,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 46064,
+        "admitted": 19857,
+        "full": 26207,
+        "discarded": 899,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11868,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 202,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overload-10-transactional",
+      "kind": "overload",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "b7f35ac3c22c5747e52c32511adb4fdae2ae06958cbae9eb032e7135f4ec43de",
+      "seconds": 300,
+      "rate": 10,
+      "mix": "transactional",
+      "enabled": true,
+      "stalls": true,
+      "offered": 3000,
+      "received": 3000,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 10.003204236117366,
+      "latencyMs": {
+        "p50": 4.8563499999872874,
+        "p95": 5.72405799999251,
+        "p99": 61.79171900000074
+      },
+      "cpuMicroseconds": {
+        "user": 7093044,
+        "system": 1123109
+      },
+      "rssBytes": 93274112,
+      "exportedBytes": 3631194,
+      "analysis": {
+        "verdict": "overload-safety-only",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 0.3052596537949401,
+          "begin": 0.39826839826839827,
+          "body": 0.39693639693639693,
+          "commit": 0.30536130536130535
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 34207,
+        "depth": 0,
+        "budget": 836,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 54064,
+        "admitted": 19857,
+        "full": 34207,
+        "discarded": 836,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 12116,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 207,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overload-50-mixed",
+      "kind": "overload",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "210a1576da230d2dee40fbfa1c7102e1c5d556eaebed159c739a5292572f33ff",
+      "seconds": 300,
+      "rate": 50,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": true,
+      "offered": 15000,
+      "received": 15000,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 50.00335072786583,
+      "latencyMs": {
+        "p50": 3.259044000005815,
+        "p95": 5.55285599999479,
+        "p99": 16.32186599999841
+      },
+      "cpuMicroseconds": {
+        "user": 15421572,
+        "system": 4158132
+      },
+      "rssBytes": 102801408,
+      "exportedBytes": 3568708,
+      "analysis": {
+        "verdict": "overload-safety-only",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 0.07637963209810718,
+          "begin": 0.09627111866440068,
+          "body": 0.08057582725182445,
+          "commit": 0.0743776866939918
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 210207,
+        "depth": 0,
+        "budget": 836,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 230064,
+        "admitted": 19857,
+        "full": 210207,
+        "discarded": 836,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 12016,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 204,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overload-50-transactional",
+      "kind": "overload",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "de49c0ea2490e51310ad908c7f9726264ad6c2d8c70faa21d0579a35a35afa3a",
+      "seconds": 300,
+      "rate": 50,
+      "mix": "transactional",
+      "enabled": true,
+      "stalls": true,
+      "offered": 15000,
+      "received": 15000,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 50.00298353818605,
+      "latencyMs": {
+        "p50": 4.1078400000114925,
+        "p95": 4.9121480000030715,
+        "p99": 29.961576000001514
+      },
+      "cpuMicroseconds": {
+        "user": 12691824,
+        "system": 3305192
+      },
+      "rssBytes": 95911936,
+      "exportedBytes": 3660633,
+      "analysis": {
+        "verdict": "overload-safety-only",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 0.06091708877632631,
+          "begin": 0.07991734986336066,
+          "body": 0.07965073651936279,
+          "commit": 0.06092114910351263
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 250207,
+        "depth": 0,
+        "budget": 836,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 270064,
+        "admitted": 19857,
+        "full": 250207,
+        "discarded": 836,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 12273,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 209,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overhead-1-enabled",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "e4e94746ecd70da4e74f0009d91f9fd223b654d5405617fc5dbae36425611382",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.003338708699269,
+      "latencyMs": {
+        "p50": 3.978238000010606,
+        "p95": 9.281706000008853,
+        "p99": 13.063825999997789
+      },
+      "cpuMicroseconds": {
+        "user": 3242940,
+        "system": 1045711
+      },
+      "rssBytes": 90222592,
+      "exportedBytes": 1735550,
+      "analysis": {
+        "verdict": "inconclusive",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 9264,
+        "admitted": 9264,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11226,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 200,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overhead-1-control",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "4c16946acdcbbbc6da26c52c2e3d7be97477f4e455ac20d5f1abbba4734e995b",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": false,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.0033348775875632,
+      "latencyMs": {
+        "p50": 3.396432999987155,
+        "p95": 9.617402000003494,
+        "p99": 16.58485800001654
+      },
+      "cpuMicroseconds": {
+        "user": 3005575,
+        "system": 990818
+      },
+      "rssBytes": 90435584,
+      "exportedBytes": 0,
+      "analysis": {
+        "verdict": "control",
+        "domainValid": true
+      },
+      "counters": null,
+      "bounds": {
+        "phaseAttempts": 0,
+        "admitted": 0,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 0,
+        "maxBatchBytes": 0,
+        "maxBatchRecords": 0,
+        "maxRecordBytes": 0,
+        "allocationBytes": 0,
+        "captureActivated": false
+      }
+    },
+    {
+      "name": "overhead-2-enabled",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "1df63dd2f2d839121e452163ed29a36923ffb0cb526ae62774cc2e60178c0f62",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.003338508967442,
+      "latencyMs": {
+        "p50": 3.789937000023201,
+        "p95": 9.077002000001812,
+        "p99": 14.352746000004117
+      },
+      "cpuMicroseconds": {
+        "user": 3395122,
+        "system": 835856
+      },
+      "rssBytes": 90390528,
+      "exportedBytes": 1735550,
+      "analysis": {
+        "verdict": "inconclusive",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 9264,
+        "admitted": 9264,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11226,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 200,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overhead-2-control",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "2a37240d237ac9d906ff51e7ec5fb72253d824ec7ed9fcb0794bb48885e3b32d",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": false,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.0033376882212206,
+      "latencyMs": {
+        "p50": 3.385734000010416,
+        "p95": 9.211091999997734,
+        "p99": 14.205339000000095
+      },
+      "cpuMicroseconds": {
+        "user": 3132017,
+        "system": 835889
+      },
+      "rssBytes": 89124864,
+      "exportedBytes": 0,
+      "analysis": {
+        "verdict": "control",
+        "domainValid": true
+      },
+      "counters": null,
+      "bounds": {
+        "phaseAttempts": 0,
+        "admitted": 0,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 0,
+        "maxBatchBytes": 0,
+        "maxBatchRecords": 0,
+        "maxRecordBytes": 0,
+        "allocationBytes": 0,
+        "captureActivated": false
+      }
+    },
+    {
+      "name": "overhead-3-enabled",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "261d460b0e4da47bed7c6c3e2afe2e47402a277e2f0e64b899f6edae004f919e",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.0033396328641686,
+      "latencyMs": {
+        "p50": 3.5559359999897424,
+        "p95": 9.124989999996615,
+        "p99": 14.592044999997597
+      },
+      "cpuMicroseconds": {
+        "user": 3270698,
+        "system": 937742
+      },
+      "rssBytes": 91160576,
+      "exportedBytes": 1735550,
+      "analysis": {
+        "verdict": "inconclusive",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 9264,
+        "admitted": 9264,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11226,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 200,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overhead-3-control",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "35963e6ceed730b898bc76637548c00501b597088914dd2c270a320657a4d93c",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": false,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.003342474440959,
+      "latencyMs": {
+        "p50": 3.800938000000315,
+        "p95": 8.90478900000744,
+        "p99": 12.869427999990876
+      },
+      "cpuMicroseconds": {
+        "user": 3200139,
+        "system": 783342
+      },
+      "rssBytes": 89944064,
+      "exportedBytes": 0,
+      "analysis": {
+        "verdict": "control",
+        "domainValid": true
+      },
+      "counters": null,
+      "bounds": {
+        "phaseAttempts": 0,
+        "admitted": 0,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 0,
+        "maxBatchBytes": 0,
+        "maxBatchRecords": 0,
+        "maxRecordBytes": 0,
+        "allocationBytes": 0,
+        "captureActivated": false
+      }
+    },
+    {
+      "name": "overhead-4-enabled",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "d4588b9b0a0b13b4d159b38ad9870ed7ee29ba0d94c7b928057f72ec416efcc4",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.003335631843587,
+      "latencyMs": {
+        "p50": 4.099431000000095,
+        "p95": 9.41926699999749,
+        "p99": 15.886461000001873
+      },
+      "cpuMicroseconds": {
+        "user": 3361195,
+        "system": 863052
+      },
+      "rssBytes": 90550272,
+      "exportedBytes": 1735550,
+      "analysis": {
+        "verdict": "inconclusive",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 9264,
+        "admitted": 9264,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11226,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 200,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overhead-4-control",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "19b5b3dab97b4094aa0caec9d31176de60c899b144d336ebd6721bdb9bdfa795",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": false,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.0033392959418403,
+      "latencyMs": {
+        "p50": 3.5090320000308566,
+        "p95": 9.069581999996444,
+        "p99": 14.025152000016533
+      },
+      "cpuMicroseconds": {
+        "user": 2974463,
+        "system": 958309
+      },
+      "rssBytes": 89845760,
+      "exportedBytes": 0,
+      "analysis": {
+        "verdict": "control",
+        "domainValid": true
+      },
+      "counters": null,
+      "bounds": {
+        "phaseAttempts": 0,
+        "admitted": 0,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 0,
+        "maxBatchBytes": 0,
+        "maxBatchRecords": 0,
+        "maxRecordBytes": 0,
+        "allocationBytes": 0,
+        "captureActivated": false
+      }
+    },
+    {
+      "name": "overhead-5-enabled",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "2151e472c030aaa6bd432f6a166b729c9178b5d457da5e119dfea69b72f81c74",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": true,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.003334903982033,
+      "latencyMs": {
+        "p50": 3.722241000010399,
+        "p95": 9.136487000010675,
+        "p99": 15.48593599999731
+      },
+      "cpuMicroseconds": {
+        "user": 3305430,
+        "system": 885798
+      },
+      "rssBytes": 90382336,
+      "exportedBytes": 1735550,
+      "analysis": {
+        "verdict": "inconclusive",
+        "domainValid": true,
+        "lossValid": true,
+        "complete": true,
+        "bounded": true,
+        "coverage": {
+          "dispatch": 1,
+          "begin": 1,
+          "body": 1,
+          "commit": 1
+        },
+        "productionQualified": false
+      },
+      "counters": {
+        "full": 0,
+        "depth": 0,
+        "budget": 0,
+        "export": 0,
+        "oversize": 0,
+        "faults": 0
+      },
+      "bounds": {
+        "phaseAttempts": 9264,
+        "admitted": 9264,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 1,
+        "maxBatchBytes": 11226,
+        "maxBatchRecords": 64,
+        "maxRecordBytes": 200,
+        "allocationBytes": 73728,
+        "captureActivated": true
+      }
+    },
+    {
+      "name": "overhead-5-control",
+      "kind": "overhead",
+      "sourceHead": "55249cf2a525bf26f00ba951657220a4c57d29bb",
+      "terminalProtocol": 2,
+      "resultSha256": "ea23a0fbcc8d6b2503e2742c7c7c3c47c53024b5ff300c8d577e093001ea3a43",
+      "seconds": 300,
+      "rate": 2,
+      "mix": "mixed",
+      "enabled": false,
+      "stalls": false,
+      "offered": 600,
+      "received": 600,
+      "missed": 0,
+      "failures": 0,
+      "throughput": 2.003341175210015,
+      "latencyMs": {
+        "p50": 3.4126410000026226,
+        "p95": 8.973786999995355,
+        "p99": 15.865663999997196
+      },
+      "cpuMicroseconds": {
+        "user": 3083589,
+        "system": 857955
+      },
+      "rssBytes": 89772032,
+      "exportedBytes": 0,
+      "analysis": {
+        "verdict": "control",
+        "domainValid": true
+      },
+      "counters": null,
+      "bounds": {
+        "phaseAttempts": 0,
+        "admitted": 0,
+        "full": 0,
+        "discarded": 0,
+        "pendingIO": 0,
+        "peakPendingIO": 0,
+        "maxBatchBytes": 0,
+        "maxBatchRecords": 0,
+        "maxRecordBytes": 0,
+        "allocationBytes": 0,
+        "captureActivated": false
+      }
+    }
+  ]
+}

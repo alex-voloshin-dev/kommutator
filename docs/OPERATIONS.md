@@ -180,6 +180,62 @@ authorize automatic local hub and daemon upgrades can enable the separate
 [release deployment timer](LOCAL_RELEASE_DEPLOY.md). It preserves the default key/data
 paths and loopback port, waits for qualified releases, and blocks uncertain failures.
 
+## Optional bounded hub phase evidence — source candidate
+
+The source candidate can record bounded dispatch, transaction and local reply-submission
+phases. It is not part of the released 0.19.2 behavior described by this guide, and synthetic qualification is complete within the low-load envelope. Production collection is disabled and has not
+been authorized by the synthetic test results. See the
+[implementation](sdlc/storage-phase-diagnostics/implementation.md),
+[qualification runbook](sdlc/storage-phase-diagnostics/qualification.md) and
+[independent QA](sdlc/storage-phase-diagnostics/qa.md).
+
+The standalone entrypoint reads two explicit startup settings:
+
+| Setting | Meaning |
+| --- | --- |
+| `KOM_HUB_PHASE_DIAGNOSTICS=1` | Requests optional capture; omitted or any other value leaves it disabled. |
+| `KOM_HUB_PHASE_DIAGNOSTICS_FILE` | Absolute path for a new file in an already existing private directory outside source and database files. |
+
+No HTTP/MCP toggle exists. The exporter creates the file exclusively with mode 0600 and
+rejects existing files/symlinks and unsuitable directories. Header completion precedes
+admission; startup does not wait for diagnostic I/O before listening. An invalid setting
+or unavailable destination disables diagnostics while the hub continues startup. At most
+one static warning is emitted per failure path/capture; paths, environment values and raw
+errors are not printed by this diagnostic facility.
+
+The capture contains a random nonce, process PID, sanitized build version, static phase/
+method enums, numeric local ordinals, counters and clock anchors. It excludes message
+content, SQL, request/domain identities, credentials, paths and arbitrary exception text.
+Treat it as private operational evidence even though application payloads are excluded.
+
+Resource ceilings are a 1,024-slot numeric ring, one pending asynchronous write, at most
+64 records/32 KiB per one-second drain, and at most 512 encoded bytes per record. Counters
+and minute anchors consume drain capacity. Capture ends at one hour or 8 MiB including
+outstanding bytes, with a reserved 1 KiB for one best-effort final summary. Full buffers
+drop new records. There is no rotation, retry or automatic restart; disable the setting
+for subsequent launches and retain/remove the private file under the operator's policy.
+
+A blocked hub cannot drain until it resumes. Missing phases or summary can reflect loss
+or process termination and never prove idleness, health or non-commit. A returned COMMIT
+is not evidence of reply receipt; local send submission is not a read acknowledgement.
+Use monotonic durations only within the capture, and correlate external probes using
+verified process birth and wall-anchor uncertainty. Conflicting anchors and unbracketed
+tails cannot support precise wall-time joins.
+
+Closing the server stops capture without awaiting the exporter. Pending filesystem
+requests may nevertheless extend Node's natural process lifetime, including during open,
+write or handle close. There is no bounded-exit guarantee under permanently stalled OS
+I/O and no new forced-exit policy. Diagnostic writes also share disk/I/O resources.
+
+Any production proposal must additionally establish
+that peak rate, arrival bursts and event/transaction mix fit a passing low-load cell.
+Four tested 1/2-RPC/s cells showed useful synthetic coverage; safety-only overload results
+at 5/10/50 RPC/s do not extend that scope. Higher, burstier or unknown workloads remain
+excluded. Live configuration/restart requires the ordinary maintenance authorization and
+announcement; this documentation performs neither. Existing queue uncertainty and receipt
+rules remain unchanged.
+
+
 ## Watch a joined topic from an existing session
 
 Use `whoami` to obtain the exact hub session ID, and join the topic through that session
