@@ -1,6 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
-import { Methods, OperationError, OutboxDispose, OutboxDisposeResult, OutboxDisposition, OutboxInspection, OutboxInspect } from "@kommutator/protocol";
+import { Message, Methods, OperationError, OutboxDispose, OutboxDisposeResult, OutboxDisposition, OutboxInspection, OutboxInspect } from "@kommutator/protocol";
 import { LocalRecordSchema, type Registry } from "./registry.js";
 import { RpcError } from "./errors.js";
 
@@ -69,7 +69,8 @@ export class Dispositions {
       }
       const params: unknown = JSON.parse(entry.params);
       if (entry.method === "message.send") {
-        const parsed = Methods["message.send"].omit({ session_id: true }).extend({ session_id: z.string().max(64).optional(), idempotency_key: z.uuid() }).strict().parse(params);
+        // Historical Message relaxes only destination syntax; new-send admission stays strict.
+        const parsed = Methods["message.send"].omit({ session_id: true }).extend({ message: Message, session_id: z.string().max(64).optional(), idempotency_key: z.uuid() }).strict().parse(params);
         replay = parsed.idempotency_key; storedSession = parsed.session_id ?? null;
       } else if (entry.method === "board.put") {
         const parsed = Methods["board.put"].omit({ session_id: true }).extend({ session_id: z.string().max(64).optional(), op_id: z.uuid() }).strict().parse(params);

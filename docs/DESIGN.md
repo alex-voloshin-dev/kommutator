@@ -1033,6 +1033,14 @@ Retention is bounded and fail-closed, with no audit pruning or capacity-driven l
 Old schema runtimes must reject the new database, and recovery remains fix-forward.
 No existing local or remote queue is changed merely by implementing the feature.
 
+Implemented, unreleased amendment (2026-12-02): retained-send disposition
+validates its nested message with historical `Message`, relaxing destination syntax
+only while preserving every other payload/envelope, replay, owner and observation
+check. New sends continue using `OutboundMessage`. Full raw-state CAS, audit,
+in-flight/waiter exclusions, uncertainty and explicit exact-row operator approval
+remain unchanged. This does not authorize disposition of existing rows. See
+[the amended contract](sdlc/malformed-outbox-disposition/tech-design.md).
+
 ### Claude offline tracked admission (2026-11-21)
 
 Before `operation.submit`, the Claude wrapper checks the same operation UUID through

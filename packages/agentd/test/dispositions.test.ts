@@ -3,7 +3,7 @@ import { connect } from "node:net";
 import { createInterface } from "node:readline";
 import { startIpc } from "../src/ipc.js";
 import { operationOwner } from "../src/operations.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,6 +49,114 @@ async function fixture(path = ":memory:") {
   const apply = async (id: number) => { const args = await argumentsFor(id); return { args, result: OutboxDisposeResult.parse(await core.request(cli, "outbox.dispose", args)) }; };
   return { hub, core, closeCore, cli, shim, calls, submit, inspect, argumentsFor, apply, intercept: (fn: typeof intercept) => { intercept = fn; } };
 }
+
+
+// Synthetic old rows bypass admission only to model historical storage, never to resend.
+async function historicalSend(f: Awaited<ReturnType<typeof fixture>>, tracked: boolean, to: string[], code = -32602) {
+  const record = f.core.registry.all()[0]!;
+  const replay = randomUUID();
+  const operation = tracked ? await f.submit() : undefined;
+  const id = operation?.id ?? f.core.registry.enqueue(record.key, "message.send", {}, 10);
+  // Whitespace, omitted defaults and an unknown nested field must survive inspection verbatim.
+  const raw = JSON.stringify({ message: { from: "sender@host", to, body: "PRIVATE-LEGACY-BODY", historical_extra: "retained" },
+    session_id: record.session.id, idempotency_key: replay }, null, 2);
+  f.core.registry.db.prepare("UPDATE outbox SET params=?, error=? WHERE id=?").run(raw, `RPC ${code}: PRIVATE-REJECTION`, id);
+  if (operation) f.core.registry.db.prepare("UPDATE mutation_observations SET error=? WHERE outbox_id=?")
+    .run(JSON.stringify({ category: "hub-rpc", code }), id);
+  return { id, replay, raw, operation: operation?.operation };
+}
+
+it.each([
+  { tracked: true, to: ["kommutator-feedback"], code: -32602 },
+  { tracked: false, to: ["bare-handle"], code: -32602 },
+  { tracked: true, to: ["topic:global", "bare-handle"], code: -32004 },
+  { tracked: false, to: ["kommutator-feedback", "all"], code: -32009 },
+])("disposes historical invalid destinations without altering evidence: $tracked $to $code", async ({ tracked, to, code }) => {
+  const directory = await mkdtemp(join(tmpdir(), "kom-historical-disposition-"));
+  cleanup.push(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "state.db");
+  const f = await fixture(path);
+  const legacy = await historicalSend(f, tracked, to, code);
+  const { id, replay, raw, operation } = legacy;
+  const before = f.core.registry.outboxEntry(id);
+  const observation = f.core.registry.db.prepare("SELECT * FROM mutation_observations WHERE outbox_id=?").get(id);
+  const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+  const preview = await f.inspect(id);
+  expect(preview).toMatchObject({ eligible: true, tracked, rejection_code: code, payload_digest: digest(raw), replay_digest: digest(replay) });
+  const output = JSON.stringify(preview);
+  for (const secret of ["PRIVATE-LEGACY-BODY", "PRIVATE-REJECTION", replay, ...to]) expect(output).not.toContain(secret);
+  expect(output.length).toBeLessThan(2000);
+  const calls = f.calls.length;
+  const { args, result } = await f.apply(id);
+  const audit = f.core.registry.db.prepare("SELECT * FROM outbox_dispositions WHERE outbox_id=?").get(id);
+  expect(result).toMatchObject({ replayed: false, disposition: { state: "stopped" } });
+  expect(audit).toMatchObject({ request_id: args.request_id, reason: "work-reconciled", actor: "local-cli" });
+  await f.core.flush();
+  expect(f.calls.length).toBe(calls);
+  expect(f.core.registry.outboxEntry(id)).toEqual(before);
+  expect(f.core.registry.db.prepare("SELECT * FROM mutation_observations WHERE outbox_id=?").get(id)).toEqual(observation);
+  expect(f.core.status()).toMatchObject({ health: { state: "healthy" }, outbox_depth: 0, disposed_count: 1 });
+  if (operation) {
+    const status = await f.core.request(f.shim, "operation.status", { operation_id: operation });
+    expect(OperationBlocked.parse(status)).toMatchObject({ outcome: "blocked", operation_id: operation });
+    expect(OperationStatus.parse(status)).not.toHaveProperty("disposition");
+  }
+  expect(await f.core.request(f.cli, "outbox.dispose", args)).toMatchObject({ replayed: true });
+  await expect(f.core.request(f.cli, "outbox.dispose", { ...args, request_id: randomUUID() })).rejects.toThrow("not eligible");
+  await f.closeCore();
+  const registry = new Registry(path);
+  try {
+    expect(new Dispositions(registry, () => false, () => 2000).dispose(args)).toMatchObject({ replayed: true });
+    expect(registry.outboxEntry(id)).toEqual(before);
+    expect(registry.outbox()).toEqual([]);
+    expect(registry.db.prepare("SELECT * FROM outbox_dispositions WHERE outbox_id=?").get(id)).toEqual(audit);
+    expect(registry.db.prepare("SELECT * FROM mutation_observations WHERE outbox_id=?").get(id)).toEqual(observation);
+  } finally { registry.close(); }
+});
+
+const legacyEnvelope = { message: { from: "sender@host", to: ["kommutator-feedback"], body: "body" }, idempotency_key: "11111111-1111-4111-8111-111111111111" };
+const malformedHistoricalParams: Array<[string, string]> = [
+  ["invalid JSON", "{"],
+  ...([
+    ["null envelope", null], ["array envelope", []], ["missing message", { idempotency_key: legacyEnvelope.idempotency_key }],
+    ["missing replay", { message: legacyEnvelope.message }],
+    ["invalid replay", { ...legacyEnvelope, idempotency_key: "bad" }],
+    ["non-string replay", { ...legacyEnvelope, idempotency_key: 1 }],
+    ["extra envelope field", { ...legacyEnvelope, extra: true }],
+    ["non-string session", { ...legacyEnvelope, session_id: 1 }],
+    ["overlong session", { ...legacyEnvelope, session_id: "x".repeat(65) }],
+    ...([
+      ["empty recipients", { to: [] }], ["too many recipients", { to: Array.from({ length: 21 }, () => "bare") }],
+      ["non-string recipient", { to: [1] }], ["overlong recipient", { to: ["x".repeat(301)] }],
+      ["missing body", { body: undefined }], ["non-string body", { body: 1 }], ["overlong body", { body: "x".repeat(64_001) }],
+      ["invalid kind", { kind: "bad" }], ["empty ID", { id: "" }], ["invalid hops", { hops: -1 }],
+    ] satisfies Array<[string, Record<string, unknown>]>).map(([name, patch]): [string, unknown] => [name, { ...legacyEnvelope, message: { ...legacyEnvelope.message, ...patch } }]),
+  ] satisfies Array<[string, unknown]>).map(([name, params]): [string, string] => [name, JSON.stringify(params)]),
+];
+it.each(malformedHistoricalParams)("keeps historical address exception closed to %s", async (_name, raw) => {
+  const f = await fixture(); const { id } = await historicalSend(f, false, ["kommutator-feedback"]);
+  f.core.registry.db.prepare("UPDATE outbox SET params=? WHERE id=?").run(raw, id);
+  const before = f.core.registry.outboxEntry(id);
+  expect(await f.inspect(id)).toMatchObject({ eligible: false, ineligible_reason: "malformed-record" });
+  await expect(f.apply(id)).rejects.toThrow("not eligible");
+  expect(f.core.registry.outboxEntry(id)).toEqual(before);
+  expect(f.core.registry.disposedCount()).toBe(0);
+});
+
+it.each(["missing-owner", "corrupt-owner", "observation", "not-rpc", "pending"])("preserves other historical eligibility guards: %s", async kind => {
+  const f = await fixture(); const { id } = await historicalSend(f, true, ["kommutator-feedback"]);
+  const db = f.core.registry.db;
+  if (kind === "missing-owner") db.prepare("DELETE FROM sessions").run();
+  if (kind === "corrupt-owner") db.prepare("UPDATE sessions SET record='{}'").run();
+  if (kind === "observation") db.prepare("UPDATE mutation_observations SET outcome='confirmed' WHERE outbox_id=?").run(id);
+  if (kind === "not-rpc") db.prepare("UPDATE outbox SET error='unknown' WHERE id=?").run(id);
+  if (kind === "pending") db.prepare("UPDATE outbox SET error=NULL WHERE id=?").run(id);
+  const before = f.core.registry.outboxEntry(id);
+  expect(await f.inspect(id)).toMatchObject({ eligible: false });
+  await expect(f.apply(id)).rejects.toThrow("not eligible");
+  expect(f.core.registry.outboxEntry(id)).toEqual(before);
+  expect(f.core.registry.disposedCount()).toBe(0);
+});
 
 it("retains row/replay/audit and strict old operation shape while removing only active health backlog", async () => {
   const f = await fixture(); const { id, operation } = await f.submit();
@@ -187,6 +295,44 @@ it("rejects inflight exact work without waiting for unrelated requests", async (
   await expect(f.apply(id)).rejects.toThrow("not eligible");
   await f.apply(blocked.id); release(); await flush;
   expect(f.core.registry.isDisposed(blocked.id)).toBe(true);
+});
+
+it("refuses historical blocked work with a live waiter before that row is dispatched", async () => {
+  const f = await fixture(); const record = f.core.registry.all()[0]!;
+  let release!: () => void; let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  f.intercept(async method => { if (method === "board.put") { entered(); await hold; } });
+  f.core.registry.enqueue(record.key, "board.put", { topic: "global", key: "held", body: "unrelated", op_id: randomUUID() }, 1000);
+  const flushing = f.core.flush(); await started;
+  const operation = randomUUID();
+  const pending = f.core.request(f.shim, "operation.submit", { operation_id: operation, method: "message.send",
+    params: { message: { to: ["absent@host"], body: "waiting", origin: "agent", force_wake: false } } });
+  const pendingOutcome = pending.then(result => ({ result }), (error: unknown) => ({ error }));
+  try {
+    await expect.poll(() => f.core.registry.outbox().find(row => row.method === "message.send")).toBeDefined();
+    const id = f.core.registry.outbox().find(row => row.method === "message.send")!.id;
+    // Model retained historical evidence while the admitted caller is still waiting on another row.
+    const raw = JSON.stringify({ message: { from: "sender@host", to: ["bare-handle"], body: "waiting" }, idempotency_key: randomUUID() });
+    f.core.registry.db.prepare("UPDATE outbox SET params=?, error='RPC -32602: historical rejection' WHERE id=?").run(raw, id);
+    f.core.registry.db.prepare("UPDATE mutation_observations SET outcome='blocked', error=? WHERE outbox_id=?")
+      .run(JSON.stringify({ category: "hub-rpc", code: -32602 }), id);
+    const before = f.core.registry.outboxEntry(id);
+    const observation = f.core.registry.db.prepare("SELECT * FROM mutation_observations WHERE outbox_id=?").get(id);
+    expect(f.calls).not.toContain("message.send");
+    expect(await f.inspect(id)).toMatchObject({ eligible: false, ineligible_reason: "in-flight" });
+    await expect(f.apply(id)).rejects.toThrow("not eligible");
+    expect(f.core.registry.outboxEntry(id)).toEqual(before);
+    expect(f.core.registry.db.prepare("SELECT * FROM mutation_observations WHERE outbox_id=?").get(id)).toEqual(observation);
+    expect(f.core.registry.disposedCount()).toBe(0);
+    release(); await flushing;
+    expect(await pendingOutcome).toMatchObject({ result: { outcome: "blocked", operation_id: operation } });
+    expect(await f.inspect(id)).toMatchObject({ eligible: true });
+    expect(f.calls).not.toContain("message.send");
+    expect(f.core.registry.outboxEntry(id)).toEqual(before);
+    expect(f.core.registry.db.prepare("SELECT * FROM mutation_observations WHERE outbox_id=?").get(id)).toEqual(observation);
+    expect(f.core.registry.disposedCount()).toBe(0);
+  } finally { release(); await Promise.allSettled([flushing, pending]); }
 });
 
 it("migrates prior schema 5 transactionally without changing rows and fences older readers", async () => {

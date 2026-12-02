@@ -15,7 +15,7 @@ function command(action: "inspect" | "dispose") {
   return defineCommand({ meta: { name: action, description: action === "inspect" ? "preview one retained outbox row without payloads" : "stop one reconciled blocked row; explicit operator authorization required" },
     args: { id: { type: "string", required: true }, ...(action === "dispose" ? {
       revision: { type: "string" as const, required: true }, "request-id": { type: "string" as const, required: true },
-      reason: { type: "string" as const, required: true }, reference: { type: "string" as const, required: true },
+      reason: { type: "string" as const, required: true, description: "Only accepted value: work-reconciled" }, reference: { type: "string" as const, required: true },
     } : {}) },
     async run({ args }) {
       if (!/^[1-9][0-9]*$/.test(args.id)) throw new Error("outbox ID must be a positive integer");
