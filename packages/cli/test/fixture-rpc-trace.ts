@@ -1,7 +1,7 @@
 import { IpcError } from "../src/ipc-client.js";
 import { withCleanup } from "./fixture-lifecycle.js";
 
-const methods = new Set(["hello", "ipc.hello", "whoami", "operation.submit", "operation.status", "message.send", "receipt.mark", "session.upsert", "session.heartbeat", "session.gone", "topic.list", "deliveries.resync", "deliveries.resync.page"]);
+const methods = new Set(["hello", "ipc.hello", "daemon.runtime", "daemon.status", "hook.poll", "hook.ack", "inbox.list", "whoami", "operation.submit", "operation.status", "message.send", "receipt.mark", "session.upsert", "session.heartbeat", "session.gone", "topic.list", "deliveries.resync", "deliveries.resync.page"]);
 const phases = new Set(["ipc-connect", "ipc-hello", "ipc-request"]);
 const reasons = new Set(["timeout", "rpc-rejected", "transport-error"]);
 type Event = { trace_id: number; lane: "client" | "hub"; method: string; event: "dispatch" | "response" | "failure"; at_ms: number; elapsed_ms?: number; phase?: string; reason?: string };
