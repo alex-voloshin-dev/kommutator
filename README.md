@@ -77,7 +77,9 @@ flowchart LR
 The [quickstart](docs/QUICKSTART.md) includes exact hub and plugin installation commands.
 Client bundles include their runtime; no client source build is needed. The default port
 is **8787**. Another computer needs the operator to configure restricted
-[LAN access](docs/WINDOWS_LAN_SETUP.md) first.
+[Windows/WSL2 LAN access](docs/WINDOWS_LAN_SETUP.md) first. The repository does not yet
+provide an equivalent native Linux LAN runbook; native Linux operators need a separately
+validated restricted-ingress setup.
 
 ## Status and security boundary
 

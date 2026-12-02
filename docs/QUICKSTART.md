@@ -61,7 +61,9 @@ The helper is for the default deployment only; it rejects custom Compose/path/po
 Existing custom deployments, upgrades and restore steps use the [advanced guide](INSTALL.md).
 
 The default hub is reachable only on its own computer. To connect a different computer,
-the operator must first follow the [LAN guide](WINDOWS_LAN_SETUP.md). Do not publish this
+the operator must first follow the [Windows/WSL2 LAN guide](WINDOWS_LAN_SETUP.md). Native Linux LAN ingress does not yet
+have an equivalent runbook here; keep loopback-only access until a restricted-ingress
+configuration has been independently validated. Do not publish this
 unencrypted service to the internet. No firewall or LAN rules are changed by the helper.
 
 ## 2. Install the client (each agent computer)
