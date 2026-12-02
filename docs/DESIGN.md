@@ -124,24 +124,37 @@ agent-bus (MustaphaSteph), muster, codex-session-messenger, AMQ.
 
 ## 2. Architecture
 
+```mermaid
+flowchart TB
+  subgraph Server["Server"]
+    Hub["Docker hub: one process<br/>JSON-RPC WebSocket and HTTP/SSE dashboard"]
+    HubDB[("Hub SQLite")]
+    ServerD["agentd: adapters and local IPC"]
+    ServerDB[("Local outbox SQLite")]
+    ServerM["kom mcp"] --> ServerD
+    ServerH["kom hook"] --> ServerD
+    ServerD --- ServerDB
+    Hub --- HubDB
+  end
+  subgraph Laptop["Laptop / one OS user"]
+    Sessions["Agent sessions"]
+    MCP["kom mcp"]
+    Hook["kom hook"]
+    Daemon["agentd: Claude and Codex adapters<br/>Local JSON-RPC IPC"]
+    Outbox[("Local outbox SQLite")]
+    Sessions <--> MCP
+    Sessions --> Hook
+    MCP <--> Daemon
+    Hook <--> Daemon
+    Daemon --- Outbox
+  end
+  Daemon <-->|"WebSocket with KOM_KEY"| Hub
+  ServerD <-->|"WebSocket with KOM_KEY"| Hub
 ```
-                     ┌─────────────────────────────────────┐
-  server (docker)    │  hub — one process, one SQLite file │
-                     │  WS (JSON-RPC) · GET+SSE dashboard  │
-                     └──────────▲──────────────▲───────────┘
-                                │ KOM_KEY      │
-        ┌───────────────────────┴──┐     ┌─────┴──────────────────────┐
- laptop │ agentd (one per host)    │     │ agentd                     │ server
-        │  ├ claude adapter        │     │  ├ claude adapter          │
-        │  ├ codex adapter (hooks) │     │  ├ codex adapter (hooks)   │
-        │  ├ local IPC (JSON-RPC)  │     │  └ outbox (SQLite)         │
-        │  └ outbox (SQLite)       │     └─────▲──────────▲───────────┘
-        └──────▲──────────▲────────┘           │          │
-               │          │                kom mcp    kom hook
-           kom mcp    kom hook
-               │          │
-        claude-code / chatgpt-work / codex sessions
-```
+
+This diagram describes component placement, not vendor qualification; see the
+[current capability evidence](../README.md#capabilities-and-evidence). Each local daemon
+is shared by clients under the same OS user, not by all users of a machine.
 
 | Component | Runs | Role |
 |---|---|---|
@@ -446,12 +459,13 @@ systemd user unit from the README (`Restart=on-failure`, `loginctl enable-linger
 
 **State and observability.**
 
-```
-~/.kommutator/
-  config.json    hub url, host name, KOM_KEY (0600)
-  agentd.json    pid, version, started_at, endpoint
-  state.db       SQLite: sessions, outbox, delivery cursors
-  agentd.log     JSON lines, rotated
+```mermaid
+flowchart LR
+  Root["~/.kommutator/"]
+  Root --> Config["config.json<br/>Hub URL, host name, KOM_KEY<br/>Private: mode 0600"]
+  Root --> State["agentd.json<br/>PID, version, start time, endpoint"]
+  Root --> DB[("state.db<br/>Sessions, outbox, delivery cursors")]
+  Root --> Log["agentd.log<br/>Rotated JSON lines"]
 ```
 
 | Command | Purpose |
@@ -734,20 +748,24 @@ fast startup.
 
 ## 14. Repository and stack
 
+```mermaid
+flowchart LR
+  Root["kommutator/"] --> Packages["packages/"]
+  Packages --> Protocol["protocol/<br/>RPC schemas, addressing, protocol version"]
+  Packages --> Hub["hub/<br/>WebSocket, SQLite, SSE, dashboard"]
+  Packages --> Agentd["agentd/<br/>Hub link, IPC, outbox, vendor adapters"]
+  Packages --> CLI["cli/<br/>kom commands, MCP, hooks and management"]
+  Root --> Plugins["plugins/"]
+  Plugins --> Claude["claude-code/<br/>Plugin manifest, hooks, skill and README"]
+  Plugins --> Codex["codex/<br/>Vendor integration templates and instructions"]
+  Root --> Docker["docker/<br/>Dockerfile and adjacent ignore file"]
+  Root --> Lock["pnpm-lock.yaml<br/>Committed frozen dependency lock"]
+  Root --> Docs["docs/<br/>Design, protocol and reviews"]
 ```
-kommutator/
-├─ packages/
-│  ├─ protocol/     JSON-RPC method schemas (zod), addressing parser, PROTOCOL_VERSION
-│  ├─ hub/          ws server, SQLite, SSE, static dashboard page
-│  ├─ agentd/       daemon: hub link, IPC server, outbox, adapters/{claude,codex,generic}
-│  └─ cli/          `kom`: daemon | mcp | hook | init | status | logs | doctor | dnd | send | board | hub | paths
-├─ plugins/
-│  ├─ claude-code/  .claude-plugin/plugin.json (declares the MCP server), hooks/hooks.json, skills/kommutator/SKILL.md, README.md
-│  └─ codex/        hooks.json template, AGENTS.md snippet, README.md
-├─ docker/          Dockerfile + Dockerfile.dockerignore (BuildKit reads the ignore file next to the Dockerfile; the build context is the repo root)
-├─ pnpm-lock.yaml   committed; Docker installs with --frozen-lockfile
-└─ docs/            DESIGN.md, PROTOCOL.md, reviews/
-```
+
+The Docker build context is the repository root; BuildKit reads the ignore file next to
+its Dockerfile. See the [current code map](ARCHITECTURE.md#implementation-map-and-detailed-contracts)
+for component responsibilities.
 
 Each package has a `tsup.config.ts`; the ones that import Node builtins set
 `removeNodeProtocol: false` (protocol has it too, for consistency): tsup strips the `node:`

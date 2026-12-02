@@ -51,3 +51,22 @@ passed. No manifests, lockfiles or runtime source changed; follow-up is tracked 
 gates are not represented as passing documentation or runtime qualification. This change
 publishes explanatory Markdown only and does not qualify a release, alter the audit gate,
 update installed clients or restart services.
+
+## Mermaid and cross-document link follow-up
+
+The subsequent documentation request replaces the remaining DESIGN topology, local-state
+and repository-tree text diagrams with Mermaid. Method signatures, commands and output
+examples remain code blocks. A fresh independent semantics/link reviewer approved the
+four-file change with no actionable findings. All three new diagrams rendered with
+Mermaid CLI/Chromium, and the topology was visually inspected.
+
+A CommonMark-token-based audit covered 322 tracked Markdown files and 723 local links,
+including heading fragments, reference links and knowledge-vault links. It found no
+remaining missing paths or anchors after 18 repairs: one obsolete README section,
+one malformed cross-document wikilink and sixteen file URLs using editor-only `:line`
+suffixes. The literal `[[wikilinks]]` code example is not a link. Historical review
+finding metadata remains unchanged; its links now explicitly refer to current files.
+External web URLs are outside this local cross-document audit.
+
+No Unicode box-drawing diagrams remain in tracked Markdown. `git diff --check` passed.
+This follow-up remains documentation-only, with no application test or deployment claim.
