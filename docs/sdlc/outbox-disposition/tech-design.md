@@ -23,11 +23,11 @@ risks:
 
 # Explicit local disposition of blocked work
 
-Unreleased amendment proposed 2026-12-02, pending review: the
+Implemented, unreleased amendment (2026-12-02): the
 [historical-address design](../malformed-outbox-disposition/tech-design.md) narrows
 the malformed-parameter exclusion below by using historical `Message` only for
 retained-send destination syntax. All other validation and recovery gates remain.
-The original text below describes the released eligibility rule; the amendment
+The original text below describes the 0.19.0 eligibility rule; the amendment
 does not authorize applying dispositions to any real rows.
 
 There is no PRD. The user requested investigation, fixes and a qualified release;

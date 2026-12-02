@@ -1,6 +1,6 @@
 # ADR 001: Historical address validation for local disposition
 
-Status: proposed, unreleased (2026-12-02).
+Status: accepted and implemented, unreleased (2026-12-02).
 
 ## Context
 

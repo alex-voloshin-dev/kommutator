@@ -22,7 +22,8 @@ risks:
 
 ## Status, inputs and goals
 
-This is an independently reviewed, unreleased design; implementation and QA remain pending. No PRD
+This independently reviewed contract is implemented and unreleased; implementation
+review and qualification passed with preserved failures documented in qa.md. No PRD
 exists; the user request and repository contracts supply the goals. The
 [research brief](research-brief.md) traces the reported eight remote blocked sends
 to a reproducible validation path; their actual stored contents remain unverified.

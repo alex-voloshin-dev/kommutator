@@ -439,11 +439,11 @@ previous strict schema and ownership checks; no new outcome or field is added.
 Daemon status adds `disposed_count` and a fixed warning outside aggregate issues.
 Disposition never proves non-commit or authorizes resend.
 
-Unreleased proposal, pending review: local retained-send inspection uses historical
+Implemented, unreleased amendment (2026-12-02): local retained-send inspection uses historical
 `Message` for destination syntax only; all other validation and recovery gates
 remain intact. New sends retain `OutboundMessage` syntax validation. Request/result
 schemas and strict operation outcomes do not change. See
-[the proposed contract](sdlc/malformed-outbox-disposition/tech-design.md).
+[the amended contract](sdlc/malformed-outbox-disposition/tech-design.md).
 
 ## MCP name-update presentation
 

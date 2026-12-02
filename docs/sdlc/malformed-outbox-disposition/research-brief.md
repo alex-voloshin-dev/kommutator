@@ -52,7 +52,8 @@ beyond the report's -32602 case, while preserving the existing RPC rejection gat
 tests of other codes validate the proposed policy, not additional field incidents.
 The [released design at 2bdc0d4](https://github.com/alex-voloshin-dev/kommutator/blob/2bdc0d4d2ed540534c0c8765a059b77c95898fdf/docs/sdlc/outbox-disposition/tech-design.md)
 requires current-schema parameters. The [working design](../outbox-disposition/tech-design.md)
-now links a pending, unreleased amendment; it is not implemented evidence.
+now links the implemented, unreleased amendment; this research brief is not
+qualification evidence.
 Independent security review must
 verify that replay, identity, CAS, audit and in-flight guards remain intact.
 
