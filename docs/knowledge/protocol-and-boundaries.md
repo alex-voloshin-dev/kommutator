@@ -60,4 +60,4 @@ Older same-owner conversations are retired before the successor registers. See
 Linux process birth now uses boot ID and exact proc start ticks, independent of timezone.
 Schema 5 retains incomparable legacy owners without assuming death; coordinated hooks/MCP
 upgrade and a new client process are required. Claude hello requires runtime_contract 4.
-See [[../../sdlc/reconnect-authority/tech-design|reconnect authority design]].
+See [reconnect authority design](../sdlc/reconnect-authority/tech-design.md).

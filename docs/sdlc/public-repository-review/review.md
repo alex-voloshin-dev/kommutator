@@ -59,7 +59,9 @@ findings:
 
 Historical baseline: these findings were subsequently addressed by
 [public source preparation](../public-preparation/implementation.md). The original review
-verdict and observations below are retained as the pre-change record.
+verdict and observations below are retained as the pre-change record. File links now
+resolve to the current files; line numbers in the finding metadata describe the historical
+review, not the current revision.
 
 The source is worth publishing, but the current working directory should not be published
 unchanged. The main work is licensing, a complete first-user path, accurate capability
@@ -75,9 +77,9 @@ outputs were refreshed by verification. No application source or deployment was 
 
 ### R1 — Blocker: project licensing is absent from source and distributions
 
-[README](../../../README.md:159) still says the license is unchosen. There is no root
+[README](../../../README.md) still says the license is unchosen. There is no root
 LICENSE and workspace manifests do not declare a license. The
-[exporter](../../../scripts/export-plugins.mjs:31) copies Node and third-party notices,
+[exporter](../../../scripts/export-plugins.mjs) copies Node and third-party notices,
 but never the project's own license; its generated README also says licensing is open.
 A fresh export contains NODE-LICENSE and dependency notices, not a project LICENSE.
 Adding a root license alone therefore will not complete binary distribution preparation.
@@ -94,9 +96,9 @@ compatibility and does not infer rights over third-party material from the user'
 
 ### R2 — Major: a fresh user cannot follow the Docker quickstart as written
 
-The [deployment guide](../../WINDOWS_LAN_SETUP.md:20) starts in the author's absolute
+The [deployment guide](../../WINDOWS_LAN_SETUP.md) starts in the author's absolute
 checkout and immediately runs Compose. Its later table describes already-created secrets
-and data. [Compose](../../../compose.yaml:30) deliberately disables automatic creation of
+and data. [Compose](../../../compose.yaml) deliberately disables automatic creation of
 the data bind path and requires an existing secret file. The guide says these must exist,
 but does not give the complete initial creation sequence before startup.
 
@@ -108,9 +110,9 @@ retired services and old shell group membership in historical records. Preserve 
 
 ### R3 — Major: the introductory compatibility promise is too broad
 
-[README](../../../README.md:3) promises native push through each vendor. The
-[Codex adapter](../../../packages/agentd/src/adapters/codex.ts:13) has hook capability;
-the [generic adapter](../../../packages/agentd/src/adapters/generic.ts:8) has none and
+[README](../../../README.md) promises native push through each vendor. The
+[Codex adapter](../../../packages/agentd/src/adapters/codex.ts) has hook capability;
+the [generic adapter](../../../packages/agentd/src/adapters/generic.ts) has none and
 returns inbox delivery. Detailed Codex docs accurately describe these limits, but the
 opening claim does not.
 
@@ -121,7 +123,7 @@ Historical macOS source-client evidence is not qualification of the new macOS ar
 
 ### R4 — Major for binary releases: artifact checks are outside an automated gate
 
-[Root scripts](../../../package.json:10) run workspace build/typecheck/Vitest. There is no
+[Root scripts](../../../package.json) run workspace build/typecheck/Vitest. There is no
 .github directory. Export smoke and [synthetic plugin E2E](../../../scripts/test-plugin-export-e2e.mjs)
 are separate scripts; the build guide omits the E2E command. Workspace tests can pass while
 the actual bundled product has a packaging regression.
@@ -148,8 +150,8 @@ remove Unicode test fixtures: Russian/Japanese/emoji test data serves a differen
 ### R6 — Minor: public material embeds one workstation's operational history
 
 Examples include absolute paths in
-[hook trust evidence](../../../spikes/evidence/2026-10-27-m2-installed.json:47), raw
-[session transcripts](../../../spikes/evidence/2026-10-25-m1-production.json:368), the
+[hook trust evidence](../../../spikes/evidence/2026-10-27-m2-installed.json), raw
+[session transcripts](../../../spikes/evidence/2026-10-25-m1-production.json), the
 specific LAN endpoint in README and local shell state in the deployment guide. These are
 unnecessary details for a general installation and contributor path.
 
@@ -175,7 +177,7 @@ from the public contribution path. Optional maintainer workflows may remain docu
 ### R8 — Minor: manual and bundled installations need a clear hierarchy
 
 The new bundle guide is buried under docs/sdlc. Source plugin directories still describe
-manual kom/Node setups. [Codex instructions](../../../plugins/codex/README.md:8) start with
+manual kom/Node setups. [Codex instructions](../../../plugins/codex/README.md) start with
 `kom init --vendor codex`, although a first client must already supply a valid key through
 configuration or another supported input. The existing-config assumption comes later.
 
@@ -198,7 +200,7 @@ exact first-commit file list with a secret scan. Ignore patterns alone are not a
 ### R10 — Minor: exported binaries enter the hub build context
 
 [Docker ignore](../../../docker/Dockerfile.dockerignore) does not exclude .artifacts, while
-[Dockerfile](../../../docker/Dockerfile:5) uses `COPY . .`. That local directory currently
+[Dockerfile](../../../docker/Dockerfile) uses `COPY . .`. That local directory currently
 occupies about 333 MB. Git ignore does exclude it, but Git ignore does not control Docker.
 
 **Fix:** exclude .artifacts from Docker context. This reduces upload/storage and cache
@@ -207,8 +209,8 @@ did not demonstrate inclusion in the final runtime image and does not claim such
 
 ### R11 — Minor: release identity is inconsistent
 
-[Exporter](../../../scripts/export-plugins.mjs:59) emits 0.1.0 in release/plugin manifests;
-workspace packages, [MCP identity](../../../packages/cli/src/mcp.ts:19) and daemon diagnostics
+[Exporter](../../../scripts/export-plugins.mjs) emits 0.1.0 in release/plugin manifests;
+workspace packages, [MCP identity](../../../packages/cli/src/mcp.ts) and daemon diagnostics
 still use 0.0.0. These are separate hardcoded values.
 
 **Fix:** one authoritative release version, included in generated manifests and diagnostics.
@@ -218,8 +220,8 @@ identifiable when users report problems.
 
 ### R12 — Minor: make the existing security boundary visible to users
 
-[DESIGN security](../../DESIGN.md:677) explicitly accepts unencrypted HTTP/WS on one trusted
-subnet and defers stronger identity/authz. [Host hello](../../../packages/hub/src/sessions.ts:37)
+[DESIGN security](../../DESIGN.md) explicitly accepts unencrypted HTTP/WS on one trusted
+subnet and defers stronger identity/authz. [Host hello](../../../packages/hub/src/sessions.ts)
 accepts the host name from a client authenticated with the shared key. This is a shared
 trust domain, not isolation between mutually untrusted users.
 
