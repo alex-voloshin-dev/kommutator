@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { Session } from "@kommutator/protocol";
+import { diagnostic, observe, type PhaseRecorder } from "./phase-recorder.js";
 import type { HubEvents } from "./events.js";
 
 export class RpcFault extends Error {
@@ -26,6 +27,7 @@ export interface HubContext {
   events: HubEvents;
   now: () => string;
   newId: () => string;
+  phases?: PhaseRecorder;
 }
 
 export function defaultId(): string { return randomUUID(); }
@@ -75,18 +77,28 @@ export function requireMembership(ctx: HubContext, sessionId: string, topic: str
 
 /** Domain handlers own one synchronous transaction; notifications follow commit. */
 export function transaction<T>(ctx: HubContext, fn: () => T): T {
-  ctx.db.exec("BEGIN IMMEDIATE");
+  const recorder = ctx.phases;
+  const token = diagnostic(recorder, r => r.current());
+  const tx = diagnostic(recorder, r => r.transaction());
+  const phase = <R>(name: "begin" | "body" | "commit" | "rollback", action: () => R): R =>
+    tx === undefined ? action() : observe(recorder, token, tx, name, action);
+  if (tx !== undefined) diagnostic(recorder, r => r.record(token, tx, "tx", "enter"));
   try {
-    const result = fn();
-    ctx.db.exec("COMMIT");
-    return result;
-  } catch (error) {
+    phase("begin", () => ctx.db.exec("BEGIN IMMEDIATE"));
     try {
-      ctx.db.exec("ROLLBACK");
-    } catch (rollbackError) {
-      // Keep uncertain transaction outcomes internal, even when the cause is an RpcFault.
-      throw new AggregateError([error, rollbackError], "transaction failed and rollback failed", { cause: error });
+      const result = phase("body", fn);
+      phase("commit", () => ctx.db.exec("COMMIT"));
+      return result;
+    } catch (error) {
+      try {
+        phase("rollback", () => ctx.db.exec("ROLLBACK"));
+      } catch (rollbackError) {
+        // Keep uncertain transaction outcomes internal, even when the cause is an RpcFault.
+        throw new AggregateError([error, rollbackError], "transaction failed and rollback failed", { cause: error });
+      }
+      throw error;
     }
-    throw error;
+  } finally {
+    if (tx !== undefined) diagnostic(recorder, r => r.record(token, tx, "tx", "finally"));
   }
 }

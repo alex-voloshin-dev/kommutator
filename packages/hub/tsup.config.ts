@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/server.ts", "src/db.ts", "src/testing.ts"],
+  entry: ["src/index.ts", "src/server.ts", "src/db.ts", "src/testing.ts", "src/phase-recorder.ts", "src/phase-exporter.ts", "src/rpc.ts"],
   format: ["esm"],
   target: "node26",
   dts: true,

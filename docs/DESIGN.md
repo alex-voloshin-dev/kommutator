@@ -868,6 +868,49 @@ not declared done on the strength of a working inbox.
 
 ## 19. Implementation decisions and open questions
 
+### Bounded hub phase observations (2026-12-02)
+
+The optional hub-local recorder observes synchronous dispatch/decode/invoke/encode,
+transaction/BEGIN/body/COMMIT/ROLLBACK and local reply submission. It never changes
+transaction ordering, the primary-plus-rollback AggregateError contract, replay keys,
+sequences, board CAS, receipts, events or connection fences. Diagnostic failures are
+contained separately from application error callbacks; no await or diagnostic I/O
+occurs in domain operations. Submission is not delivery and missing COMMIT evidence
+is not non-commit evidence. Reads and HTTP handlers are not transaction tracing.
+
+Capture is disabled by default. Explicit standalone startup opt-in uses
+`KOM_HUB_PHASE_DIAGNOSTICS=1` and `KOM_HUB_PHASE_DIAGNOSTICS_FILE` for a new file in
+an existing private directory outside source/database locations. Async exclusive
+0600 creation and header completion precede admission; failures leave the hub usable.
+Only a static warning may be emitted, never paths, values or errors. No wire or
+SQLite schema changes and no dynamic enablement endpoint are introduced.
+
+The closed version-1 JSONL contract and phase semantics are specified in
+[sdlc/storage-phase-diagnostics/tech-design.md](sdlc/storage-phase-diagnostics/tech-design.md).
+Records contain static enums, capture-local ordinals, a random capture nonce and
+bounded numeric clocks/counters only; no domain identifiers, SQL or payloads. A
+1,024-slot numeric ring (at most 128 KiB) drops new records when full. Nested dispatch
+is bounded at depth eight with descendant suppression. All counters saturate and
+capture stops before ordinals/sequences repeat. One unref'ed drain per second exports
+at most 64 records/32 KiB, each at most 512 bytes including newline; only one async
+write may be outstanding. Counters and minute clock anchors consume drain capacity.
+Capture stops at one hour or 8 MiB including outstanding bytes, with 1 KiB reserved
+for one best-effort summary. No retry, rotation, sync write, fsync or logging fallback.
+
+Server close stops admission without awaiting diagnostic I/O. Late callbacks own
+only diagnostic state. Outstanding OS filesystem requests can extend natural process
+lifetime; there is no forced-exit policy or bounded-exit guarantee under permanent I/O
+stall. A blocked hub cannot export until it resumes; crashes can lose the tail.
+Monotonic intervals include scheduling/GC; external correlation needs verified process
+birth and clock uncertainty, never PID alone or cross-process monotonic subtraction.
+
+This is investigative capability, not production qualification or an availability fix.
+Production capture remains gated on independent failure/privacy/overhead and sustained
+1/2-RPC-per-second useful-coverage qualification from the reviewed design. Higher,
+burstier or unknown loads are excluded; 5/10/50-RPC-per-second cells characterize
+bounded loss only. No worker, kernel, durability, day-long, subnet, reboot or native
+vendor acceptance gate is closed by this instrumentation.
+
 ### Hub synchronization backoff and timeout evidence (2026-11-25)
 
 The existing 100 ms to 10 second exponential reconnect delay resets only after

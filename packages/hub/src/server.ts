@@ -13,6 +13,7 @@ import type { DatabaseSync } from "node:sqlite";
 import * as z from "zod";
 import { Ident, MAX_FRAME_BYTES, Notifications } from "@kommutator/protocol";
 import { createHubRuntime, rpcError, type HubRuntime } from "./rpc.js";
+import { diagnostic, observe } from "./phase-recorder.js";
 import { createApi } from "./api.js";
 import type { HubPeer } from "./context.js";
 
@@ -121,20 +122,23 @@ export function createHubServer(opts: HubOptions): Server {
       ws.on("message", (data) => {
         // An exception thrown inside this callback is NOT turned into a ws 'error' event;
         // it would propagate to the process. Contain it here, per connection.
+        const recorder = runtime.context.phases;
+        const token = diagnostic(recorder, r => r.token());
         try {
           if (registeredHost && hosts.get(registeredHost) !== ws) { ws.terminate(); return; }
-          const reply = runtime.dispatch(data.toString(), peer);
+          const reply = recorder ? runtime.dispatchObserved(data.toString(), peer, token) : runtime.dispatch(data.toString(), peer);
           if (peer.host && registeredHost === undefined) {
             registeredHost = peer.host;
             const previous = hosts.get(peer.host);
             hosts.set(peer.host, ws);
             previous?.close(1000, "host reconnected");
           }
-          if (reply !== undefined) ws.send(reply);
+          if (reply !== undefined) observe(recorder, token, 0, "reply-submit", () => ws.send(reply));
         } catch (err) {
           onConnectionError(err instanceof Error ? err : new Error(String(err)), ws);
           try {
-            ws.send(rpcError(null, -32603, "internal error"));
+            const reply = observe(recorder, token, 0, "encode", () => rpcError(null, -32603, "internal error"));
+            observe(recorder, token, 0, "reply-submit", () => ws.send(reply));
           } catch {
             /* connection already gone */
           }
