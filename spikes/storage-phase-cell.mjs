@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { analyzeCell, completionMetrics } from "./storage-phase-analysis.mjs";
 import WebSocket from "../packages/hub/node_modules/ws/wrapper.mjs";
 
 const script = fileURLToPath(import.meta.url);
@@ -220,7 +221,8 @@ if (process.argv[2] === "--child") {
         validated = response?.entry?.version === (params.if_version ?? 0) + 1 && response.replayed === false;
       } else if (validated && method === "session.heartbeat") validated = response?.ok === true;
       if (!validated) responseViolations++;
-      calls.push({ method, wall_ms, elapsed_ms: performance.now() - started, ok: !reply.error, validated });
+      const completed = performance.now();
+      calls.push({ method, wall_ms, offered_mono_ms: started, completed_mono_ms: completed, elapsed_ms: completed - started, ok: !reply.error, validated });
     }));
   }
   await sleep(Math.max(0, begin + seconds * 1000 - performance.now()));
@@ -233,8 +235,7 @@ if (process.argv[2] === "--child") {
   child.send({ event: "stop" });
   const exit = await exitPromise;
   clearTimeout(watchdog);
-  const latency = calls.map(call => call.elapsed_ms).sort((a, b) => a - b);
-  const percentile = q => latency[Math.min(latency.length - 1, Math.floor(latency.length * q))] ?? null;
+  const observed = completionMetrics(calls);
   const records = enabled ? (await readFile(join(dir, "capture.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line)) : [];
   const { PhaseRecordSchema } = await import("../packages/hub/dist/phase-recorder.js");
   for (const record of records) PhaseRecordSchema.parse(record);
@@ -250,8 +251,7 @@ if (process.argv[2] === "--child") {
   }
   const stallCoverage = (closed?.stallWindows ?? []).map(stall => ({ index: stall.index, phase: stall.phase, paired: completedIntervals.some(interval => interval.phase === stall.phase && interval.start <= stall.start_mono_us && interval.end >= stall.mono_us) }));
   const header = records.find(record => record.kind === "header");
-  const report = { version: 1, node: process.version, rate, mix, seconds, enabled, stalls, qualificationWindow: seconds === 300, dir, lifetime: { pid: ready.pid, birth: ready.birth, verifiedBirth: observedBirth, headerPid: header?.pid, capture: header?.capture }, offered, received, missed, failures, setupCalls, perMethod, offeredRate: offered / seconds, receivedRate: received / seconds, throughput: received / seconds, latency: { p50: percentile(.5), p95: percentile(.95), p99: percentile(.99) }, exportedBytes: enabled ? (await stat(join(dir, "capture.jsonl"))).size : 0, records: records.length, captureValidated: enabled && records.length > 0, domainExpected: { messages: plannedKeys.size, deliveries: plannedKeys.size, messageKeys: [...expectedMessages.entries()], readIds: [...expectedReads], board_versions: boardVersion, receipts: expectedReads.size, next_seq: plannedKeys.size + 1, replayRequests: [...observedReplay.values()].reduce((sum, count) => sum + Math.max(0, count - 1), 0), responseViolations }, starts, paired, stallCoverage, injections, probes, calls, closed, exit, timedOut, stderr, saturation: full > 0 ? "saturated" : "unsaturated", productionQualified: false };
-  const { analyzeCell } = await import("./storage-phase-analysis.mjs");
+  const report = { version: 1, node: process.version, rate, mix, seconds, enabled, stalls, qualificationWindow: seconds === 300, dir, lifetime: { pid: ready.pid, birth: ready.birth, verifiedBirth: observedBirth, headerPid: header?.pid, capture: header?.capture }, offered, received, missed, failures, setupCalls, perMethod, offeredRate: offered / seconds, receivedRate: received / seconds, schedule: { start_mono_ms: begin, end_mono_ms: begin + seconds * 1000 }, measurement: observed?.measurement, throughput: observed?.throughput, latency: observed?.latency, exportedBytes: enabled ? (await stat(join(dir, "capture.jsonl"))).size : 0, records: records.length, captureValidated: enabled && records.length > 0, domainExpected: { messages: plannedKeys.size, deliveries: plannedKeys.size, messageKeys: [...expectedMessages.entries()], readIds: [...expectedReads], board_versions: boardVersion, receipts: expectedReads.size, next_seq: plannedKeys.size + 1, replayRequests: [...observedReplay.values()].reduce((sum, count) => sum + Math.max(0, count - 1), 0), responseViolations }, starts, paired, stallCoverage, injections, probes, calls, closed, exit, timedOut, stderr, saturation: full > 0 ? "saturated" : "unsaturated", productionQualified: false };
   report.analysis = analyzeCell(report, records);
   await writeFile(join(dir, "result.json"), JSON.stringify(report, null, 2), { flag: "wx", mode: 0o600 });
   console.log(JSON.stringify({ result: join(dir, "result.json"), rate, mix, offered, received, missed, failures, paired, stallCoverage, counters: closed?.counters, exit }));

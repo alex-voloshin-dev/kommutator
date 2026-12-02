@@ -83,24 +83,40 @@ export class PhaseExporter {
   }
   drain(): void {
     if (this.closed || this.writing || this.finalized) return;
+    let unsubmitted = 0;
+    let oversizeBefore = 0;
+    const discard = () => {
+      const count = Math.max(0, unsubmitted - (this.recorder.snapshotCounters().oversize - oversizeBefore));
+      unsubmitted = 0;
+      this.recorder.count("budget", count);
+    };
     try {
       if (this.stopping || this.recorder.reason) { this.finalize(); return; }
       const now = this.recorder.time();
       const anchorDue = now - this.lastAnchor >= 60_000_000;
+      oversizeBefore = this.recorder.snapshotCounters().oversize;
       const records = this.recorder.take(anchorDue ? 62 : 63);
-      if (this.recorder.reason) { this.finalize(); return; }
+      unsubmitted = records.length;
+      if (this.recorder.reason) { discard(); this.finalize(); return; }
       records.push(...this.recorder.metadata(anchorDue));
+      unsubmitted = records.length;
       if (anchorDue) this.lastAnchor = now;
       const batch = this.encode(records);
       if (Buffer.byteLength(batch) > PHASE_LIMITS.batchBytes) throw new Error("diagnostic batch limit");
       if (this.bytes + Buffer.byteLength(batch) > PHASE_LIMITS.bytes - PHASE_LIMITS.reserve) {
-        this.recorder.count("budget", records.length);
+        discard();
         this.recorder.stop("bytes");
         this.finalize();
         return;
       }
       this.submit(batch, () => { if (this.stopping || this.recorder.reason) this.finalize(); });
-    } catch { diagnostic(this.recorder, r => r.fault()); this.warning(); this.finalize(); }
+      unsubmitted = 0;
+    } catch {
+      diagnostic(this.recorder, () => discard());
+      diagnostic(this.recorder, r => r.fault());
+      this.warning();
+      this.finalize();
+    }
   }
   stop(): void {
     if (this.closed || this.stopping) return;

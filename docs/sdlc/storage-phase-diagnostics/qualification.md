@@ -81,3 +81,22 @@ and validated active, finalized, loss-accounted enabled captures. Missing eviden
 inconclusive. Conflicting adjacent wall anchors make the intervening segment unknown;
 unbracketed tail intervals and intervals crossing an anchor boundary are also excluded
 from asserted wall-clock correlation. Monotonic duration measurement remains separate.
+
+## Achieved throughput denominator
+
+`offeredRate` and `receivedRate` retain nominal-window completion accounting.
+The overhead comparison instead uses `throughput = completed requests × 1000 /
+(last observed completion − first observed offer)`, using milliseconds from the
+independent client's monotonic clock. Each call retains offer/completion timestamps
+and its elapsed duration. Analysis recomputes the elapsed window, throughput and
+p50/p95/p99 from those calls, checks that all offers lie inside the declared paced
+schedule, and rejects inconsistent summaries. A completion tail therefore reduces
+measured throughput even when every offered request eventually succeeds.
+
+This is achieved throughput for the specified offered load, not maximum storage or
+server capacity. Fixed low-load pacing limits sensitivity to spare capacity, and an
+incomplete run is inconclusive rather than a zero-overhead result. The <=5% median
+throughput-loss and <=10% p95-increase thresholds and five matched pairs are unchanged;
+the runbook's existing 300-second paired cells are unchanged. Qualification design §7
+does not itself mandate that duration, but this implementation does not silently shorten
+it. Long completion tails and forged denominators have explicit negative tests.

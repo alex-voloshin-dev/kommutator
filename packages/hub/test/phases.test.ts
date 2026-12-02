@@ -287,3 +287,21 @@ it("rejects an oversized serialized record without truncation and never activate
   expect(r.token()).toBeUndefined();
   expect(close).toHaveBeenCalledOnce();
 });
+
+it.each(["metadata", "encode"] as const)("accounts for drained and retained phases when %s throws before submission", async failure => {
+  const r = new PhaseRecorder(false);
+  const batches: string[] = [];
+  const exporter = new PhaseExporter(r, async batch => { batches.push(batch); }, async () => {}, () => {});
+  exporter.start("0.19.2"); await tick();
+  const token = r.token();
+  for (let index = 0; index < 70; index++) r.record(token, 0, "dispatch", "enter");
+  if (failure === "metadata") vi.spyOn(r, "metadata").mockImplementationOnce(() => { throw new Error("metadata failure"); });
+  else vi.spyOn(JSON, "stringify").mockImplementationOnce(() => { throw new Error("serialization failure"); });
+  exporter.drain(); await tick();
+  // 63 removed + seven retained phases; encoding also discards its one counters record.
+  expect(r.snapshotCounters()).toMatchObject({ budget: failure === "metadata" ? 70 : 71, faults: 1, oversize: 0, export: 0 });
+  expect(r.pending).toBe(0);
+  expect(batches).toHaveLength(2);
+  expect(JSON.parse(batches[1]!)).toMatchObject({ kind: "summary", reason: "recorder-fault", budget: failure === "metadata" ? 70 : 71, faults: 1 });
+  expect(dispatch(request, () => 3, undefined, r)).toContain('"result":3');
+});

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { joinLifetime, wallSegments, compareOverhead, analyzeCell } from "./storage-phase-analysis.mjs";
+import { joinLifetime, wallSegments, compareOverhead, analyzeCell, completionMetrics } from "./storage-phase-analysis.mjs";
 
 function fixture({ rate = 5, seconds = 300, enabled = true, stalls = true } = {}) {
   const capture = "a".repeat(32), offered = rate * seconds;
@@ -21,19 +21,25 @@ function fixture({ rate = 5, seconds = 300, enabled = true, stalls = true } = {}
   emit({ kind: "summary", reason: "shutdown", ...counters });
   const report = { enabled, node: "v26.13.0", stalls, seconds, rate, mix: "transactional", qualificationWindow: seconds === 300, offered, received: offered, missed: 0, failures: 0, setupCalls: 4, throughput: offered / seconds,
     lifetime: { pid: 1, birth: "birth", verifiedBirth: "birth", capture }, exit: { code: 0, signal: null }, timedOut: false,
-    calls: Array.from({ length: offered }, () => ({ method: "session.heartbeat", ok: true, validated: true, elapsed_ms: 1 })), perMethod: { "session.heartbeat": offered },
+    calls: Array.from({ length: offered }, (_, index) => ({ method: "session.heartbeat", ok: true, validated: true, offered_mono_ms: index * 1000 / rate, completed_mono_ms: index * 1000 / rate + 1, elapsed_ms: 1 })), perMethod: { "session.heartbeat": offered },
     domainExpected: { messages: 1, deliveries: 1, board_versions: 0, receipts: 0, next_seq: 2, replayRequests: 0, responseViolations: 0, messageKeys: [["fixture-replay", "message-1"]], readIds: [] },
     closed: { cpu: { user: 100, system: 100 }, rss: 1_000_000, commits: offered + 3, rows: { messages: 1, deliveries: 1, board_versions: 0 }, domainRows: [{ id: "message-1", idempotency_key: "fixture-replay", seq: 1, state: "unread" }], boardVersions: [], receipts: 0, sequences: [{ next_seq: 2 }], counters, occupancy: 20, stallWindows: [], drains: [], unresolvedStall: false,
       evidence: { phaseAttempts, admitted: phaseAttempts, full: 0, discarded: 0, pendingIO: 0, peakPendingIO: 1, allocationBytes: 73728, maxBatchBytes: 1000, maxBatchRecords: 64, maxRecordBytes: 250, captureActivated: enabled } },
     latency: { p50: 1, p95: 1, p99: 2 }, exportedBytes: 1000, records: records.length, captureValidated: enabled };
+  report.schedule = { start_mono_ms: 0, end_mono_ms: seconds * 1000 };
+  Object.assign(report, completionMetrics(report.calls));
   report.analysis = analyzeCell(report, records);
   return { report, records };
+}
+function retime(report, latency) {
+  for (const call of report.calls) { call.completed_mono_ms = call.offered_mono_ms + latency; call.elapsed_ms = call.completed_mono_ms - call.offered_mono_ms; }
+  Object.assign(report, completionMetrics(report.calls));
 }
 function pairs() {
   return Array.from({ length: 5 }, () => {
     const enabled = fixture({ rate: 2, stalls: false }).report;
     const disabled = fixture({ rate: 2, stalls: false, enabled: false }).report;
-    enabled.latency.p95 = 1.05;
+    retime(enabled, 1.05);
     return { enabled, disabled };
   });
 }
@@ -97,7 +103,7 @@ test("five completed opposite-mode runs can pass overhead; threshold-crossing no
   assert.equal(compareOverhead([]).verdict, "inconclusive");
   const data = pairs();
   assert.equal(compareOverhead(data).verdict, "overhead-pass");
-  data[0].enabled.latency.p95 = 1.2;
+  retime(data[0].enabled, 1.2);
   assert.equal(compareOverhead(data).verdict, "inconclusive");
 });
 test("overhead rejects wrong modes, exits, accounting, inactive captures, invalid metrics and actual mix", () => {
@@ -109,6 +115,34 @@ test("overhead rejects wrong modes, exits, accounting, inactive captures, invali
     p => { p.enabled.closed.cpu.user = NaN; }, p => { p.disabled.closed.rss = undefined; },
     p => { p.enabled.latency.p99 = Infinity; }, p => { p.disabled.perMethod["session.heartbeat"]--; },
     p => { p.disabled.calls[0].method = "message.send"; }, p => { p.enabled.closed.rows.messages++; },
+  ]) {
+    const data = pairs(); mutate(data[0]);
+    assert.equal(compareOverhead(data).verdict, "inconclusive");
+  }
+});
+
+test("achieved throughput uses actual completion elapsed and detects a long completion tail", () => {
+  const data = pairs();
+  for (const { enabled } of data) {
+    const last = enabled.calls.at(-1);
+    last.completed_mono_ms += 20_000;
+    last.elapsed_ms = last.completed_mono_ms - last.offered_mono_ms;
+    Object.assign(enabled, completionMetrics(enabled.calls));
+  }
+  const result = compareOverhead(data);
+  assert.equal(result.verdict, "overhead-fail");
+  assert.ok(result.medianThroughputLoss > .05);
+  assert.ok(result.medianP95Increase < .1);
+});
+test("forged completion rate, durations, timestamps, schedule or percentiles are inconclusive", () => {
+  for (const mutate of [
+    p => { p.enabled.throughput = p.enabled.received / p.enabled.seconds; },
+    p => { p.enabled.measurement.completion_elapsed_ms++; },
+    p => { p.enabled.calls[0].completed_mono_ms = -1; },
+    p => { p.enabled.calls[0].elapsed_ms++; },
+    p => { p.enabled.schedule.end_mono_ms++; },
+    p => { p.enabled.calls[0].offered_mono_ms = -1; },
+    p => { p.enabled.latency.p99++; },
   ]) {
     const data = pairs(); mutate(data[0]);
     assert.equal(compareOverhead(data).verdict, "inconclusive");

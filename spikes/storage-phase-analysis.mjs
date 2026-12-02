@@ -23,12 +23,28 @@ export function wallSegments(records, offset = { ms: 0, uncertainty: 0 }) {
   });
 }
 
+/** Achieved completion rate for the offered workload; this is not storage capacity. */
+export function completionMetrics(calls) {
+  if (!Array.isArray(calls) || calls.length === 0) return undefined;
+  if (calls.some(call => !finite(call.offered_mono_ms) || !finite(call.completed_mono_ms) || call.completed_mono_ms < call.offered_mono_ms || !finite(call.elapsed_ms) || Math.abs(call.elapsed_ms - (call.completed_mono_ms - call.offered_mono_ms)) > 1e-6)) return undefined;
+  const first_offer_mono_ms = Math.min(...calls.map(call => call.offered_mono_ms));
+  const last_completion_mono_ms = Math.max(...calls.map(call => call.completed_mono_ms));
+  const completion_elapsed_ms = last_completion_mono_ms - first_offer_mono_ms;
+  if (completion_elapsed_ms <= 0) return undefined;
+  const latencies = calls.map(call => call.elapsed_ms).sort((a, b) => a - b);
+  const percentile = q => latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * q))];
+  return { measurement: { first_offer_mono_ms, last_completion_mono_ms, completion_elapsed_ms }, throughput: calls.length * 1000 / completion_elapsed_ms, latency: { p50: percentile(.5), p95: percentile(.95), p99: percentile(.99) } };
+}
+
 function requestAccounting(report) {
   const calls = report.calls;
   if (!Array.isArray(calls) || !natural(report.offered) || report.offered === 0 || report.offered !== report.received || report.received !== calls.length || report.failures !== 0 || report.missed !== 0 || report.exit?.code !== 0 || report.exit?.signal !== null || report.timedOut !== false) return false;
   if (!natural(report.seconds) || ![1, 2, 5, 10, 50].includes(report.rate) || report.offered !== report.seconds * report.rate) return false;
   const cycle = report.mix === "mixed" ? ["message.send", "message.send", "message.read", "board.put", "board.get", "inbox.list"] : report.mix === "transactional" ? ["session.heartbeat"] : [];
   if (cycle.length === 0 || calls.some((call, index) => call.method !== cycle[index % cycle.length])) return false;
+  const metrics = completionMetrics(calls);
+  if (!metrics || !finite(report.schedule?.start_mono_ms) || !finite(report.schedule?.end_mono_ms) || Math.abs(report.schedule.end_mono_ms - report.schedule.start_mono_ms - report.seconds * 1000) > 1e-6 || calls.some(call => call.offered_mono_ms < report.schedule.start_mono_ms || call.offered_mono_ms >= report.schedule.end_mono_ms)) return false;
+  if (!sameCounts(metrics.measurement, report.measurement) || !sameCounts(metrics.latency, report.latency) || metrics.throughput !== report.throughput) return false;
   const counts = {};
   for (const call of calls) {
     if (typeof call.method !== "string" || call.ok !== true || call.validated !== true || !finite(call.elapsed_ms)) return false;
@@ -128,7 +144,7 @@ export function analyzeCell(report, records) {
 export function compareOverhead(pairs) {
   if (pairs.length !== 5) return { verdict: "inconclusive", reason: "requires-five-pairs" };
   const valid = cell => cell && cell.node === "v26.13.0" && cell.seconds === 300 && cell.stalls === false && requestAccounting(cell) && validateDomain(cell)
-    && Number.isFinite(cell.throughput) && cell.throughput > 0 && cell.throughput === cell.received / cell.seconds
+    && Number.isFinite(cell.throughput) && cell.throughput > 0 && cell.throughput === completionMetrics(cell.calls)?.throughput
     && ["p50", "p95", "p99"].every(key => Number.isFinite(cell.latency?.[key]) && cell.latency[key] > 0)
     && finite(cell.closed?.cpu?.user) && finite(cell.closed?.cpu?.system) && Number.isFinite(cell.closed?.rss) && cell.closed.rss > 0;
   if (pairs.some(({ enabled, disabled }) => !valid(enabled) || !valid(disabled) || enabled.enabled !== true || disabled.enabled !== false || enabled.captureValidated !== true || enabled.closed?.evidence?.captureActivated !== true || enabled.analysis?.complete !== true || enabled.analysis?.bounded !== true || enabled.analysis?.lossValid !== true || enabled.analysis?.invalidEvidence !== false || enabled.rate !== disabled.rate || enabled.mix !== disabled.mix || !sameCounts(enabled.perMethod, disabled.perMethod))) return { verdict: "inconclusive", reason: "unmatched-or-incomplete-cells" };
