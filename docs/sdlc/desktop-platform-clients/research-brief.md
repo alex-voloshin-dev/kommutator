@@ -40,7 +40,8 @@ reuse or manage the other environment's daemon. Separate WSL distributions likew
 remain separate environments. This is an agreed requirement, not implemented support.
 
 This is a proposal, not authorization to implement or a compatibility announcement.
-No feature PRD or approved technical design exists. Proposed platform order, CPU targets,
+At the research phase no PRD or technical design existed. The user subsequently authorized
+detailed architecture; [the PRD](prd.md) now records requirements. Proposed platform order, CPU targets,
 installation choices and fallback product modes below remain discussion decisions.
 Evidence date is December 2, 2026; exact app builds and execution modes must be recorded
 before capability claims. No native macOS or Windows execution was performed here.

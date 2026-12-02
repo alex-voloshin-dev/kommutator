@@ -44,12 +44,17 @@ deferred:
 
 ## Basis and boundaries
 
-This plan sequences the user's request and repository components under the plan skill's
-missing-design allowance. There is no feature PRD or approved `tech-design.md`; neither
-is implied by this artifact. [The research brief](research-brief.md) is a draft input,
-not a compatibility claim or implementation authorization. T01–T04 establish the missing
-decisions. Current work is documentation and discussion only: no live probe, installation,
-runtime change or service change is authorized by writing or reviewing this plan.
+This plan initially sequenced the user's request under the missing-design allowance.
+The user subsequently authorized detailed requirements and architecture work.
+[Product requirements](prd.md) now define the acceptance contract; the feature technical
+[design](tech-design.md) and ADRs specify the proposed mechanisms. Their review readiness is not native
+qualification or implementation authorization. No live probe, installation, runtime
+change or service change is authorized merely by writing or reviewing these documents.
+
+T03 architectural drafting can proceed now as explicitly requested. Its completion gate
+still follows T02: actual app-authority evidence must resolve each proposed support cell
+before freezing its adapter contract. T01/T02 native probes and T04 implementation scope
+remain unexecuted; neither the task graph nor completed drafts claim otherwise.
 
 Windows and WSL must support simultaneous independent operation: one daemon per
 user/profile in each environment, separate IPC/runtime/state, and independent hub
@@ -113,7 +118,9 @@ or acknowledged. An app-level mailbox fallback requires a new user decision and 
 
 ### T03 — Specify requirements and native platform security/lifecycle design
 
-Write the PRD and technical design only for feasible cells, retaining exclusions. Define
+Use the feature PRD, technical design and ADRs drafted under the user's architecture
+authorization. Finalize them for T02-proven cells, retaining explicit no-go/unknown
+contracts for unqualified cells. Define
 session/project selection for chats without a repository cwd, membership, lifecycle,
 retirement and recovery without weakening existing author or project authority.
 Design one shared daemon per OS user and a single authoritative runtime installation;
@@ -124,7 +131,7 @@ WSL as a fallback or manage its daemon, and WSL launchers must not manage the Wi
 daemon. Keep configuration, mutable state and singleton namespaces independent.
 
 For Windows choose and justify private IPC (the named-pipe placeholder is a candidate,
-not an approved mechanism; no automatic open-localhost-TCP fallback). Specify process
+not existing support; no automatic open-localhost-TCP fallback). Specify process
 creation identity/PID reuse, IPC authorization and singleton ownership, user SID/ACL
 protection, reparse-point checks, private file atomic
 replacement, locked-file/crash behavior and native launch/cleanup. For macOS specify
@@ -140,6 +147,11 @@ Prefer extension/plugin-led provisioning of the reviewed shared runtime; a stand
 client installer is a fallback design choice, not a mandatory second installation.
 Define no-Git/no-global-Node onboarding, private hub/key setup, supported host UI
 installation, plugin/extension trust, managed-device policy failures and safe diagnostics.
+Finalize the explicit reasonless-host-replacement bounded-reconnect design gate in
+tech-design section 3 before concurrent native cells can qualify. Specify thresholds,
+recovery UX and availability trade-offs; an observed close reason is not a complete
+collision detector. Native probes and implementation of this policy remain pending.
+
 Record any new recovery contract in DESIGN §19 before its implementation, and reconcile
 PROTOCOL and executable schemas if affected. Preserve `removeNodeProtocol: false`.
 
@@ -218,7 +230,8 @@ execution separately from WSL. Verify upgrade/restart cannot reuse another chat'
 identity or lose durable pending work. Run Windows and WSL clients simultaneously
 against the same hub: both exchange messages under distinct session identities. Restart
 and update each environment independently while the other continues operating; verify
-no shared mutable database, cross-environment singleton collision or shutdown.
+no shared mutable database, cross-environment singleton collision or shutdown. Repeat
+with two WSL distributions and verify independent identities, state and lifecycle.
 
 **Done:** each released Windows cell has independent versioned GUI, privacy, packaging
 and recovery evidence, and published version-matched support scope, installation/update

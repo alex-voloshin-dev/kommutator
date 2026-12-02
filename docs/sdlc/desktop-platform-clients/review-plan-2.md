@@ -27,3 +27,13 @@ This is an approved-quality discussion plan, not approval to execute native prob
 implement changes, merge this draft PR or publish a release. Existing authorization
 can satisfy a future gate when it covers the concrete scope; no redundant confirmation
 is required. No implementation tests were run for these documentation changes.
+
+## Requirements and architecture follow-through
+
+The user later authorized detailed design. The plan now links the reviewed PRD/design,
+records authorized drafting before native probes, and preserves the T02/T03 per-cell
+feasibility gate. The explicit Windows/WSL coexistence requirement includes two WSL
+distributions. Reasonless replacement recovery remains a design/qualification condition.
+No task dependencies changed; plan-batches and handoff validation still pass. The final
+independent architecture review checked plan consistency. The external plan review above
+predates these scoped amendments; no new external plan review is claimed.
