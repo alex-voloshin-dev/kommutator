@@ -100,3 +100,22 @@ throughput-loss and <=10% p95-increase thresholds and five matched pairs are unc
 the runbook's existing 300-second paired cells are unchanged. Qualification design §7
 does not itself mandate that duration, but this implementation does not silently shorten
 it. Long completion tails and forged denominators have explicit negative tests.
+
+## Terminal report acknowledgement
+
+Harness terminal protocol 2 adds a bounded report/ACK exchange after workload measurement,
+domain close and diagnostic finalization. The child retains its IPC channel until the
+parent receives the complete report and returns its exact random correlation token.
+A successful send return/callback alone never establishes receipt. Child ACK and parent
+report waits are independently capped at five seconds; the existing parent watchdog
+remains fixture cleanup. Reports are capped at 4 MiB. Missing/wrong ACK, disconnect,
+oversize or expiry cannot yield a complete successful run. These are qualification-only
+timers; no hub, hook or daemon timer or runtime behavior changes.
+
+Every new result records `harnessTerminalProtocol: 2` and its terminal status. Earlier
+protocol-1 cells whose complete report and all gates were already verified can remain
+separate evidence, subject to review of comparability. Never relabel the failed
+`overload-10-mixed` attempt: it remains inconclusive despite successful RPCs and a capture
+summary. Retain old and new source revisions/results separately. This change occurs
+after measured calls, CPU/RSS sampling and exporter finalization and leaves the workload,
+recording, injection schedule, metric calculation and acceptance thresholds unchanged.

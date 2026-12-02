@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { sendTerminalReport, receiveTerminalReport } from "./storage-phase-terminal.mjs";
 import { analyzeCell, completionMetrics } from "./storage-phase-analysis.mjs";
 import WebSocket from "../packages/hub/node_modules/ws/wrapper.mjs";
 
@@ -117,8 +118,10 @@ if (process.argv[2] === "--child") {
       const domainClosed_ms = performance.now();
       if (exporter) await finished;
       const counters = recorder?.snapshotCounters();
-      process.send({ event: "closed", domainClosed_ms, evidence, cpu: process.cpuUsage(cpu), rss: process.memoryUsage().rss, counters, rows, domainRows, boardVersions, receipts, sequences, occupancy, lag_us: lag, drains, commits, stallWindows, unresolvedStall: pendingStall !== undefined });
-      process.disconnect();
+      try {
+        await sendTerminalReport({ event: "closed", domainClosed_ms, evidence, cpu: process.cpuUsage(cpu), rss: process.memoryUsage().rss, counters, rows, domainRows, boardVersions, receipts, sequences, occupancy, lag_us: lag, drains, commits, stallWindows, unresolvedStall: pendingStall !== undefined });
+      } catch { process.exitCode = 1; }
+      finally { if (process.connected) process.disconnect(); }
     }
   });
 } else {
@@ -134,7 +137,7 @@ if (process.argv[2] === "--child") {
   const child = fork(script, ["--child", JSON.stringify({ dir, key, enabled, stalls })], { stdio: ["ignore", "ignore", "pipe", "ipc"] });
   let stderr = "", closed, full = 0;
   child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-4096); });
-  child.on("message", message => { if (message.event === "closed") closed = message; if (message.event === "stats") full = message.full; });
+  child.on("message", message => { if (message.event === "stats") full = message.full; });
   let timedOut = false;
   const watchdog = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, (seconds + 30) * 1000);
   const ready = await new Promise((resolve, reject) => { child.on("message", m => { if (m.event === "ready") resolve(m); }); child.once("exit", () => reject(new Error("child exited before ready"))); });
@@ -232,8 +235,10 @@ if (process.argv[2] === "--child") {
   await sleep(2100);
   ws.terminate();
   const exitPromise = new Promise(resolve => child.once("exit", (code, signal) => resolve({ code, signal })));
-  child.send({ event: "stop" });
-  const exit = await exitPromise;
+  const terminalPromise = receiveTerminalReport(child);
+  child.send({ event: "stop" }, error => { if (error) child.kill("SIGTERM"); });
+  const [exit, terminal] = await Promise.all([exitPromise, terminalPromise]);
+  if (terminal.ok) closed = terminal.report;
   clearTimeout(watchdog);
   const observed = completionMetrics(calls);
   const records = enabled ? (await readFile(join(dir, "capture.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line)) : [];
@@ -251,7 +256,7 @@ if (process.argv[2] === "--child") {
   }
   const stallCoverage = (closed?.stallWindows ?? []).map(stall => ({ index: stall.index, phase: stall.phase, paired: completedIntervals.some(interval => interval.phase === stall.phase && interval.start <= stall.start_mono_us && interval.end >= stall.mono_us) }));
   const header = records.find(record => record.kind === "header");
-  const report = { version: 1, node: process.version, rate, mix, seconds, enabled, stalls, qualificationWindow: seconds === 300, dir, lifetime: { pid: ready.pid, birth: ready.birth, verifiedBirth: observedBirth, headerPid: header?.pid, capture: header?.capture }, offered, received, missed, failures, setupCalls, perMethod, offeredRate: offered / seconds, receivedRate: received / seconds, schedule: { start_mono_ms: begin, end_mono_ms: begin + seconds * 1000 }, measurement: observed?.measurement, throughput: observed?.throughput, latency: observed?.latency, exportedBytes: enabled ? (await stat(join(dir, "capture.jsonl"))).size : 0, records: records.length, captureValidated: enabled && records.length > 0, domainExpected: { messages: plannedKeys.size, deliveries: plannedKeys.size, messageKeys: [...expectedMessages.entries()], readIds: [...expectedReads], board_versions: boardVersion, receipts: expectedReads.size, next_seq: plannedKeys.size + 1, replayRequests: [...observedReplay.values()].reduce((sum, count) => sum + Math.max(0, count - 1), 0), responseViolations }, starts, paired, stallCoverage, injections, probes, calls, closed, exit, timedOut, stderr, saturation: full > 0 ? "saturated" : "unsaturated", productionQualified: false };
+  const report = { version: 1, harnessTerminalProtocol: 2, terminalStatus: terminal.ok ? "received-and-acknowledged" : terminal.reason, node: process.version, rate, mix, seconds, enabled, stalls, qualificationWindow: seconds === 300, dir, lifetime: { pid: ready.pid, birth: ready.birth, verifiedBirth: observedBirth, headerPid: header?.pid, capture: header?.capture }, offered, received, missed, failures, setupCalls, perMethod, offeredRate: offered / seconds, receivedRate: received / seconds, schedule: { start_mono_ms: begin, end_mono_ms: begin + seconds * 1000 }, measurement: observed?.measurement, throughput: observed?.throughput, latency: observed?.latency, exportedBytes: enabled ? (await stat(join(dir, "capture.jsonl"))).size : 0, records: records.length, captureValidated: enabled && records.length > 0, domainExpected: { messages: plannedKeys.size, deliveries: plannedKeys.size, messageKeys: [...expectedMessages.entries()], readIds: [...expectedReads], board_versions: boardVersion, receipts: expectedReads.size, next_seq: plannedKeys.size + 1, replayRequests: [...observedReplay.values()].reduce((sum, count) => sum + Math.max(0, count - 1), 0), responseViolations }, starts, paired, stallCoverage, injections, probes, calls, closed, exit, timedOut, stderr, saturation: full > 0 ? "saturated" : "unsaturated", productionQualified: false };
   report.analysis = analyzeCell(report, records);
   await writeFile(join(dir, "result.json"), JSON.stringify(report, null, 2), { flag: "wx", mode: 0o600 });
   console.log(JSON.stringify({ result: join(dir, "result.json"), rate, mix, offered, received, missed, failures, paired, stallCoverage, counters: closed?.counters, exit }));
