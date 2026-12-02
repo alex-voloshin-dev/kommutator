@@ -8,7 +8,9 @@ import { expect, it } from "vitest";
 import { readHookObservations } from "../src/hook-observations.js";
 import { expectHookProcessTime } from "./hook-timing.js";
 
-it("keeps a compiled rejected hook fail-open while retaining only bounded failure evidence", async () => {
+const observationStall = fileURLToPath(new URL("../../../scripts/fixtures/hook-observation-stall.mjs", import.meta.url));
+
+it.each([false, true])("keeps a compiled rejected hook fail-open with observation stalled=%s", async stallObservation => {
   const home = await mkdtemp(join(tmpdir(), "kom-hook-failure-process-"));
   const sockets = new Set<Socket>();
   const methods: string[] = [];
@@ -31,7 +33,7 @@ it("keeps a compiled rejected hook fail-open while retaining only bounded failur
   try {
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(join(home, "agentd.sock"), resolve); });
     const started = performance.now();
-    const child = spawn(process.execPath, [fileURLToPath(new URL("../dist/index.js", import.meta.url)), "hook", "UserPromptSubmit", "--vendor", "codex"], {
+    const child = spawn(process.execPath, [...(stallObservation ? ["--import", observationStall] : []), fileURLToPath(new URL("../dist/index.js", import.meta.url)), "hook", "UserPromptSubmit", "--vendor", "codex"], {
       env: { PATH: process.env.PATH ?? "", KOM_HOME: home }, stdio: ["pipe", "pipe", "pipe"],
     });
     let stdout = "", stderr = "";
@@ -47,11 +49,19 @@ it("keeps a compiled rejected hook fail-open while retaining only bounded failur
     const elapsed = performance.now() - started;
     expect(code).toBe(0);
     expect(stdout).toBe("");
-    expect(stderr).toBe("");
+    expect(stderr).toBe(stallObservation ? "[fixture-observation-write-stalled]\n" : "");
     expectHookProcessTime(elapsed, "compiled registration rejection diagnostics");
     expect(methods).toEqual(["ipc.hello"]);
     const observations = await readHookObservations("fixture-process-root", home);
-    expect(observations).toEqual([expect.objectContaining({ event: "UserPromptSubmit", outcome: "failed", reason: "registration-rejected", phase: "ipc-hello" })]);
+    // The entrypoint may interrupt best-effort storage after the rejected hello.
+    // Completed-run coverage requires the exact sanitized terminal record.
+    expect(observations.length).toBeLessThanOrEqual(1);
+    for (const row of observations) {
+      expect(row.event).toBe("UserPromptSubmit");
+      expect(["attempted", "failed"]).toContain(row.outcome);
+      if (row.outcome === "failed") expect(row).toMatchObject({ reason: "registration-rejected", phase: "ipc-hello" });
+    }
+    if (stallObservation) expect(observations).toEqual([]);
     expect(JSON.stringify(observations)).not.toMatch(/PRIVATE|secret\/path|credential|fixture-process-root/);
   } finally {
     for (const socket of sockets) socket.destroy();

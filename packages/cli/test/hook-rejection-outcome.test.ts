@@ -13,21 +13,27 @@ import { readHookObservations } from "../src/hook-observations.js";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.resetAllMocks(); });
 
-it("persists a failed registration outcome when the hook and its diagnostic flush complete", async () => {
+it.each(["SessionStart", "UserPromptSubmit"])("persists exact rejected %s evidence when the hook and its diagnostic flush complete", async event => {
   const home = await mkdtemp(join(tmpdir(), "kom-rejected-hook-outcome-"));
   vi.stubEnv("KOM_HOME", home);
   vi.stubEnv("KOM_PLUGIN_PROFILE", "");
-  mocks.call.mockRejectedValue(Object.assign(new Error("Synthetic registration rejection"), { code: -32020 }));
+  mocks.call.mockRejectedValue(Object.assign(new Error("PRIVATE /secret/path credential"), {
+    code: -32020, diagnostic: { phase: "ipc-hello", reason: "rpc-rejected" },
+  }));
+  const output = vi.spyOn(process.stdout, "write");
   try {
     // Call the real hook to completion without the separate process entrypoint deadline.
     // The IPC boundary is controlled; diagnostic serialization/storage are not mocked.
-    await runHook("SessionStart", [], { payload: { session_id: "rejected-root", cwd: home } });
-    expect(mocks.call.mock.calls).toEqual([["whoami"]]);
+    await runHook(event, ["--vendor", "codex"], { payload: { session_id: "rejected-root", cwd: home } });
+    expect(mocks.call.mock.calls).toEqual(event === "SessionStart" ? [["whoami"]] : [["hook.poll", { event }]]);
+    expect(output).not.toHaveBeenCalled();
     expect(mocks.close).toHaveBeenCalledTimes(1);
     expect(mocks.spawn).not.toHaveBeenCalled();
-    expect(await readHookObservations("rejected-root", home)).toEqual([
-      expect.objectContaining({ event: "SessionStart", outcome: "failed" }),
+    const observations = await readHookObservations("rejected-root", home);
+    expect(observations).toEqual([
+      expect.objectContaining({ event, outcome: "failed", reason: "registration-rejected", phase: "ipc-hello" }),
     ]);
+    expect(JSON.stringify(observations)).not.toMatch(/PRIVATE|secret\/path|credential|rejected-root/);
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
