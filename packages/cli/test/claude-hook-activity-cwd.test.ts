@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { startDaemon, RpcError, type HubTransport } from "@kommutator/agentd";
 import { createConformanceHarness, RemoteRpcError } from "@kommutator/hub/testing";
 import { Methods, RegisteredSession, Results } from "@kommutator/protocol";
@@ -11,6 +11,8 @@ import { activeClaudeRegistration, forgetClaudeRegistration } from "../src/plugi
 import { readHookObservations } from "../src/hook-observations.js";
 import { IpcClient, type Hello } from "../src/ipc-client.js";
 import { ClaudePluginClient } from "../src/claude.js";
+import { FixtureRpcTrace } from "./fixture-rpc-trace.js";
+import { tracedHookFixture } from "./fixture-hook-trace.js";
 import { pluginConflicts } from "../src/plugin-conflicts.js";
 
 // Keep this synthetic fixture away from the operator's installed vendor settings.
@@ -23,14 +25,32 @@ vi.mock("../src/plugin-conflicts.js", async importOriginal => ({
   ...await importOriginal<typeof import("../src/plugin-conflicts.js")>(), pluginConflicts: vi.fn(async () => []),
 }));
 const cleanup: Array<() => Promise<void>> = [];
-afterEach(async () => {
-  for (const close of cleanup.splice(0).reverse()) await close();
-  vi.restoreAllMocks(); vi.unstubAllEnvs();
-});
+let trace: FixtureRpcTrace;
+let observationHome: string | undefined;
+function diagnosticTest<Args extends unknown[]>(body: (...args: Args) => Promise<void>) {
+  return async (...args: Args) => {
+    trace = new FixtureRpcTrace();
+    observationHome = undefined;
+    const call = IpcClient.prototype.call;
+    // Wrap directly: a spy would retain every argument/result outside the bounded trace.
+    IpcClient.prototype.call = function(method, params) {
+      return trace.call("client", method, () => call.call(this, method, params));
+    };
+    await tracedHookFixture(trace, () => observationHome, () => body(...args), async () => {
+      try {
+        for (const close of cleanup.splice(0).reverse()) await close();
+      } finally {
+        IpcClient.prototype.call = call;
+        vi.restoreAllMocks(); vi.unstubAllEnvs();
+      }
+    });
+  };
+}
 
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), "kom-hook-activity-cwd-"));
   sandbox.home = home;
+  observationHome = home;
   vi.mocked(pluginConflicts).mockResolvedValue([]);
   cleanup.push(() => rm(home, { recursive: true, force: true }));
   const repoA = join(home, "repo-a"), worktreeB = join(home, "worktree-b");
@@ -56,7 +76,7 @@ async function fixture() {
   const transport: HubTransport = { connected: true, start() {}, async close() { remote.disconnect(); },
     async request(method, params) {
       methods.push(method);
-      try { return remote.request(method, params); }
+      try { return await trace.call("hub", method, async () => remote.request(method, params)); }
       catch (error) { if (error instanceof RemoteRpcError) throw new RpcError(error.code, error.message); throw error; }
     },
   };
@@ -94,7 +114,7 @@ it.each([
   { mode: "matching", event: "PostToolUse" }, { mode: "activity-worktree", event: "PostToolUse" },
   { mode: "absent", event: "PostToolUse" }, { mode: "activity-worktree", event: "UserPromptSubmit" },
   { mode: "activity-worktree", event: "Stop" },
-])("keeps recorded owner context for a $mode $event cwd", async ({ mode, event }) => {
+])("keeps recorded owner context for a $mode $event cwd", diagnosticTest(async ({ mode, event }: { mode: string; event: string }) => {
   const f = await fixture();
   await runHook(event, [], { payload: { session_id: "fixture-conversation",
     ...(mode !== "absent" ? { cwd: mode === "matching" ? f.repoA : f.worktreeB } : {}) } });
@@ -111,9 +131,9 @@ it.each([
   expect(observations).toMatchObject([{ event, outcome: "success" }]);
   expect(f.output.join("")).toContain("synthetic unread hook message");
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "read" }]);
-});
+}));
 
-it("preserves fresh policy and explicit project assertions while projecting only cwd", async () => {
+it("preserves fresh policy and explicit project assertions while projecting only cwd", diagnosticTest(async () => {
   const f = await fixture();
   vi.stubEnv("CLAUDE_CODE_MESSAGING_SOCKET", join(f.home, "fresh-synthetic.sock"));
   vi.stubEnv("CLAUDE_CODE_MESSAGING_TOKEN", "fresh-synthetic-token");
@@ -130,9 +150,9 @@ it("preserves fresh policy and explicit project assertions while projecting only
   expect(f.methods).not.toContain("inbox.list");
   expect(f.output).toEqual([]);
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
-});
+}));
 
-it("keeps real integration-conflict inspection at the activity cwd", async () => {
+it("keeps real integration-conflict inspection at the activity cwd", diagnosticTest(async () => {
   const f = await fixture();
   const actual = await vi.importActual<typeof import("../src/plugin-conflicts.js")>("../src/plugin-conflicts.js");
   vi.mocked(pluginConflicts).mockImplementation(actual.pluginConflicts);
@@ -142,9 +162,9 @@ it("keeps real integration-conflict inspection at the activity cwd", async () =>
   expect(f.requests).not.toHaveBeenCalled();
   expect(f.output).toEqual([]);
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
-});
+}));
 
-it("applies fresh activity policy while retaining the registered owner cwd", async () => {
+it("applies fresh activity policy while retaining the registered owner cwd", diagnosticTest(async () => {
   const f = await fixture();
   const endpoint = join(f.home, "fresh-synthetic.sock");
   vi.stubEnv("CLAUDE_CODE_MESSAGING_SOCKET", endpoint);
@@ -161,9 +181,9 @@ it("applies fresh activity policy while retaining the registered owner cwd", asy
   expect(await activeClaudeRegistration(process.ppid)).toEqual(f.active);
   expect(f.output.join("")).toContain("synthetic unread hook message");
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "read" }]);
-});
+}));
 
-it("keeps conflicting SessionStart cwd rejected", async () => {
+it("keeps conflicting SessionStart cwd rejected", diagnosticTest(async () => {
   const f = await fixture();
   await runHook("SessionStart", [], { payload: { session_id: "fixture-conversation", cwd: f.worktreeB } });
   expect(await readHookObservations("fixture-conversation", f.home)).toMatchObject([
@@ -173,9 +193,9 @@ it("keeps conflicting SessionStart cwd rejected", async () => {
   expect(await activeClaudeRegistration(process.ppid)).toEqual(f.active);
   expect(f.daemon.core.registry.all()).toHaveLength(1);
   expect(f.daemon.core.registry.all()[0]?.session.cwd).toBe(f.repoA);
-});
+}));
 
-it.each([false, true])("uses captured SessionEnd cwd without retiring a newer generation: %s", async newer => {
+it.each([false, true])("uses captured SessionEnd cwd without retiring a newer generation: %s", diagnosticTest(async (newer: boolean) => {
   const f = await fixture();
   await forgetClaudeRegistration("fixture-conversation", process.ppid, f.active);
   if (newer) await runHook("SessionStart", [], { payload: { session_id: "fixture-conversation", cwd: f.repoA } });
@@ -202,9 +222,9 @@ it.each([false, true])("uses captured SessionEnd cwd without retiring a newer ge
   }
   expect(f.output).toEqual([]);
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
-});
+}));
 
-it("resolves and retires SessionEnd authority before projecting its registered cwd", async () => {
+it("resolves and retires SessionEnd authority before projecting its registered cwd", diagnosticTest(async () => {
   const f = await fixture();
   await runHook("SessionEnd", [], { payload: { session_id: "fixture-conversation", cwd: f.worktreeB } });
   const hello = f.requests.mock.calls.filter(([, method]) => method === "ipc.hello")
@@ -215,9 +235,9 @@ it("resolves and retires SessionEnd authority before projecting its registered c
   expect(f.hub.db.prepare("SELECT state FROM sessions WHERE id = ?").get(f.identity.session.id)).toEqual({ state: "gone" });
   expect(f.output).toEqual([]);
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
-});
+}));
 
-it("does not use an ended authority as fallback for an activity cwd", async () => {
+it("does not use an ended authority as fallback for an activity cwd", diagnosticTest(async () => {
   const f = await fixture();
   await forgetClaudeRegistration("fixture-conversation", process.ppid, f.active);
   await runHook("PostToolUse", [], { payload: { session_id: "fixture-conversation", cwd: f.worktreeB } });
@@ -227,9 +247,9 @@ it("does not use an ended authority as fallback for an activity cwd", async () =
   expect(f.requests).not.toHaveBeenCalled();
   expect(f.output).toEqual([]);
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
-});
+}));
 
-it.each(["manual", "codex"])("does not project Claude authority into %s activity hellos", async mode => {
+it.each(["manual", "codex"])("does not project Claude authority into %s activity hellos", diagnosticTest(async (mode: string) => {
   const f = await fixture();
   vi.stubEnv("KOM_PLUGIN_PROFILE", mode === "manual" ? "" : "codex");
   await runHook("PostToolUse", mode === "codex" ? ["--vendor", "codex"] : [],
@@ -238,9 +258,9 @@ it.each(["manual", "codex"])("does not project Claude authority into %s activity
     .map(([, , params]) => Methods["ipc.hello"].parse(params)).find(hello => hello.client === "hook");
   expect(hello).toMatchObject({ cwd: f.worktreeB, vendor: mode === "codex" ? "codex" : "claude-code" });
   expect(hello).not.toHaveProperty("owner_generation");
-});
+}));
 
-it("rejects a wrong conversation and a stale generation without serving unread headers", async () => {
+it("rejects a wrong conversation and a stale generation without serving unread headers", diagnosticTest(async () => {
   const f = await fixture();
   await runHook("PostToolUse", [], { payload: { session_id: "wrong-conversation", cwd: f.worktreeB } });
   expect(await readHookObservations("wrong-conversation", f.home)).toMatchObject([
@@ -254,4 +274,4 @@ it("rejects a wrong conversation and a stale generation without serving unread h
   await expect(stale.call("hook.poll", { event: "PostToolUse" })).rejects.toMatchObject({ code: -32020 });
   expect(f.output).toEqual([]);
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
-});
+}));

@@ -227,6 +227,23 @@ writes or overwritten slots mean **unknown**, not successful delivery. A hook wh
 runs cannot report itself. `output-written-ack-unverified` distinguishes visible output
 from a failed acknowledgement. No observation is identity authority or a read receipt.
 
+Interpret observations using the completed handler paths in
+[`hooks.ts`](../packages/cli/src/hooks.ts) and the bounded best-effort storage in
+[`hook-observations.ts`](../packages/cli/src/hook-observations.ts):
+
+| Observation | Meaning / limit |
+| --- | --- |
+| `attempted` only, missing or incomplete | Outcome unknown; no successful completion established. |
+| `success` | That hook handler completed. SessionStart only checks identity; a poll can return no headers. This is not a universal delivery receipt. |
+| `output-written-ack-unverified` | Output was written, but acknowledgement was not confirmed; inspect the fixed phase/reason. |
+| `failed` or another failure outcome | A local hook path failed or stopped early; phase/reason identifies the observed boundary, not the historical cause. |
+| `retired-locally` | Local SessionEnd retirement preceded registration rejection; remote retirement is not established by this observation. |
+
+Reloading a plugin alone does not prove that SessionStart executed. Check fresh event
+observations for the intended session; missing evidence remains unknown. With capability
+`hook`, delivery waits for the next supported hook opportunity. An inbox header's `wake`
+flag records the hub's decision, not an idle turn starting or a delivery acknowledgement.
+
 ## Reconcile an uncertain MCP send or ack
 
 Keep the returned `operation_id`, including when the tool reports a timeout. Call
@@ -263,6 +280,15 @@ Pending work, receipts, lifecycle operations, unknown errors, missing owners,
 contradictory observations and in-flight requests fail closed. A former owner's
 retained row can be inspected by the local operator; this does not give the current
 session access to that owner's operation observations.
+
+The implemented, unreleased historical-address amendment lets otherwise eligible
+retained sends contain old destination syntax such as a bare topic or handle.
+It preserves recipient/body bounds, envelope and replay validation, owner and
+observation checks, and the exact-row revision. Other malformed records still
+fail closed. New sends still require valid address syntax. A daemon without this
+amendment can report `malformed-record` for these legacy rows; upgrade to a release
+containing the amendment and inspect again. Do not edit stored addresses or resend.
+`--reason` accepts only `work-reconciled`, including for historical addresses.
 
 After independently reconciling the work and obtaining explicit operator approval
 for this exact row, use the preview's full revision and a fresh UUID:
