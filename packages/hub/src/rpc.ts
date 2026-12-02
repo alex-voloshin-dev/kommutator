@@ -1,3 +1,4 @@
+import { diagnostic, observe, type PhaseRecorder, type PhaseToken, type Terminal } from "./phase-recorder.js";
 import * as z from "zod";
 import { MAX_FRAME_BYTES, Methods, PROTOCOL_VERSION, type MethodName } from "@kommutator/protocol";
 import { defaultId, RpcFault, type HubContext, type HubPeer } from "./context.js";
@@ -25,6 +26,7 @@ export interface HubRuntimeOptions {
   now?: () => string;
   newId?: () => string;
   onError?: (error: unknown) => void;
+  phases?: PhaseRecorder;
 }
 
 /** The same dispatcher runs behind WebSocket and in the conformance harness. */
@@ -32,7 +34,7 @@ export function createHubRuntime(opts: HubRuntimeOptions) {
   const now = opts.now ?? (() => new Date().toISOString());
   const report = opts.onError ?? ((error: unknown) => console.warn("hub RPC error", error));
   const events = new HubEvents(now, report);
-  const ctx: HubContext = { db: opts.db, events, now, newId: opts.newId ?? defaultId };
+  const ctx: HubContext = { db: opts.db, events, now, newId: opts.newId ?? defaultId, ...(opts.phases ? { phases: opts.phases } : {}) };
 
   function params<M extends MethodName>(method: M, input: unknown): z.output<(typeof Methods)[M]> {
     const parsed = Methods[method].safeParse(input ?? {});
@@ -77,8 +79,11 @@ export function createHubRuntime(opts: HubRuntimeOptions) {
   return {
     events,
     context: ctx,
+    dispatchObserved(raw: string, peer: HubPeer, token: PhaseToken | undefined): string | undefined {
+      return dispatch(raw, (method, input) => call(peer, method, input), report, opts.phases, token ?? null);
+    },
     dispatch(raw: string, peer: HubPeer): string | undefined {
-      return dispatch(raw, (method, input) => call(peer, method, input), report);
+      return dispatch(raw, (method, input) => call(peer, method, input), report, opts.phases);
     },
   };
 }
@@ -90,27 +95,60 @@ export function dispatch(
   raw: string,
   invoke?: (method: string, input: unknown) => unknown,
   onError: (error: unknown) => void = () => {},
+  recorder?: PhaseRecorder,
+  suppliedToken?: PhaseToken | null,
 ): string | undefined {
-  if (Buffer.byteLength(raw, "utf8") > MAX_FRAME_BYTES) return rpcError(null, -32600, "frame too large");
-  let parsed: unknown;
-  try { parsed = JSON.parse(raw); } catch { return rpcError(null, -32700, "parse error"); }
-  const envelope = RpcEnvelope.safeParse(parsed);
-  if (!envelope.success) return rpcError(null, -32600, "invalid request");
-  const { id, method, params } = envelope.data;
-  const notification = id === undefined || id === null;
+  const token = suppliedToken === undefined ? diagnostic(recorder, r => r.token()) : suppliedToken ?? undefined;
+  diagnostic(recorder, r => r.push(token));
+  diagnostic(recorder, r => r.record(token, 0, "dispatch", "enter"));
+  let terminal: Terminal = "throw";
+  const phase = <T>(name: "decode" | "invoke" | "encode", action: () => T): T =>
+    recorder ? observe(recorder, token, 0, name, action) : action();
   try {
-    if (!invoke) throw new RpcFault(-32601, "method not found");
-    const result = invoke(method, params);
-    if (notification) return undefined;
-    const reply = JSON.stringify({ jsonrpc: "2.0", id, result });
-    if (Buffer.byteLength(reply, "utf8") > MAX_FRAME_BYTES) {
-      return rpcError(id, -32011, "result exceeds frame limit; narrow query or reduce page size");
+    const decoded = phase("decode", () => {
+      if (Buffer.byteLength(raw, "utf8") > MAX_FRAME_BYTES) return { error: [-32600, "frame too large"] as const };
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); } catch { return { error: [-32700, "parse error"] as const }; }
+      const envelope = RpcEnvelope.safeParse(parsed);
+      if (!envelope.success) return { error: [-32600, "invalid request"] as const };
+      return { data: envelope.data };
+    });
+    if (decoded.error) {
+      const reply = phase("encode", () => rpcError(null, decoded.error[0], decoded.error[1]));
+      terminal = "invalid";
+      return reply;
     }
-    return reply;
-  } catch (error) {
-    if (!(error instanceof RpcFault)) onError(error);
-    if (notification) return undefined;
-    return rpcError(id, error instanceof RpcFault ? error.code : -32603,
-      error instanceof RpcFault ? error.message : "internal error");
+    const { id, method, params } = decoded.data;
+    diagnostic(recorder, r => r.method(token, method));
+    const notification = id === undefined || id === null;
+    try {
+      const result = phase("invoke", () => {
+        if (!invoke) throw new RpcFault(-32601, "method not found");
+        return invoke(method, params);
+      });
+      if (notification) { terminal = "notification"; return undefined; }
+      const reply = phase("encode", () => {
+        const encoded = JSON.stringify({ jsonrpc: "2.0", id, result });
+        if (Buffer.byteLength(encoded, "utf8") > MAX_FRAME_BYTES) {
+          return rpcError(id, -32011, "result exceeds frame limit; narrow query or reduce page size");
+        }
+        return encoded;
+      });
+      terminal = "reply";
+      return reply;
+    } catch (error) {
+      if (!(error instanceof RpcFault)) onError(error);
+      if (notification) { terminal = "notification"; return undefined; }
+      const reply = phase("encode", () => rpcError(id, error instanceof RpcFault ? error.code : -32603,
+        error instanceof RpcFault ? error.message : "internal error"));
+      terminal = "reply";
+      return reply;
+    }
+  } finally {
+    diagnostic(recorder, r => r.record(token, 0, "dispatch", "finally", undefined, terminal));
+    diagnostic(recorder, r => r.pop());
   }
 }
+
+export type { HubContext, HubPeer } from "./context.js";
+export type { HubEvents } from "./events.js";

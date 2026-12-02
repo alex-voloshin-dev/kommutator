@@ -2,6 +2,9 @@
 // Standalone hub entrypoint for the deployed package/container. Opens the database and
 // serves the authenticated dashboard, API and agentd WebSocket RPC.
 
+import { startPhaseDiagnostics } from "./phase-exporter.js";
+import { createHubRuntime } from "./rpc.js";
+import { RELEASE_VERSION } from "@kommutator/protocol";
 import { openDatabase } from "./db.js";
 import { createHubServer } from "./server.js";
 
@@ -16,7 +19,13 @@ if (!KEY || KEY.length < 16) {
 }
 
 const db = openDatabase(DB_PATH);
-const server = createHubServer({ db, key: KEY });
+const diagnostics = startPhaseDiagnostics(process.env, DB_PATH, RELEASE_VERSION);
+const runtime = createHubRuntime({ db, ...(diagnostics ? { phases: diagnostics.recorder } : {}) });
+const server = createHubServer({ db, key: KEY, runtime });
+if (diagnostics) {
+  const close = server.close.bind(server);
+  server.close = callback => { diagnostics.stop(); return close(callback); };
+}
 
 server.listen(PORT, BIND, () => {
   console.log(`kommutator hub listening on ${BIND}:${PORT}, db=${DB_PATH}`);

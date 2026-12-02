@@ -1,6 +1,6 @@
 # Current roadmap
 
-Updated 2026-11-29. Released baseline: [0.19.2](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.2).
+Updated 2026-12-02. Released baseline: [0.19.2](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.2).
 This roadmap separates implemented behavior, remaining acceptance and deferred product work.
 Historical task order remains in [MVP_PLAN](MVP_PLAN.md); current recovery and scope decisions
 are in [DESIGN §17–19](DESIGN.md). Observed execution is recorded in [spikes/RESULTS](../spikes/RESULTS.md).
@@ -9,6 +9,44 @@ Issue #15 is complete in 0.12.3: deterministic reset regression, independent rev
 full release qualification and ordinary local updater completion are recorded in
 [RESULTS](../spikes/RESULTS.md). The previous chat MCP was compatible 0.12.2;
 clean-profile installed MCP probes verified 0.12.3.
+
+## December 2 source work and qualification
+
+[PR #53](https://github.com/alex-voloshin-dev/kommutator/pull/53) merged the historical-
+address disposition amendment. Otherwise coherent retained send records use the historical
+message schema for explicit local disposition preview/apply; new admission retains strict
+address validation. Replay/owner/CAS/audit and waiter/in-flight fences remain. No production
+row was disposed or resent. Independent QA's 1,025 workspace/163 script release gate passed;
+the earlier unrelated lifecycle failure remains preserved and unexplained. See
+[implementation](sdlc/malformed-outbox-disposition/implementation.md) and
+[QA](sdlc/malformed-outbox-disposition/qa.md).
+
+[PR #54](https://github.com/alex-voloshin-dev/kommutator/pull/54) merged bounded hook-fixture
+failure evidence and clearer observation/wake wording. The diagnostic wrapper preserves
+existing phase/reason evidence before cleanup without changing assertions, receipt rules,
+identity or the 90/140/300-ms timeout contracts. A real qualification failure exercised
+the new report; its cause remains unresolved. The corrected QA launch environment passed
+the 1,000 workspace/163 script release gate. See
+[implementation](sdlc/hook-feedback-diagnostics/implementation.md) and
+[QA](sdlc/hook-feedback-diagnostics/qa.md). Issues #9, #19, #22 and #25 remain open.
+
+The bounded hub phase recorder is a separate source candidate under
+[storage-phase qualification](sdlc/storage-phase-diagnostics/qa.md), disabled by default.
+The candidate passed ordered 1,084-test workspace and packaging gates plus 17 manually
+invoked analyzer/terminal tests. Four sustained 1/2-RPC/s mixed/transactional cells passed
+useful coverage with zero loss and all ten injected stalls captured per cell. Six sustained
+5/10/50-RPC/s cells passed safety-only checks; their substantial lost intervals do not
+qualify useful overload capture. The first 10-RPC/s mixed attempt remains inconclusive
+because its terminal fixture report was missing; a separately reviewed bounded ACK repair
+and a new full-duration attempt preserved the original failure and earlier valid cells.
+
+Five paired overhead runs passed: median p95 +1.81306% and achieved-throughput loss
+0.00014184%, within the 10%/5% thresholds. Two pairs had p99 increases of about 13%;
+CPU rose about 6–7%. These costs remain disclosed in QA. Released/deployed baseline remains
+0.19.2; merged source work and candidate tests do not imply a new release or live activation.
+Production capture is not enabled, and unknown production load/burstiness/mix remains an
+independent exclusion. No common historical storage cause or availability repair is
+established; worker, kernel and durability changes remain outside this increment.
 
 ## Released 0.19.2
 
@@ -36,11 +74,11 @@ and timer recovery completed. Old blocked work remains retained.
 Two prior full-suite resync timeouts remain unexplained; bounded profiles isolate
 avoidable inbox work but do not establish the historical cause.
 
-The reviewed storage-phase design is documentation only, with low-load qualification
-required before any production capture. Fresh remote Claude feedback reports
-hook rejection while MCP works: activity cwd versus established SessionStart context
-has a qualified controlled repair in 0.19.2, without retrospectively proving the
-cause of every remote report.
+The storage-phase design now has a disabled-by-default source implementation with
+[isolated qualification](sdlc/storage-phase-diagnostics/qa.md) completed within the
+specified envelope. This is not a released availability repair or production capture.
+The activity-cwd versus established SessionStart-context repair shipped in 0.19.2,
+without retrospectively establishing the cause of every remote hook report.
 
 ## Released 0.19.0
 
