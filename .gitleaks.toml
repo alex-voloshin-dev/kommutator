@@ -63,3 +63,10 @@ condition = "AND"
 regexTarget = "secret"
 paths = ['''^packages/agentd/test/daemon-core\.test\.ts$''']
 regexes = ['''^handoff/marketing$''']
+
+[[rules.allowlists]]
+description = "Synthetic loopback-only hub phase transport and lifecycle fixture key"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^packages/hub/test/phase-transport\.test\.ts$''', '''^packages/hub/test/fixtures/phase-lifecycle\.mjs$''']
+regexes = ['''^0123456789abcdef$''']
