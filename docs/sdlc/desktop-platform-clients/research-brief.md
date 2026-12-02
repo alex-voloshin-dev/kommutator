@@ -32,6 +32,13 @@ The first milestone is user-requested send/read/topics/boards; automatic idle wa
 separate later stage. No hub port, network exposure, runtime, installed plugin or service
 changes were made. The separate 0.20.0 release candidate is unaffected.
 
+Native Windows and WSL are explicitly independent environments, even on one physical
+computer. Each uses its own per-user/profile daemon, IPC, runtime lifecycle and local
+state; Codex and Claude share only the daemon in their own environment. Both may run
+simultaneously and connect independently to the existing hub. Neither launcher may
+reuse or manage the other environment's daemon. Separate WSL distributions likewise
+remain separate environments. This is an agreed requirement, not implemented support.
+
 This is a proposal, not authorization to implement or a compatibility announcement.
 No feature PRD or approved technical design exists. Proposed platform order, CPU targets,
 installation choices and fallback product modes below remain discussion decisions.

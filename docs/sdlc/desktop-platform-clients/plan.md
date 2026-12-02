@@ -51,6 +51,12 @@ not a compatibility claim or implementation authorization. T01–T04 establish t
 decisions. Current work is documentation and discussion only: no live probe, installation,
 runtime change or service change is authorized by writing or reviewing this plan.
 
+Windows and WSL must support simultaneous independent operation: one daemon per
+user/profile in each environment, separate IPC/runtime/state, and independent hub
+connections. Cross-environment daemon discovery/reuse or shared mutable databases are
+excluded. Session identity must not collapse because the physical host is shared.
+See [the recorded decision](../../knowledge/windows-wsl-daemon-isolation.md).
+
 The target is native macOS and Windows **clients of the existing hub**, for Claude
 Desktop, ChatGPT desktop and Codex desktop. The first milestone exposes user-requested
 send/read/topics/boards. Product names alone do not distinguish local from hosted modes.
@@ -113,6 +119,10 @@ retirement and recovery without weakening existing author or project authority.
 Design one shared daemon per OS user and a single authoritative runtime installation;
 app extensions are thin entry points, not independent daemon copies.
 
+Design explicit Windows/WSL environment separation: native launchers must not invoke
+WSL as a fallback or manage its daemon, and WSL launchers must not manage the Windows
+daemon. Keep configuration, mutable state and singleton namespaces independent.
+
 For Windows choose and justify private IPC (the named-pipe placeholder is a candidate,
 not an approved mechanism; no automatic open-localhost-TCP fallback). Specify process
 creation identity/PID reuse, IPC authorization and singleton ownership, user SID/ACL
@@ -169,7 +179,8 @@ management. A pipe-shaped path or WSL pass alone cannot satisfy this task.
 
 **Done:** real Windows tests verify PID reuse, cross-user access denial, singleton races,
 reparse-point rejection, locked-file/crash recovery, paths with spaces/non-ASCII, GUI
-launch and uninstall. Multiple apps share one daemon without competing runtime updates.
+launch and uninstall. Multiple apps within Windows share one daemon without competing runtime updates;
+Windows installation and launch leave WSL runtime, state and daemon untouched.
 
 ### T07 — Implement qualified local application adapters and onboarding
 
@@ -204,7 +215,10 @@ unavailable cells stay unsupported. macOS does not depend on Windows qualificati
 Run the T08 scenarios on real native Windows with T06/T07, including GUI launcher
 behavior, selected user-session startup/logon and cross-user isolation. Record native
 execution separately from WSL. Verify upgrade/restart cannot reuse another chat's
-identity or lose durable pending work.
+identity or lose durable pending work. Run Windows and WSL clients simultaneously
+against the same hub: both exchange messages under distinct session identities. Restart
+and update each environment independently while the other continues operating; verify
+no shared mutable database, cross-environment singleton collision or shutdown.
 
 **Done:** each released Windows cell has independent versioned GUI, privacy, packaging
 and recovery evidence, and published version-matched support scope, installation/update
