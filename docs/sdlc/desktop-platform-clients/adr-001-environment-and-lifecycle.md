@@ -19,7 +19,7 @@ Each profile also requires a distinct stable hub host ID: the existing hub repla
 connection using the same `Config.host`. Fresh IDs retain a 128-bit random suffix; snapshot
 preflight detects known collisions but is not an atomic reservation. Current-generation
 replacement with the explicit reason suspends reconnect. Reasonless termination still
-requires the bounded-reconnect design and qualification gate in the technical design;
+uses the proposed [bounded reconnect contract](reconnect-contract.md) and its qualification gate;
 this rule does not claim complete collision detection.
 
 The daemon obtains a persistent OS-held lifetime lease and exclusive local endpoint

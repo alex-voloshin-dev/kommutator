@@ -9,6 +9,7 @@ decisions:
   - "D2: A narrow prebuilt Node-API platform layer supplies native ownership, private IPC and filesystem primitives."
   - "D3: Desktop session admission requires qualified per-call conversation and project authority; unsupported cells fail closed."
   - "D4: Immutable bundled runtimes are staged separately from explicit, journaled shared-runtime activation."
+  - "D5: Persist bounded fast retries and slow automatic half-open recovery; only reported replacement requires local recovery."
 components:
   - PlatformServices
   - ProfileResolver
@@ -41,9 +42,11 @@ copies immutable runtime payloads outside vendor caches. Extend that mechanism, 
 second competing installer. Native Windows ownership and secure IPC are not implemented
 by the existing named-pipe placeholder in [paths.ts](../../../packages/agentd/src/paths.ts).
 
-The four decisions and genuine alternatives are recorded in
+The decisions and genuine alternatives are recorded in
 [D1](adr-001-environment-and-lifecycle.md), [D2](adr-002-native-platform-services.md),
-[D3](adr-003-desktop-authority.md) and [D4](adr-004-runtime-provisioning.md).
+[D3](adr-003-desktop-authority.md), [D4](adr-004-runtime-provisioning.md) and
+[D5](adr-005-bounded-reconnect.md). The next-stage [feasibility record](native-feasibility.md)
+separates actual native inventory/installer preparation from unexecuted application probes.
 First engineering cells are macOS ARM64 and Windows x64; minimum OS/app versions remain
 qualification outputs. Intel Mac and Windows ARM64 are not included by implication.
 
@@ -126,13 +129,15 @@ of another daemon. Recovery requires identifying the conflicting owner/configura
 not enter a mutual reconnect/disconnect loop. Separate profile UUIDs and host IDs still
 cannot substitute for verified conversation identity.
 
-Reasonless replacement is an explicit unresolved design/qualification gate: the existing
+Reasonless replacement is an explicit qualification gate: the existing
 hub can terminate a displaced socket on an in-flight message before its close handshake
 completes. Therefore the reason-based rule does not establish complete collision
-detection or eliminate every reconnect loop. Before qualifying concurrent native cells,
-specify and review bounded reconnect behavior for this case, including thresholds,
-recovery UX and the availability trade-off, then exercise the race. Until that gate
-passes, do not claim general duplicate-host recovery. Never diagnose a generic transport
+detection or eliminate every reconnect loop. The proposed [bounded reconnect contract](reconnect-contract.md)
+specifies persistent retry reservations, six fast attempts followed by hourly automatic
+half-open recovery, current-generation fences and explicit local recovery for reported
+replacement. Its constants and availability trade-off require review and deterministic/native
+qualification; implementation is pending. Until that gate passes, do not claim general
+duplicate-host recovery. Never diagnose a generic transport
 closure as proof of a host collision or resend retained operations.
 
 Endpoint names are derived from the canonical profile identity and principal, never a
@@ -532,8 +537,9 @@ persistent disablement must prevent it, otherwise the migration gate fails. Also
 coordinator crashes before/after verified-journal CAS and target backup/migration crashes.
 Verify no concurrent writer and no admission before the exact verified epoch. Exercise
 duplicate host IDs across Windows/WSL and two distributions, including preflight races;
-test both observed-reason and reasonless termination. The latter remains blocked on
-the bounded-reconnect design gate in section 3; preserve queued identities throughout.
+test both observed-reason and reasonless termination against the
+[bounded-reconnect matrix](reconnect-contract.md#deterministic-qualification-matrix);
+preserve queued identities throughout. A written contract is not a passed execution gate.
 Sign/notarize the delivered macOS executable/addon and sign Windows artifacts; test normal
 quarantine/policy behavior without bypass instructions. These are release gates, not claims
 that signing infrastructure or test machines already exist.

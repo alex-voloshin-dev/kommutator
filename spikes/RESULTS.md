@@ -1871,3 +1871,21 @@ The installed baseline remains 0.19.2; unknown production workload excludes live
 See [QA](../docs/sdlc/storage-phase-diagnostics/qa.md),
 [final review](../docs/sdlc/storage-phase-diagnostics/review-change-4.md) and
 [machine evidence](evidence/2026-12-02-storage-phase-qualification.json).
+
+## 2026-12-03 — native desktop diagnostic preparation
+
+A disposable metadata-only MCPB probe passed 16 Linux and 16 native Windows Node 26.13.0
+process tests and MCPB 2.1.2 manifest validation after independent review/QA and external
+review fixes. The signed native runtime is private; no global PATH, production services,
+app MCP configuration or hub credentials changed. Claude 6.28899.6 and OpenAI.Codex
+26.1123.12889.0 were inventoried; app mode and trusted per-chat authority remain unproven.
+Manual A/B/A calls are deferred by the user until December 4. No future job was created.
+
+A reviewed Windows process/lock/pipe experiment remains unexecuted: prerequisite PowerShell
+calls twice failed with WSL UtilAcceptVsock error 110. No execution-policy verdict follows.
+Two ordered repository gates passed build/typecheck but failed in unchanged hub tests
+(270/6 and 274/2); later packages did not run. Earlier focused cancellation and these failures
+remain unexplained. This is diagnostic preparation, not native support or product qualification.
+See [feasibility](../docs/sdlc/desktop-platform-clients/native-feasibility.md),
+[qualification](../docs/sdlc/desktop-platform-clients/probe-qualification.md) and
+[evidence](evidence/2026-12-03-native-desktop-preflight.json).

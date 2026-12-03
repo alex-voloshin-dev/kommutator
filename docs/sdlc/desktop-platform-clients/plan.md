@@ -80,6 +80,12 @@ changed by this draft.
 
 ## Tasks and verifiable checkpoints
 
+Next-stage authorization and actual inventory/installer evidence are recorded in
+[native feasibility](native-feasibility.md). The user selected this Windows host and
+Claude Desktop preparation, then reported installation and sign-in. This advances T01;
+it does not complete T02 or authorize a production daemon cutover. Application authority
+and native lifecycle qualification remain separate from inventory and synthetic probes.
+
 ### T01 — Agree scope and authorize bounded feasibility probes
 
 Discuss target app builds/modes, OS/CPU coverage, independent chat mailboxes and the
@@ -147,10 +153,10 @@ Prefer extension/plugin-led provisioning of the reviewed shared runtime; a stand
 client installer is a fallback design choice, not a mandatory second installation.
 Define no-Git/no-global-Node onboarding, private hub/key setup, supported host UI
 installation, plugin/extension trust, managed-device policy failures and safe diagnostics.
-Finalize the explicit reasonless-host-replacement bounded-reconnect design gate in
-tech-design section 3 before concurrent native cells can qualify. Specify thresholds,
+Review and qualify the [bounded reconnect contract](reconnect-contract.md) linked from
+tech-design section 3 before concurrent native cells can qualify. It proposes thresholds,
 recovery UX and availability trade-offs; an observed close reason is not a complete
-collision detector. Native probes and implementation of this policy remain pending.
+collision detector. Implementation and native execution of this policy remain pending.
 
 Record any new recovery contract in DESIGN §19 before its implementation, and reconcile
 PROTOCOL and executable schemas if affected. Preserve `removeNodeProtocol: false`.
