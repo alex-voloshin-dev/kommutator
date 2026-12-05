@@ -50,3 +50,23 @@ increases that candidate's workspace count by one. Exact-head hosted qualificati
 still required. These synthetic checks do not prove real installed legacy-client/native
 Desktop operation, native grant admission, day-long delivery, subnet denial or reboot
 acceptance. No production cleanup, release or rollout was performed.
+
+## Subsequent hosted failure and diagnostic qualification
+
+Candidate 5014d21 had one green PR gate and one failed branch gate (47466088518). The
+activity-worktree Stop setup failed with an ipc-hello timeout; cause remains unknown.
+Bounded diagnostics were independently reviewed, corrected to share a monotonic origin,
+and approved by QA. Targeted diagnostic/import tests passed 22/22; one authorized activity
+run passed 16/16 with exact cold coverage. Passing runs emit no failure phase snapshots,
+so no per-phase latency or historical cause can be inferred. Initial counter mismatch,
+review correction, original CI failure and one-run metadata/output are retained outside
+source as detailed in ../native-hello-phases/review.md. New integrated gates are separate
+from these observations; native vendor, day-long, subnet and reboot limits remain open.
+
+First integrated gate: build/typecheck passed; workspace tests failed with 1,126 passed and
+6 activity-cwd failures. Five were actual SessionStart ipc-hello timeouts, and one was an
+unverified PostToolUse acknowledgement with ipc-request timeout. None was an exact-coverage
+assertion failure. Local registry commit-boundary spans dominate the five failed hello
+traces; this is a measured location, not an established storage root cause. The first full
+log and extracted phases are retained; no retry, packaging gate or push was performed.
+N10 remains unqualified pending bounded investigation and final review.

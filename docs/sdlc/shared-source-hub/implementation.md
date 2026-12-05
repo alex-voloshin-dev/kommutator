@@ -86,3 +86,43 @@ qualification remain parent gates. The earlier hook timeout evidence remains une
 Hosted round-one source gates also exposed the cleanup schema guard and schema5 fixture's
 duplicate identity_scope column, as reported by the parent review. Their historical log is
 preserved as `n10-shared-hub/ci-first-failed.log`; those failures are not erased by this fix.
+
+## Hosted qualification and bounded hello diagnostics
+
+The source candidate 5014d21 had split hosted results: one PR gate passed, while branch run
+47466088518 failed the activity-worktree Stop fixture during SessionStart. The retained
+trace records outer whoami at 107.853 ms with ipc-hello timeout; the hub session.upsert
+interval was approximately 0.638 ms. The evidence does not identify the missing interval's
+cause. Original output remains in n10-shared-hub/ci-round2-failed.log. Historical availability
+issues #19/#25 have not been established as the same failure.
+
+A separately reviewed diagnostic now observes bounded static IPC and fixture phases, with
+one shared monotonic origin and exact bundled instrumentation coverage. Independent
+correctness/security/external review and correction QA approved integration. One authorized
+instrumented activity fixture run passed all 16 tests and all cold coverage assertions.
+No failure snapshot was emitted; no individual phase duration is retained for that passing
+run. This does not establish causation or qualify the earlier candidate. See
+../native-hello-phases/review.md for the initial counter-expectation correction and evidence.
+
+The diagnostic was cherry-picked from eae5112, then origin/main aea5539 merged mechanically.
+The original hub and ordinary-only cleanup changes are preserved. Updated ordered workspace
+and release checks are required because the diagnostic changes built IPC/import boundaries;
+their results and exact-head hosted qualification must be recorded before merge.
+
+The first integrated ordered run passed build/typecheck but failed workspace tests:
+1,126 passed / 6 failed (protocol 53, hub 304, agentd 359; CLI 410/416). All six failures
+were activity-cwd behavior failures, not strict instrumentation-count assertions. Five
+SessionStart observations failed with whoami ipc-hello timeout; one activity-worktree
+PostToolUse produced output-written-ack-unverified with hook.ack ipc-request timeout
+(94.493 ms). The full first failure is retained as integrated-diagnostic-test.log; no retry,
+release:check, push or PR update followed this red gate.
+
+The five failed hello snapshots have no dropped/invalid events. Their two local registry
+commit-boundary spans were respectively 34.817/33.151, 209.729/199.059, 103.836/140.018,
+165.800/99.488 and 100.369/116.159 ms. Registration-result parsing took 0.046–0.308 ms and
+project lookup 3.945–5.182 ms. All five server reply submissions preceded timeout callback
+observation, without a matched client reply. These same-origin observations locate delay
+around synchronous local transaction commit boundaries (registry.ts80–83), including
+instrumentation overhead; they do not establish disk/fsync root cause or equivalence to
+historical hosted failures. Extracted phase order/budgets remain in
+n10-shared-hub/integrated-diagnostic-phases.txt. No cleanup failure masked these assertions.
