@@ -9,7 +9,8 @@ const [action, directory, barrier, expected] = process.argv.slice(2);
 const key = { namespace: 'recovery', key: 'state' };
 const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
 if (action === 'acl-open') {
-  native.configureTest(barrier, 'pause');
+  if (expected) native.configureTestDirectory(expected);
+  else native.configureTest(barrier, 'pause');
   try { const handle = native.openDirectory(directory); handle.close(); emit({ kind: 'opened' }); }
   catch (error) { emit({ code: error.code }); }
 } else if (action === 'initialize') {

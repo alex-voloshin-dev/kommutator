@@ -213,12 +213,14 @@ std::array<unsigned char, 16> random_revision() {
 }
 
 #ifdef KOM_PROFILE_TESTING
-std::string test_point, test_action;
-void point(const char* name) {
-  if (test_point != name) return;
-  const std::string action = test_action; test_point.clear(); test_action.clear();
+std::string test_point, test_action, test_directory_identity;
+void point(const char* name, const std::string& directory_identity = {}) {
+  if (test_point != name || (!test_directory_identity.empty() && test_directory_identity != directory_identity)) return;
+  const std::string action = test_action;
+  const std::string suffix = test_directory_identity.empty() ? "" : ":" + test_directory_identity;
+  test_point.clear(); test_action.clear(); test_directory_identity.clear();
   if (action == "fail") reject("io-unavailable");
-  const std::string message = std::string("pause:") + name + "\n";
+  const std::string message = std::string("pause:") + name + suffix + "\n";
   char c = 0;
 #ifdef _WIN32
   DWORD count = 0;
@@ -501,6 +503,9 @@ void classify_default_acl(const std::vector<unsigned char>& value) {
 }
 #endif
 
+#ifdef KOM_PROFILE_TESTING
+std::string identity(Handle h);
+#endif
 void acl(Handle h, bool directory, bool ancestor = false) {
 #ifdef __APPLE__
   errno = 0;
@@ -536,7 +541,9 @@ void acl(Handle h, bool directory, bool ancestor = false) {
   if (size < 0) { if (errno != ENODATA) reject("unsafe-profile"); return; }
   if (!ancestor || size <= 0 || size > 4096) reject("unsafe-profile");
   std::vector<unsigned char> value(static_cast<size_t>(size));
-  point("acl-default-read");
+#ifdef KOM_PROFILE_TESTING
+  point("acl-default-read", identity(h));
+#endif
   const ssize_t read = fgetxattr(h, "system.posix_acl_default", value.data(), value.size());
   if (read != size) reject("unsafe-profile");
   classify_default_acl(value);
@@ -1044,6 +1051,15 @@ napi_value test_acl_unknown(napi_env env, napi_callback_info info) {
   return result(env, "mutated-and-refused");
 }
 #elif !defined(_WIN32)
+napi_value configure_test_directory(napi_env env, napi_callback_info info) {
+  auto values = args(env, info, 1); const auto path = string(env, values[0]);
+  if (path[0] != '/') reject("invalid-argument");
+  Owned directory(::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+  if (directory.h == invalid || metadata(directory.h).st_uid != geteuid()) reject("io-unavailable");
+  const auto selected_identity = identity(directory.h); directory.close_checked();
+  test_point = "acl-default-read"; test_action = "pause"; test_directory_identity = selected_identity;
+  return result(env, "configured");
+}
 napi_value inspect_default_acl(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 1); classify_default_acl(bytes(env, values[0])); return result(env, "accepted");
 }
@@ -1081,7 +1097,7 @@ napi_value configure_test(napi_env env, napi_callback_info info) {
       name != "result-prepare" && name != "result-property" && name != "temp-close" &&
       name != "record-close" && name != "postrecord-close" && name != "target-close" && name != "lease-close" && name != "acl-stat-query" && name != "acl-property-query" && name != "acl-default-size" && name != "acl-default-read") reject("invalid-argument");
   if (action != "fail" && action != "pause") reject("invalid-argument");
-  test_point = name; test_action = action;
+  test_point = name; test_action = action; test_directory_identity.clear();
   napi_value out; check(napi_get_undefined(env, &out)); return out;
 }
 #endif
@@ -1097,6 +1113,7 @@ void initialize_profiles(napi_env env, napi_value exports) {
     {"inspectTestAcl", nullptr, n03::guard<n03::inspect_test_acl>, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"testAclUnknown", nullptr, n03::guard<n03::test_acl_unknown>, nullptr, nullptr, nullptr, napi_default, nullptr},
 #elif !defined(_WIN32)
+    {"configureTestDirectory", nullptr, n03::guard<n03::configure_test_directory>, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"inspectDefaultAcl", nullptr, n03::guard<n03::inspect_default_acl>, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"testAclFixture", nullptr, n03::guard<n03::test_acl_fixture>, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"readTestAcl", nullptr, n03::guard<n03::read_test_acl>, nullptr, nullptr, nullptr, napi_default, nullptr},

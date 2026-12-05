@@ -115,7 +115,7 @@ test('profile is stable, opaque and independently bound to native identity', t =
   const raw = native.openDirectory(path);
   code(() => raw.inspect.call({}), 'invalid-receiver'); raw.close();
   code(() => raw.inspect(), 'profile-closed');
-  for (const name of ['configureTest', 'inspectTestAcl', 'testAclUnknown', 'inspectDefaultAcl', 'testAclFixture', 'readTestAcl']) {
+  for (const name of ['configureTest', 'configureTestDirectory', 'inspectTestAcl', 'testAclUnknown', 'inspectDefaultAcl', 'testAclFixture', 'readTestAcl']) {
     assert.equal(name in native, false);
   }
 });
@@ -601,12 +601,21 @@ if (process.platform === 'linux') {
     assert.deepEqual(readFileSync(join(path, leaf)), before);
   });
   test('Linux ACL queries fail closed and size/read growth refuses without retry', { timeout: 15000 }, async t => {
-    const parent = directory(t), path = join(parent, 'profile'); mkdirSync(path, { mode: 0o700 }); setAcl(parent, base);
+    const earlier = directory(t), parent = join(earlier, 'parent'), path = join(parent, 'profile');
+    mkdirSync(parent, { mode: 0o700 }); mkdirSync(path, { mode: 0o700 });
+    // Install templates after creating children; no inherited ACL obscures the race.
+    setAcl(earlier, base); setAcl(parent, base);
     for (const point of ['acl-default-size', 'acl-default-read']) {
       testing.configureTest(point, 'fail'); code(() => testing.openDirectory(path), 'io-unavailable');
     }
-    const reader = child(t, 'acl-open', path, 'acl-default-read');
-    assert.equal(await reader.line(), 'pause:acl-default-read'); setAcl(parent, named);
+    // Preserve the old control's failure: a global pause is consumed too early.
+    const unbound = child(t, 'acl-open', path, 'acl-default-read');
+    assert.equal(await unbound.line(), 'pause:acl-default-read'); setAcl(parent, named);
+    unbound.value.stdin.write('x'); assert.deepEqual(await unbound.result(), { kind: 'opened' }); await unbound.exited;
+    setAcl(parent, base);
+    const target = statSync(parent, { bigint: true });
+    const reader = child(t, 'acl-open', path, 'acl-default-read', parent);
+    assert.equal(await reader.line(), `pause:acl-default-read:${target.dev}:${target.ino}`); setAcl(parent, named);
     reader.value.stdin.write('x'); assert.deepEqual(await reader.result(), { code: 'unsafe-profile' }); await reader.exited;
     assert.deepEqual(readdirSync(path), []);
   });
