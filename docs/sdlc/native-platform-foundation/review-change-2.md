@@ -20,3 +20,17 @@ Initial Linux tests had an empty-directory cleanup fixture failure (`rmSync`/EIS
 `rmdirSync` corrected that fixture. Subsequent focused and independent QA passes do not
 hide the first result. Windows/macOS CI, standard-user isolation and real vendor sessions
 remain required. No production integration, runtime/schema bump or release is included.
+
+## Isolated Windows denial harness follow-up
+
+Independent security/correctness and external code review approved the test-only console
+harness. The extracted Observation/Process block is byte-equivalent to its prior production
+implementation; ordinary Node-API wrapper tests remain in the Windows suite. Only native
+OS logic executes under restricted thread impersonation; exact context restoration precedes
+output. Failed cleanup/restoration cannot produce a passing result. Independent Linux QA
+rebuilt the addon and passed all 15 tests without skips.
+
+The failed alternate-token launcher is replaced by a strict native denial fixture, not an
+assertion skip. Earlier errors and their unexplained cause remain in qa.md. Hosted MSVC and
+Windows execution of this candidate are still pending. This fixture does not exercise the
+exported Node-API denial wrapper under impersonation or establish ordinary-user isolation.

@@ -194,3 +194,70 @@ No JavaScript or Node-API callbacks execute under impersonation. A later addon d
 must preserve this boundary; wrapping exported JS methods in an impersonating callback
 would allow inherited property setters to execute under that context and was rejected
 before implementation.
+
+### Scoped native denial harness candidate
+
+Hosted run 47462995248 passed the disposable C# thread-token diagnostic with the
+privileged runner. The original alternate-token process launcher still failed; its root
+cause remains unknown. Earlier controlled-fixture run 47459489676 also failed before
+this mechanism was introduced. No successful diagnostic erases these gate failures.
+
+The candidate replaces the unsuitable launcher qualification path with the ordinary full
+Windows test suite and one separate native denial executable. `src/process.h` contains
+the byte-for-byte extracted `Observation`, process observation helpers and `Process`
+implementation used by both the addon and executable; production exports do not change.
+The fixture target is a separate owned PowerShell process with a verified protected deny
+DACL. It no longer incorrectly assumes its privileged self-open must be denied.
+
+The executable independently requires fresh `OpenProcess` error 5 under a copied token
+without SeDebug, then invokes the exact native `Process::initialize` and two `snapshot`
+calls. It captures only C++ observations while impersonating: no JS, Node-API, callbacks,
+logging or serialization occur in that scope. It restores and verifies the exact prior
+thread token (or absence), verifies the primary token identity and privilege bytes are
+unchanged, closes resources, and only then emits JSON. Unverifiable restoration terminates
+the executable. The JS test strictly asserts the denial proof and two `unknown/null`
+snapshots; other ordinary addon tests continue to exercise the exported wrappers.
+
+Local candidate validation: pinned Linux native build and all 15 control tests passed;
+the extracted OS implementation was checked byte-for-byte against the committed source;
+`git diff --check` passed. No Windows compiler is installed at the checked local Visual
+Studio location, so the new executable has NOT been compiled or exercised on Windows yet.
+Independent security/correctness review and full hosted target execution are required
+before acceptance. This is a restricted effective-thread access-denial test, not proof
+of ordinary-user deployment, IPC authorization or native CLI integration. The historical
+launcher and diagnostic files remain evidence; no privilege/policy changes or production
+token APIs were introduced.
+
+### Independent QA of scoped native denial harness
+
+Reviewed the candidate diff against `ebca8f9`, including `process.h`, the separate console
+executable, fixture readiness, build wiring and Windows workflow. Independently reconstructed
+the extracted process block from the old source: its contents match exactly, with only the
+necessary surrounding Windows preprocessor branch added. The addon and denial executable
+include that same implementation; the executable does not substitute a mock Process.
+
+The ordinary Windows JavaScript suite remains enabled. Only its denied-process case uses
+the isolated native executable; ordinary exported wrappers still cover live/dead witnesses,
+receiver validation, leases, capacity and cleanup. The denial case requires fresh access
+denied, two unknown/null observations, verified restoration and an unchanged primary token.
+The restricted scope contains native calls and C++ state only; output occurs after restoration.
+
+Independent commands, with pinned Node 26.13.0, completed successfully:
+
+```sh
+node native/platform-foundation/build.mjs
+node --test native/platform-foundation/test/foundation.test.mjs
+git diff --check
+```
+
+Result: Linux build passed; 15 tests passed, zero failed/skipped, reported duration
+586.337589 ms. No new defect was found by this source review or Linux control. QA changed
+only this report; no test/source modification or broad workspace build was performed.
+Additional Linux assertions would not exercise the new Windows token boundary, so none
+were added merely to mirror the implementation. Useful future Windows hardening is a
+negative harness control against an owned accessible process, requiring nonzero exit and
+no success JSON; this is not claimed as executed here.
+
+The new executable has not been compiled by MSVC or exercised on Windows by this QA pass.
+Actual hosted Windows build and denial execution remain required. Linux success neither
+validates token semantics nor explains the earlier alternate-token launcher failures.

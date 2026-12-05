@@ -72,10 +72,9 @@ if (-not [DeniedProcessFixture]::ConvertStringSecurityDescriptorToSecurityDescri
 try {
   if (-not [DeniedProcessFixture]::SetKernelObjectSecurity([DeniedProcessFixture]::GetCurrentProcess(), 4, $descriptor)) { throw 'fixture-dacl-failed' }
 } finally { [void][DeniedProcessFixture]::LocalFree($descriptor) }
-$probe = [DeniedProcessFixture]::OpenProcess(0x00101000, $false, $PID)
-$errorCode = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-if ($probe -ne [IntPtr]::Zero) { [void][DeniedProcessFixture]::CloseHandle($probe); [Console]::Error.WriteLine('fixture-open=success; ' + [DeniedProcessFixture]::Diagnostic()); throw 'fixture-access-not-denied' }
-if ($errorCode -ne 5) { [Console]::Error.WriteLine('fixture-open-error=' + $errorCode + '; ' + [DeniedProcessFixture]::Diagnostic()); throw 'fixture-unexpected-open-error' }
+# The privileged host may bypass this DACL. Validate the actual descriptor;
+# the separate native harness verifies denial under its scoped effective token.
+if (-not [DeniedProcessFixture]::Diagnostic().StartsWith('fixture-diagnostic dacl=exact-protected-deny ')) { throw 'fixture-dacl-readback-mismatch' }
 [Console]::WriteLine($PID)
 [Console]::Out.Flush()
 [void][Console]::ReadLine()

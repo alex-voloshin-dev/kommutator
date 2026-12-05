@@ -57,10 +57,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./native/platform-foundation/test/diagnose-thread-denial.ps1
-      - name: Exercise Windows boundaries with SeDebug removed from a private token copy
+      - name: Exercise all Windows native boundaries including isolated denial harness
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./native/platform-foundation/test/run-restricted-windows.ps1
+        run: node --test native/platform-foundation/test/foundation.test.mjs
       - name: Retain experimental binary
         uses: actions/upload-artifact@v4
         with:
