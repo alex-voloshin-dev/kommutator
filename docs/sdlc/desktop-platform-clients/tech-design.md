@@ -3,22 +3,24 @@ type: tech-design
 feature: desktop-platform-clients
 status: draft
 review_decision: proceed
-date: 2026-12-02
+date: 2026-12-04
 decisions:
   - "D1: One lazily started daemon per native environment, user and profile; Windows and WSL remain independent."
   - "D2: A narrow prebuilt Node-API platform layer supplies native ownership, private IPC and filesystem primitives."
-  - "D3: Desktop session admission requires qualified per-call conversation and project authority; unsupported cells fail closed."
+  - "D3: CLI admission requires qualified conversation and project authority; explicit Windows Desktop shared-source admission is a separate contract."
   - "D4: Immutable bundled runtimes are staged separately from explicit, journaled shared-runtime activation."
   - "D5: Persist bounded fast retries and slow automatic half-open recovery; only reported replacement requires local recovery."
+  - "D6: Windows Claude Desktop may opt into one source per profile, authenticated locally and visibly shared across all chats using that extension."
 components:
   - PlatformServices
   - ProfileResolver
   - RuntimeProvisioner and ActivationCoordinator
   - DaemonLifecycle and local IPC transport
-  - DesktopAuthorityAdapter and pinned client pool
+  - ConversationAuthorityAdapter and pinned client pool
+  - SharedDesktopSourceCatalog and grant-bound IPC clients
   - PrivateSetup and diagnostic projection
 risks:
-  - "An app may expose MCP without usable chat authority; keep its cell unsupported rather than share a mailbox."
+  - "CLI authority failures never enter shared mode; Desktop sharing requires explicit opt-in and cannot promise per-chat privacy or attribution."
   - "Native code expands the trusted surface; keep OS primitives narrow, unprivileged, bounded and independently reviewed."
   - "Old clients ignore new lifecycle leases; require exclusive endpoint ownership, schema fencing and coordinated migration."
   - "Disk stalls can exceed user-space deadlines; preserve uncertainty and do not force a second writer."
@@ -26,15 +28,17 @@ risks:
   - "Reasonless duplicate-host closure requires a reviewed bounded-reconnect policy before concurrent native qualification."
 ---
 
-# Native desktop client architecture
+# Native CLI and shared Desktop client architecture
 
 ## 1. Scope, evidence and decisions
 
 This design consumes the reviewed [PRD](prd.md) and [research](research-brief.md).
-The user authorized detailed design, including simultaneous independent Windows and WSL
-daemons. This document proposes implementation contracts; it neither executes native
-probes nor certifies any desktop application/build. Existing hub deployment, port 8787,
-shared-key authentication and single-subnet exposure remain unchanged.
+The user authorized implementation of native Windows/macOS Claude CLI and Codex CLI,
+and explicit Windows Claude Desktop shared-source mode on December 4. Windows and WSL
+remain independent. This document specifies contracts, not successful native qualification.
+Existing hub deployment, port 8787, shared-key authentication and single-subnet exposure
+remain unchanged; shared-source metadata requires the coordinated compatible hub update
+described in section 8, not a new native hub or an unannounced wire change.
 
 The implementation baseline is the current TypeScript daemon/MCP architecture. In
 particular, [bootstrap.mjs](../../../plugins/runtime/bootstrap.mjs) already verifies and
@@ -45,10 +49,11 @@ by the existing named-pipe placeholder in [paths.ts](../../../packages/agentd/sr
 The decisions and genuine alternatives are recorded in
 [D1](adr-001-environment-and-lifecycle.md), [D2](adr-002-native-platform-services.md),
 [D3](adr-003-desktop-authority.md), [D4](adr-004-runtime-provisioning.md) and
-[D5](adr-005-bounded-reconnect.md). The next-stage [feasibility record](native-feasibility.md)
+[D5](adr-005-bounded-reconnect.md) and [D6](adr-006-shared-desktop-source.md). The next-stage [feasibility record](native-feasibility.md)
 separates actual native inventory/installer preparation from unexecuted application probes.
-First engineering cells are macOS ARM64 and Windows x64; minimum OS/app versions remain
-qualification outputs. Intel Mac and Windows ARM64 are not included by implication.
+First engineering cells are Claude CLI and Codex CLI on macOS ARM64 and Windows x64,
+plus Windows x64 Claude Desktop shared-source mode; minimum OS/app versions remain
+qualification outputs. ChatGPT/Codex desktop and macOS Claude Desktop are later cells. Intel Mac and Windows ARM64 are not included by implication.
 
 ## 2. Components and trust boundaries
 
@@ -74,7 +79,8 @@ flowchart TB
 | `packages/platform/` | Typed OS primitives and packaged native addon | Resolve chats, hold hub credentials or decide replay |
 | agentd profile/lifecycle modules | Canonical profile, leases, startup/readiness and shutdown | Infer owner death from a timeout |
 | `plugins/runtime/` provisioner | Verify/stage immutable payload, read selected runtime | Silently replace an active daemon |
-| CLI desktop authority module | Exact app-mode evidence into an identity-pinned client | Accept model-supplied identity or guess by cwd |
+| CLI conversation authority module | Exact vendor evidence into a conversation-pinned client | Fall back to shared identity on missing or conflicting facts |
+| Shared Desktop source catalog/adapter | Explicit profile source, local grants, source lifetime and operation ownership | Claim chat attribution or expose management/provisioning through model tools |
 | `packages/agentd/src/adapters/` | Vendor-specific capability and lifecycle interpretation | Move vendor semantics into the hub |
 | existing private setup | Human credential entry and configuration validation | Put a key into MCP arguments or model output |
 
@@ -290,46 +296,165 @@ and validate the journal/state. No timeout, missing PID file or socket close pro
 Retain the existing idle-exit policy; another application's live sessions prevent idle exit.
 Startup-at-login, launchd socket activation and a Windows service are deferred alternatives.
 
-## 6. Desktop authority and project bootstrap
+## 6. Conversation authority and explicit shared Desktop authority
 
-`DesktopAuthorityAdapter` is selected by the installed integration profile and an exact
-qualified application/mode range, not a loose client-name regex alone. Its output contains
-validated conversation/root evidence, lifecycle epoch, process evidence and project context.
-These are local typed facts; the model cannot supply or override them through tool arguments.
-Each admitted chat owns a separate pinned IPC connection, including chats sharing one MCP.
+The installed integration selects one of two non-interchangeable authority modes. This is
+private setup configuration, never a model tool argument, client-name guess, failure
+fallback or ordinary `set_status` field. Native process ownership and private IPC remain
+required in both modes. Current per-conversation CLI contracts are not weakened.
 
-| Integration | Authority path | Current release disposition |
+| Integration | Admission contract | Initial disposition |
 | --- | --- | --- |
-| Existing Claude Code | Current owner-scoped hook generation and process-birth contract | Preserve; qualify the native package separately |
-| Existing Codex/local OpenAI root contract | Matching per-call root metadata plus trusted context bootstrap and shim ownership | Reuse only for exact verified desktop modes |
-| Claude Desktop chat | A supported host-supplied per-call conversation and project authority path must be demonstrated | Unsupported until demonstrated; no invented chat-ID API |
-| Hosted/cloud or unidentified mode | No local authority contract established | Unsupported in this milestone |
+| Windows/macOS Claude CLI | Owner-scoped hook generation, exact process birth and current conversation context | Implement native package; qualify two CLI conversations and resume/clear separately |
+| Windows/macOS Codex CLI | Matching per-call root metadata, trusted context bootstrap, exact shim/owner evidence and fork rejection | Implement native package; retain one pinned connection per root |
+| Windows Claude Desktop shared extension | Explicit local source grant for one installation/profile; every chat/mode with extension access acts as that source | Implement D6; common state is expected, never advertised as per-chat isolation |
+| Unqualified per-chat Desktop, hosted/cloud and other surfaces | No qualified local authority | Diagnostic-only; no implicit shared fallback |
 
-MCP `clientInfo`, connection IDs, protocol-session IDs, cwd and parent PID do not establish
-a conversation. MCP notifications do not authorize an idle model turn. Protocol revision
-negotiation is separate from conversation identity; implement only tested revisions.
-Missing or conflicting authority returns a fixed unsupported/unbound diagnostic before
-any session admission. Never fall back to `vendor: other` to bypass identity checks.
+### 6.1 CLI conversation mode
 
-Project bootstrap is equally mandatory. Existing hook-produced root context remains
-authoritative where qualified. A desktop mode without it needs a supported host event or
-per-call context path recorded in its adapter contract. Workspace-less mode is excluded
-until a separate trusted project choice is specified; neither extension-cache cwd nor a
-model argument chooses project membership. No automatic shared global mailbox is created.
+`ConversationAuthorityAdapter` resolves vendor facts and a pinned client only after the
+existing Claude/Codex owner, process birth, generation, lifecycle and project checks pass.
+Environment IDs can be stale bootstrap hints; MCP clientInfo, transport session, cwd,
+parent PID and model arguments do not independently establish a conversation. CLI tools
+cannot request shared mode. A closed transport does not by itself end a conversation.
+Existing retirement/predecessor/retained-operation fences remain in force. Exact native
+vendor interaction, including resume/clear, is a release gate.
 
-The local adapter label need not become a new hub Vendor enum. Map only qualified cells
-to an already-supported public vendor value while enforcing the full local adapter
-contract; if the required public semantics cannot be represented, that cell is blocked
-for a separately reviewed hub-compatible change. The first milestone must not require
-an unannounced hub upgrade.
+### 6.2 Explicit shared source and project
 
-Conversation switching retires/fences the old binding only using positive qualified
-lifecycle evidence. A closed MCP transport does not prove the desktop conversation ended.
-Process replacement and resume use the existing predecessor eligibility rules only where
-their evidence holds. Otherwise preserve retained work and report unavailable authority;
-do not adopt another chat's observations. A new chat/owner cannot query old outcomes by
-guessing operation UUIDs. App-specific continuity is a native acceptance gate, not a claim
-that process birth alone solves desktop resume.
+A private local setup/operator flow enables `claude-desktop-shared` and explains the common
+name, role, project, subscriptions, inbox, receipts and operation history. It discloses
+that any chat or Code surface receiving the same extension can act as that source; there
+is no claim to restrict the grant to the Chat tab. A user-visible shared label accompanies
+identity results, session lists and dashboard rows. The backend binds a **source**, not a
+conversation. Source selection is fixed in the installed wrapper's protected configuration.
+
+The daemon's migrated SQLite catalog is the sole authority. At most 128 retained source
+rows are allowed per profile; exhaustion refuses creation rather than pruning history.
+A client credential record is at most 4 KiB. A source row contains:
+`source_id` (random UUID), immutable `profile_id`, immutable normalized explicit
+`project_key`, `source_revision`, `state` (`prepared`, `enabled`, `revoked`, `retired`),
+`grant_epoch`, protected 256-bit grant key, registration key, hub session ID/incarnation
+and timestamps. `source_revision` covers catalog lifecycle/configuration changes, not
+ordinary mutable display-name/role changes on the session. The local registry key is
+`desktop-shared:<profile_id>:<source_id>`; fresh persisted UUID registration/reincarnation
+keys retain the existing hub replay contract. Only one non-retired Claude Desktop source
+is allowed per profile.
+Identifiers and project are not accepted from MCP tool arguments; the hub still derives
+authorship and enforces project/topic membership from the registered source session.
+The same OS user's other explicitly configured profile has a different source and key.
+
+There is no cwd/project auto-detection in shared mode. Changing its project retires the
+old source and creates a new UUID through an operator preview/CAS flow. It never rewrites
+old messages, memberships, operation owners or queued payloads. Retired-source history
+remains an operator-visible separate identity; it is not exposed to the new project.
+The source cannot be renamed into conversation scope: mutable display names/roles do not
+change its immutable public `identity_scope`.
+
+### 6.3 Local grant bootstrap and IPC binding
+
+A new, dedicated `ipc.hello` branch uses `client: shared-source` and the next runtime
+contract. It cannot enter the existing `shim`, `hook`, management CLI or `vendor: other`
+branches. Standard CLI bindings reject shared-source fields; shared bindings reject vendor
+conversation, hook, endpoint and wake assertions. A wrapper compiled/configured for shared
+mode never examines `_meta` to switch into a CLI root. Each validated connection is pinned
+to one source; multiple wrapper processes may share the same source grant.
+
+The native IPC layer first verifies same-principal/private endpoint and the peer's declared
+PID against the OS-observed peer PID, and retains exact process-birth evidence. Then a
+bounded two-step challenge authenticates possession of the private integration grant:
+
+1. The peer sends only its configured nonsecret `source_id`, profile identity, runtime
+   contract and own PID. Unknown, disabled or cross-profile sources fail before admission.
+2. The daemon issues a 32-byte random nonce bound to this connection, daemon boot epoch,
+   source ID, profile ID, grant epoch and observed peer PID/birth. It expires after 5 seconds;
+   at most one challenge exists per connection, within the existing 256-connection bound.
+3. The wrapper reads its epoch/key from a verified private credential record outside the
+   plugin cache. It returns HMAC-SHA256 over a fixed versioned JSON array containing exactly
+   those challenge fields. Verify using constant-time comparison, strict lengths and one-shot
+   nonce consumption. The grant key never crosses IPC and is absent from tool schemas,
+   arguments, results, logs, public manifests and environment dumps.
+4. Immediately before pinning and before every admitted operation, recheck enabled state,
+   grant epoch, profile/source revision and live process-birth ownership. Recheck after any
+   awaited external/probe result. A stale connection cannot become current merely because
+   its HMAC previously verified. An invalid proof closes this connection only.
+
+The exact challenge schema and canonical serialization must be in executable protocol
+schemas and PROTOCOL before implementation. Private setup creates a `prepared` catalog row,
+atomically publishes the matching private client credential file, then transactionally enables
+that exact revision/epoch. A crash between steps remains disabled; a credential file alone
+cannot enable a source. A private, revision-bound operator reconciliation can complete an
+unchanged prepared setup; normal MCP startup cannot. Revocation fences the database row
+first; stale files or paused old processes cannot restore it. Cross-user ACL/peer denial and
+cross-profile credentials are tested. Same-account malicious code that can read private files
+is outside the existing OS-account boundary; this is not executable attestation or a sandbox
+against the account owner. An unbound caller without the grant receives no source authority.
+
+### 6.4 Source lifetime, grants and retained work
+
+Source authority has a durable identity independent of a particular wrapper process, chat,
+connection or daemon boot. A peer binding still has its own process-birth/connection/grant
+epoch fences. One chat closing cannot retire the source, and closing a wrapper only invalidates
+that connection. With no connected wrappers the source is idle, not positively retired.
+Daemon restart restores enabled catalog entries and uses the existing hub registration/replay
+and reincarnation rules; a lost registration reply cannot create another source. The selected
+source remains distinct from every CLI session, including a CLI conversation accessing the
+shared extension in parallel with its own per-conversation plugin.
+
+Tracked operation ownership becomes an explicit local discriminated type. Existing CLI
+owner facts remain unchanged. Shared owner facts are `(shared-source-v1, profile_id,
+source_id)` plus the pinned hub session identity; they exclude transient peer PID, daemon
+boot and grant epoch. Every `send`/explicit `ack` still has a fresh operation UUID and its
+own atomic observation/outbox admission. A currently authorized connection to the same source
+can look up retained common outcomes after wrapper/daemon restart or grant rotation. It
+cannot adopt a different source, profile, retired project or CLI owner's observations.
+Existing confirmation retention limits and unknown semantics remain; shared history is not
+an unbounded archive. No automatic resubmission follows a missing observation.
+
+Revocation is **access revocation, not cancellation of admitted work**. A local preview with
+full revision/CAS and request UUID identifies the source and retained queued/in-flight counts,
+and warns that previously admitted work may still commit or be replayed with its existing key.
+The durable revoke transaction disables new admissions, increments grant epoch and makes all
+old connections stale. Already admitted outbox work retains the prior authorization decision,
+source identity, payload and replay key and may finish through the normal queue. No queued
+row is silently deleted, rebound to a new source or marked undelivered. Disposition remains
+an independent exact-row operator action under DESIGN §19; revoke does not invoke it.
+
+Revocation/retirement also persists a replayable `session.gone` transition for the current
+hub incarnation; live notifications and direct addressing stop once the hub applies it.
+The existing hub preserves topic membership and continues capturing topic deliveries for
+gone sessions. Revoked-source backlog may become visible after explicit re-enable; retired
+sources can continue accumulating topic deliveries. This contract does not prune history
+or automatically unsubscribe them. The transition does not invalidate prior message-send
+replay keys or prove an in-flight operation failed.
+Explicit re-enable follows the existing persisted reincarnation protocol for the same hub
+session ID before new admission, including uncertain-reply reconciliation.
+A revoked source is marked revoked locally; no model client may read it or its outcomes.
+Operator inspection remains available. Explicit local re-enable of the **same source and
+project** rotates the key/epoch and restores access to that source's retained common outcomes;
+it does not refresh old connections or resend anything. A retired source cannot be re-enabled
+or have its ID reused. Its queued work retains its original identity for normal reconciliation,
+while operator access to retained history remains. Source retirement is not revocation of
+already admitted hub work. Persist the lifecycle request UUID and complete revision so repeats
+are idempotent, conflicts reread rather than overwrite, and interrupted credential publication
+fails closed. Do not expose these lifecycle actions as MCP tools.
+
+At the admission/revocation race the daemon transaction is the linearization point: a request
+committed to outbox before revoke is admitted; one checked after revoke is rejected before
+admission. Recheck any asynchronous preparation before that transaction. A late response may
+record the already admitted operation's result but cannot authorize a new request. A response
+lost at the boundary remains unknown, not permission to retry.
+
+### 6.5 Common state and delivery semantics
+
+Name, role, status line, topics, inbox, board access and receipts belong to the one source.
+A body served to chat A or an explicit ack from B advances that shared source's read state;
+it does not prove all chats or a human read it. Header-listing and receipts follow the existing
+specified method semantics. Direct messages target the shared handle, never a specific chat.
+Concurrent board writes retain CAS, and operation UUID collisions remain rejected rather than
+interpreted as permission to resend. Shared mode has `capability: none`, `wake: off`; model
+status updates cannot enable hooks or native wake. Reads and sends occur only through explicit
+tool calls. No shared-source SessionStart/SessionEnd hook or idle turn is installed.
 
 ## 7. Provisioning, activation and recovery
 
@@ -438,7 +563,47 @@ referenced by current/previous activation, live processes or unresolved recovery
 The new platform/profile/birth/activation contracts require a versioned local runtime
 contract and, where persisted records change, a daemon schema migration. Allocate numeric
 versions against the then-current baseline during implementation; do not promise current
-contract 4/schema 6 remain sufficient. Keep the hub protocol and hub schema unchanged.
+contract 4/schema 6 remain sufficient. Reserve runtime contract 5 and daemon schema 7
+against the current contract4/schema6 baseline, and recheck numeric allocations immediately
+before implementation. Existing CLI row meanings and observation-owner facts are preserved.
+Shared-source catalog/grant/lifecycle and operation-owner records require the new daemon schema.
+
+The shared mode also reserves hub schema 9 against current schema 8, adding immutable
+`identity_scope: session | shared-source` and `source_kind: claude-desktop` for shared rows.
+Keep the existing public vendor enum: this source serializes as `vendor: other`, but only
+from the dedicated authenticated shared admission branch. It cannot register through the
+existing generic `other`/shim/CLI path. This explicit wire representation is not a fallback
+for failed CLI identity. Existing rows migrate to `identity_scope: session` with no source
+kind; the label does not invent stronger conversation evidence for historical generic rows.
+The hub validates the scope/kind/vendor combination and refuses scope or kind changes through
+update or reincarnation. A generic registration cannot claim shared scope, and an existing
+shared row cannot be adopted by generic registration even with its ID/incarnation.
+
+Both sides of `hello` negotiate `shared-desktop-source-v1`; a new daemon must observe hub
+support before registering or sending shared work. Missing support leaves only that source
+pending with a fixed compatibility error. Never omit scope/kind to make old hubs accept it.
+Shared admission and every source-owner result require the negotiated typed contract.
+
+This avoids a new vendor enum breaking existing session-list parsers. Legacy peers may
+continue ordinary session traffic and listing; do not hide shared rows or replace the result
+with a fleet-wide upgrade error. Current legacy object parsers can discard unknown fields,
+so the hub also requires an immutable `shared-` prefix in shared source names/handles, even
+when renamed. The rest of the name is editable within existing identifier limits. The
+server rejects removal of the prefix and resolves collisions under normal name allocation;
+it does not change an established handle while serializing it. Legacy users see, for example,
+`shared-claude-desktop@workstation` with vendor `other`. Qualified clients additionally render
+“Shared Claude Desktop source — all chats” from immutable scope/kind, independent of editable
+role/status. Legacy clients are not advertised as understanding shared semantics, but can
+address the explicitly shared handle. Test old-version Session/list parsing against actual
+new hub results before claiming this interoperability. Old local wrappers cannot bind to
+the new runtime contract; their profile migration still coordinates wrapper upgrades.
+
+Session serialization, storage, hub results, listings, dashboard and CLI/MCP whoami/status
+preserve scope/kind for qualified clients. No model argument selects authority. Scope/kind
+travel only from daemon-owned registration; a display name alone never grants shared access.
+Allocate feature/schema checks in executable schemas, PROTOCOL and DESIGN §19 together.
+Upgrade and verify the existing hub before enabling shared clients; this is an announced
+coordinated release, not an extra hub deployment or broader network exposure.
 
 Document the recovery amendment in DESIGN §19 before implementation; synchronize PROTOCOL
 and executable schemas for any local hello/capability changes. Pure management diagnostics
@@ -494,7 +659,9 @@ Ceilings are resource safeguards, not throughput or latency service promises.
 | Lock busy or peer probe unavailable | Bounded unavailable; no lock removal or second state writer |
 | Process access denied / incomparable birth | Unverified owner; no guessed retirement or message delivery |
 | Pipe/socket peer or profile mismatch | Close connection, fixed diagnostic, no identity binding |
-| Missing app conversation/project evidence | Unsupported cell; setup diagnostics only |
+| Missing CLI conversation/project evidence | Unsupported CLI cell; no shared fallback |
+| Shared source disabled, revoked, wrong grant or wrong profile | Deny admission; preserve previously admitted work and fixed diagnostic |
+| Hub lacks shared-source feature | Shared source pending; do not omit scope/kind or bypass dedicated admission |
 | Hub unavailable during first registration | Explicit prerequisite failure; no borrowed session |
 | Hub fails after tracked admission | Preserve operation/outbox and unknown result; lookup, no blind resend |
 | Candidate corrupt, wrong architecture or blocked signing | Leave selected runtime unchanged; actionable setup state |
@@ -513,18 +680,24 @@ Windows/WSL labels help users select the correct environment without merging ide
 
 | PRD requirement | Components/decision | Required evidence |
 | --- | --- | --- |
-| R1 | Authority adapter, existing daemon/hub, D3 | Real native direct/topic exchange and board CAS |
-| R2–R3 | Pinned clients, process evidence, D2/D3 | Same-cwd multi-chat, switching/resume, unsupported-context rejection |
-| R4–R5 | Provisioner/private setup, D4 | Clean GUI onboarding, trust/policy denial and no developer tools |
+| R1 | Conversation/shared adapters, existing daemon/hub, D3/D6 | Real native direct/topic exchange and board CAS in each selected cell |
+| R2–R3 | Pinned clients, process evidence, source catalog, D2/D3/D6 | CLI same-cwd separation/resume; explicit immutable shared project and safe replacement |
+| R4–R5 | Provisioner/private setup, D4/D6 | Clean vendor CLI/GUI onboarding, explicit shared opt-in, trust/policy denial and no developer tools |
 | R6 | Lifecycle/lease/IPC, D1/D2 | Concurrent starts, exact one writer, wrapper exit/uninstall |
 | R7 | Profile resolver, D1 | Windows + WSL and two-WSL-distribution independent restart/update |
 | R8 | PlatformServices, D2 | Cross-user/remote pipe denial, reparse/link substitution, malformed frames |
 | R9 | Activation coordinator, D4 | Interrupted stages, mixed versions, old-client race and retained admitted work |
 | R10 | Existing tracked operations plus D3/D4 | Offline established owner, absent registration, lost response and lookup |
 | R11 | Qualification manifest and installation docs | Exact app/mode/OS/CPU/MCP/package matrix and limitations |
+| R12–R13 | Source catalog, local grants, public scope, D6 | Shared A/B/A identity, unconfigured denial, labels in whoami/status/listings/dashboard |
+| R14 | Existing receipts/CAS plus shared operation owner, D6 | Common unread/state, concurrent UUID/CAS cases, no per-chat delivery claim |
+| R15 | Source lifecycle CAS/audit and immutable outbox, D6 | Disconnect/restart, revoke/admission race, old-grant rejection, same-source re-enable and retained lookup |
+| R16 | Private grant files and native IPC, D2/D6 | Wrong profile/source/key/epoch, cross-user and unbound-peer rejection; CLI cannot downgrade |
 
-Add native CI for platform primitives and package smoke tests, plus actual GUI acceptance
-on the intended OS/architecture. Exercise cold-launch races repeatedly, PID reuse, crash
+Add native CI for platform primitives and package smoke tests, plus actual vendor CLI
+acceptance for all four CLI cells and GUI acceptance for the Windows shared Desktop cell
+on the intended OS/architecture. Implementation and isolated prototypes are authorized;
+missing native evidence blocks support/release claims, not development. Exercise cold-launch races repeatedly, PID reuse, crash
 while holding locks, changed ACLs/parent links, locked Windows binaries, shutdown with
 pending I/O, and stale/incompatible wrappers. Run sanitizer/native memory checks in CI.
 On Windows exercise allowed and denied job breakaway, including kill-on-job-close hosts;
@@ -547,6 +720,9 @@ that signing infrastructure or test machines already exist.
 Existing Linux behavior must pass ordered build/typecheck/test and packaging gates.
 No prototype closes day-long delivery, subnet deny, unattended hub reboot or native idle
 wake acceptance. Publish only passing cells with their version-matched instructions;
-retain the one-release-per-day policy. Implementation sequencing in [plan.md](plan.md)
+retain the one-release-per-day policy. The source catalog, authentication and recovery
+contracts above must be copied into DESIGN §19 and reconciled with PROTOCOL/executable
+schemas before behavior implementation. No native feature is released merely because these
+documents or isolated primitive tests pass. Implementation sequencing in [plan.md](plan.md)
 must reference these decisions after review. No platform code or runtime changes are made
 by approving this design.

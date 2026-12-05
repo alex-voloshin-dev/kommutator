@@ -1,7 +1,7 @@
 # ADR 001: Independent environment ownership and lazy daemon lifecycle
 
-Status: proposed; technical review complete. Native qualification and implementation
-authorization remain pending.
+Status: proposed; prior technical review complete. Implementation was authorized on
+December 4; native qualification remains pending.
 
 ## Context
 
