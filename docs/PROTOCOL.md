@@ -457,3 +457,65 @@ Claude registration-reader failures preserve restart instructions and append a s
 local authority category (missing/ended/malformed/mismatched/changed/unreadable, or
 process-birth unavailable). No journal data or raw filesystem error is reflected.
 This is error guidance, not a new RPC or authority-recovery path; see DESIGN §19.
+
+
+## Reserved native-client contracts
+
+The experimental `@kommutator/protocol/experimental-native` entrypoint defines reviewed
+candidate shapes only. It is deliberately absent from the active root method table and
+hello entrypoint. Current protocol version 1 / runtime contract 4 and daemon schema 6 / hub schema 8 remain
+active; candidate runtime 5 / daemon schema 7 / hub schema 9 are reservations, not migrations or advertised
+capabilities. Current `ipc.hello` rejects `client: shared-source`. See
+[DESIGN §19](DESIGN.md#reserved-native-client-and-shared-desktop-contracts-2026-12-04).
+
+| Candidate schema | Shape and rejection boundary |
+| --- | --- |
+| `NativeProfileDescriptor` | Strict format/profile UUID/platform/environment/principal/directory identity/host. Platform and environment agree. Host uses the existing `Ident` contract so migration preserves configured POSIX host identity. Validation does not replace native ownership/filesystem checks. |
+| `FreshNativeHostId` | Fresh initialization only: normalized prefix (1–30 characters) plus hyphen and 32 lowercase hex digits. Do not apply this generator constraint to an existing profile or rename its host automatically. |
+| `NativeConversationHello` | Existing CLI hello fields, strict unknown-key rejection, protocol1/runtime5 and native PID bounds. It cannot carry source/grant fields. |
+| `SharedSourceHello` | Exactly client `shared-source`, protocol1/runtime5, own PID, profile UUID and source UUID. No vendor, conversation, cwd/project, hook, endpoint, wake or credential assertion. |
+| `SharedSourceChallenge` | Strict versioned nonce/connection/boot/profile/source/epoch/revision/PID/birth tuple below. These are daemon-observed/bound facts, not caller-selected authority. |
+| `SharedSourceProof` | Exactly the challenge nonce and 32-byte HMAC proof, each 64 lowercase hex characters. No key field. Parsing is not proof verification. |
+| `SharedSourceCatalogIdentity` | Nonsecret format/profile/source/project/revision/epoch/state projection. States prepared/enabled/revoked/retired; keys are never projected. |
+| `NativeOperationOwner` | Strict conversation-v1 (existing opaque facts unchanged, optional pinned session) or shared-source-v1 (profile/source and mandatory pinned session). Shared facts cannot contain transient process/grant fields. |
+| `NativePublicSession` | Strict session scope without source kind, or shared-source scope with kind claude-desktop, vendor other, nonempty shared- name suffix, explicit project, wake off/capability none and no vendor session/cwd. |
+| `NativeFailure` | Only a fixed allowlisted category; no arbitrary remote text or secret-bearing details. |
+
+All candidate UUIDs are canonical lowercase UUID text; epoch/revision are positive safe
+integers with overflow rejected, not wrapped. Native PID is 1..2147483647. Process birth is
+opaque exact text, 1..256 characters, without control characters; it is never coerced to a
+JavaScript timestamp. Explicit shared project text is nonempty, bounded to 300 characters,
+trimmed and control-free; native setup must additionally resolve its normalized project
+meaning. Existing persisted CLI facts and active schemas are not reinterpreted.
+
+The exact HMAC input is the UTF-8 encoding of the compact JSON string returned by
+`serializeSharedSourceChallenge`, with this ordered array (no whitespace or trailing newline):
+
+```json
+["kommutator-shared-source-v1","<nonce>","<connection_id>","<daemon_boot_id>","<profile_id>","<source_id>",1,2,123,"<peer_birth>"]
+```
+
+Positions 7/8/9 in human one-based counting are grant epoch, source revision and observed
+peer PID respectively; the last field is exact observed birth. The serializer validates
+before serialization and does not compute/verify HMAC or create a grant. The source revision
+is explicitly bound in addition to grant epoch. Strict shape, lowercase encodings and
+JSON string escaping make object insertion order irrelevant. The server retains nonce
+issuance/expiry in monotonic local state: 5,000 ms maximum, one outstanding challenge per
+connection and one-shot consumption. Clock values are not client authority. Constant-time
+proof comparison, private peer checks and catalog rechecks are required handler work;
+none is enabled by this schema-only increment.
+
+`NATIVE_LIMITS` fixes 256 connections, 64 pending native operations, 128 retained sources
+and 4,096-byte private client credentials. `RECONNECT_CANDIDATE` fixes six fast slots,
+delay ranges 0 / 5–10 / 15–30 / 45–90 / 120–240 / 300–600 seconds, 600,000 ms stable
+credit with at least 30 ordered pongs and gaps at most 40,000 ms, then half-open at most
+once per 3,600,000 ms. These constants describe the reserved DESIGN §19 recovery policy;
+they do not replace the current reconnect implementation or change any RPC/hook timer.
+
+Candidate public scope is not permission to add fields to generic registration. Future
+handlers must require native proof and hub feature `shared-desktop-source-v1`, persist
+immutable scope/kind, reject mixed/generic adoption, and retain server-derived authorship.
+The unchanged vendor enum allows legacy Session parsing to retain `shared-...` handles;
+actual old-client/new-hub interoperability still needs testing. Reserved activation requires
+coordinated wrapper/daemon migration and the feature-capable hub before enabling shared
+work. No automatic downgrade or post-admission database rollback is permitted.
