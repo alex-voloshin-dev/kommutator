@@ -50,7 +50,12 @@ jobs:
         if: runner.os != 'Windows'
         run: node native/platform-foundation/build.mjs
       - name: Exercise native process and lease boundaries
+        if: runner.os != 'Windows'
         run: node --test native/platform-foundation/test/foundation.test.mjs
+      - name: Exercise Windows boundaries with SeDebug removed from a private token copy
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./native/platform-foundation/test/run-restricted-windows.ps1
       - name: Retain experimental binary
         uses: actions/upload-artifact@v4
         with:

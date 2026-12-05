@@ -146,3 +146,23 @@ A local Windows parent independently observed access-denied and clean child exit
 ordinary Windows token differed from the privileged CI runner. Linux focused tests remained
 15/15. The fixture does not change execution policy, privileges or persistent ACLs.
 Fresh hosted Windows execution remains the final check of this correction.
+
+### Privileged-runner diagnosis and isolated-token test execution
+
+The diagnostic run 47459932417 observed `dacl=exact-protected-deny` with enabled
+`SeDebugPrivilege` attributes `0x00000002` and a successful open. Windows documents that
+[enabled SeDebugPrivilege bypasses the process security descriptor](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocess).
+The fixture failure therefore cannot qualify an access-denied outcome under that token.
+
+A test-only launcher now deletes that privilege from a new restricted token, verifies
+its absence and that source-token attributes remain unchanged, then starts pinned Node
+suspended and assigns a private kill-on-close job before resuming. No privilege is enabled,
+no account is created and no production process/token or execution policy is modified.
+Native child cleanup and output/time bounds fail closed. This is restricted-admin-token
+coverage, not ordinary-user or real-client qualification.
+
+Independent security and QA source reviews approved. Private Linux bootstrap controls
+(pinned Node, only platform guard adapted) ran all 15 tests with exit 0 and deliberate
+assertion-failure/timeout controls with exit 1. These validate test result propagation,
+not Windows token/job behavior. External final review and actual hosted Windows execution
+were pending at this checkpoint. Earlier failures remain part of the record.
