@@ -57,4 +57,10 @@ if (process.platform === 'darwin') {
   ], { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
   if (diagnostic.error) throw diagnostic.error;
   if (diagnostic.status !== 0) throw new Error(`Native diagnostic compiler exited ${diagnostic.status}`);
+  const profilesDiagnostic = spawnSync(command, [
+    '-std=c++17', '-Wall', '-Wextra', '-Werror', join(root, 'test/profile-acl-diagnostic.cc'),
+    '-o', join(out, 'macos-profile-acl-diagnostic'),
+  ], { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
+  if (profilesDiagnostic.error) throw profilesDiagnostic.error;
+  if (profilesDiagnostic.status !== 0) throw new Error(`Profile diagnostic compiler exited ${profilesDiagnostic.status}`);
 }

@@ -34,6 +34,12 @@ jobs:
             arch: x64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
+    # Apply before checkout without changing the runner's global Git configuration.
+    # The generated release file is compared byte-for-byte and AGENTS requires LF.
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -88,6 +94,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./native/platform-foundation/test/diagnose-thread-denial.ps1
+      - name: Diagnose raw macOS profile ACL and filesystem observations
+        if: runner.os == 'macOS'
+        timeout-minutes: 1
+        run: node native/platform-foundation/test/diagnose-profile-acl.mjs
       - name: Exercise all Windows native boundaries including isolated denial harness
         if: runner.os == 'Windows'
         run: node --test native/platform-foundation/test/foundation.test.mjs
