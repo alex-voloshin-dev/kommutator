@@ -4,7 +4,7 @@ import { rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 for (const mode of ['auth-credit', 'admission-expiry', 'completion-cancel', 'completion-expiry', 'readiness-invalidation',
-  'slot-ownership', 'recheck-retirement', 'eof-closure', 'worker-expiry', 'worker-cancel', 'connection-capacity', 'byte-ledger', 'completion-capacity', 'control-capacity']) {
+  'slot-ownership', 'recheck-retirement', 'eof-closure', 'worker-expiry', 'worker-cancel', 'connection-capacity', 'byte-ledger', 'completion-capacity', 'control-capacity', 'recheck-owned-timeout', 'recheck-owned-cancel']) {
   test(`native review regression: ${mode}`, { timeout: 40000 }, () => {
     const result = spawnSync(process.execPath, [fileURLToPath(new URL('./ipc-regression-child.mjs', import.meta.url)), mode],
       { encoding: 'utf8', timeout: 35000 });

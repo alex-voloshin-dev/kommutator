@@ -121,7 +121,26 @@ try {
     await pair(p, l); console.log('REACHED connection-readmitted');
   } else {
     const { client, server } = await pair(p, l);
-    if (mode === 'recheck-retirement') {
+    if (mode === 'recheck-owned-timeout' || mode === 'recheck-owned-cancel') {
+      await until(s => s.controlCredits === 0, 'recheck-control-baseline');
+      hold('recheck-result', true);
+      const first = client.recheck(mode === 'recheck-owned-timeout' ? 250 : 1500);
+      first.promise.catch(() => {});
+      await until(s => s.reached & 32, 'recheck-backend-entered-and-held');
+      if (mode === 'recheck-owned-cancel') first.cancel();
+      await assert.rejects(first.promise, { code: mode === 'recheck-owned-timeout' ? 'timeout' : 'cancelled' });
+      console.log('REACHED recheck-logical-result-before-worker-completion');
+      assert.throws(() => { const second = client.recheck(1000); second.promise.catch(() => {}); }, { code: 'resource-limit' });
+      hold('recheck-result', false);
+      await until(s => s.controlCredits === 0, 'late-recheck-worker-completed');
+      let next;
+      await until(() => {
+        try { next = client.recheck(1000); return true; }
+        catch (error) { if (error.code === 'resource-limit') return false; throw error; }
+      }, 'recheck-readmission-available');
+      assert.equal(await next.promise, 'alive');
+      console.log('REACHED recheck-readmitted-after-both-owners-released');
+    } else if (mode === 'recheck-retirement') {
       hold('recheck-close', true);
       assert.throws(() => client.recheck(1000), { code: 'closed' });
       assert.ok(native.ipc.snapshotTest().reached & 16);

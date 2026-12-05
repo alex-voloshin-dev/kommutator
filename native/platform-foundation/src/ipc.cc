@@ -126,6 +126,8 @@ struct Operation {
   napi_deferred deferred = nullptr;
   std::atomic<bool> cancelled{false};
   std::atomic<bool> complete{false};
+  // Bit 1: JS consumed the result; bit 2: the control worker was reaped.
+  std::atomic<unsigned> control_completion{0};
   Deadline deadline;
   const char* error = nullptr;
   enum Kind { nothing, read_bytes, read_eof, witness, connected, listening } kind = nothing;
@@ -932,7 +934,10 @@ void Runtime::drain(napi_env callback_env) {
     if (op->connection) {
       if (op->kind == Operation::read_bytes || op->kind == Operation::read_eof) op->connection->read_busy = false;
       else if (op->kind == Operation::nothing) op->connection->write_busy = false;
-      else if (op->kind == Operation::witness) op->connection->control_busy = false;
+      else if (op->kind == Operation::witness) {
+        // A logical timeout does not release a still-running native query.
+        if (op->control_completion.fetch_or(1) == 2) op->connection->control_busy = false;
+      }
       if (op->kind == Operation::read_eof && !op->connection->framed) op->connection->eof_ack = true;
     }
     if (op->listener && op->kind == Operation::connected) op->listener->accept_busy = false;
@@ -975,7 +980,7 @@ napi_value test_control(napi_env env, napi_callback_info info) {
   auto* runtime = active_runtime.load();
   if (!runtime || runtime->env != env) throw AuthorityError{"invalid-argument"};
   const auto command = string(env, args[0], 32); const unsigned value = integer(env, args[1], 2) - 1;
-  unsigned bit = command == "delivery" ? 1 : command == "workers" ? 2 : command == "reactor" ? 4 : command == "eof" ? 8 : 0;
+  unsigned bit = command == "delivery" ? 1 : command == "workers" ? 2 : command == "reactor" ? 4 : command == "eof" ? 8 : command == "recheck-result" ? 32 : 0;
   if (command == "recheck-close") runtime->test_close_recheck = value != 0;
   else if (command == "reset") { runtime->test_hold = 0; runtime->test_reached = 0; runtime->test_close_recheck = false; }
   else if (bit) { if (value) runtime->test_hold.fetch_or(bit); else runtime->test_hold.fetch_and(~bit); }
@@ -1180,11 +1185,23 @@ napi_value connection_recheck(napi_env env, napi_callback_info info) {
     auto peer = std::atomic_load(&c->peer);
     if (!peer || !current(c)) throw AuthorityError{"closed"};
     job->deadline = op->deadline; job->operation = op;
-    job->run = [peer, op] { op->text = peer->recheck(); };
+    job->run = [peer, op, runtime = c->runtime] {
+      op->text = peer->recheck();
+#ifdef KOM_PROFILE_TESTING
+      runtime->test_pause(32);
+#else
+      (void)runtime;
+#endif
+    };
     job->finish = [c, op](const char* error) {
-      c->control_running = false;
+      if (c->recheck_op == op) {
+        c->control_running = false;
+        c->recheck_op.reset();
+      }
       if (!error && (op->cancelled || Clock::now() >= op->deadline)) error = op->cancelled ? "cancelled" : "timeout";
-      c->runtime->finish(op, error); c->recheck_op.reset();
+      c->runtime->finish(op, error);
+      // The last of JS consumption and physical completion releases admission.
+      if (op->control_completion.fetch_or(2) == 1) c->control_busy = false;
     };
     napi_value result = ticket(env, op);
     c->runtime->enqueue_resource(c, [c, job, op] { c->control_running = true; c->recheck_op = op;
