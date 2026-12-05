@@ -1,39 +1,32 @@
 ---
 type: review
-feature: desktop-platform-clients
+target: docs/sdlc/desktop-platform-clients/plan.md
+iteration: 2
 status: complete
 verdict: approve
+findings: []
 review_decision: proceed
-date: 2026-12-02
+date: 2026-12-04
 ---
 
-# Plan review — final round
+# Native implementation plan — final aggregate
 
-The sequencing agent produced the task graph; an independent skeptic reviewed component
-coverage, dependencies, checkpoints, security boundaries and deferred scope. The
-external plan lens initially requested changes: T10 delayed user documentation until
-both platforms concluded even though T08/T09 permitted independent releases.
+Independent and external reviewers approved round 2. Both first-round lenses found that
+mandatory both-platform checks in common prerequisites contradicted independent cell
+release. Common reviewed implementation now has separate executable W/M qualification
+nodes. The 38-node graph resolves, and all five release ancestor closures were checked to
+exclude opposite-platform gates while retaining common security/contract prerequisites.
 
-T08/T09 now require publication of version-matched support scope, installation/update
-instructions, limitations and evidence before completing each platform release.
-T10 reconciles already published documentation and does not delay independent releases.
+The second external lens identified a minor missing explicit macOS terminal/GUI host-close
+scenario. N18 now requires closing the originating supported host, retaining a second
+client, and checking process ownership and successful surviving operations. CLI exit alone
+is not that proof. This makes the existing design requirement explicit, not a new scope.
 
-The final independent skeptic approved both artifacts, including extension-led runtime
-provisioning and the revised documentation gates. External round 2 returned approve
-with no findings. Handoff validation and plan-batches pass; review-decision returns
-proceed. The graph resolves as T01, T02, T03, T04, [T05,T06,T07], [T08,T09], T10.
+Independent review confirmed component coverage, executable dependencies and explicit
+deferred work. R01–R05 are independent eligibility gates, not five releases. The user
+already authorized implementation and the shared Desktop semantics; no repeated scope
+approval is introduced. The research supersession note preserves the per-chat probe
+limitation and historical alternatives. Schema readback and plan-batches validation pass.
 
-This is an approved-quality discussion plan, not approval to execute native probes,
-implement changes, merge this draft PR or publish a release. Existing authorization
-can satisfy a future gate when it covers the concrete scope; no redundant confirmation
-is required. No implementation tests were run for these documentation changes.
-
-## Requirements and architecture follow-through
-
-The user later authorized detailed design. The plan now links the reviewed PRD/design,
-records authorized drafting before native probes, and preserves the T02/T03 per-cell
-feasibility gate. The explicit Windows/WSL coexistence requirement includes two WSL
-distributions. Reasonless replacement recovery remains a design/qualification condition.
-No task dependencies changed; plan-batches and handoff validation still pass. The final
-independent architecture review checked plan consistency. The external plan review above
-predates these scoped amendments; no new external plan review is claimed.
+This is a work plan, not evidence of completed native runtime/client integration. The
+first standalone process/lease implementation remains separately qualified in PR60.

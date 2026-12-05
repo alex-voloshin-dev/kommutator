@@ -31,7 +31,18 @@ sources:
 
 # Native client platforms and desktop applications
 
-## Scope agreed with the user
+## Subsequent scope decision (December 4)
+
+The user subsequently authorized implementation of Windows/macOS Claude CLI and Codex CLI,
+and explicitly accepted one shared Windows Claude Desktop source across chats exposed to
+that extension. The reviewed [PRD](prd.md), [technical design](tech-design.md) and
+[ADR 006](adr-006-shared-desktop-source.md) supersede this research's earlier discussion-only
+scope and requirement for a future shared-mailbox product decision. They do not change the
+probe result: per-chat authority was not established. CLI conversation isolation remains
+required; Desktop sharing is explicit, never an automatic authority-failure fallback.
+The sections below retain the research-stage alternatives and evidence limits.
+
+## Scope agreed at the research stage
 
 Research and discussion only. First support native macOS and Windows **clients connected
 to the existing hub**. Priorities are Claude Desktop, ChatGPT desktop and Codex desktop.
