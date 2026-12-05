@@ -6,6 +6,7 @@ import { release, version } from 'node:os';
 import { execute, requireCanary, requireSuccess } from './control.mjs';
 import { executeStage, requireNoReports } from './stage.mjs';
 import { compilerIdentity, requireCompilerObservation } from './compiler.mjs';
+import { ordinaryDriver, compilerEnvironment, sdkSnapshot } from './sdk-snapshot.mjs';
 
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(sourceRoot, '../..');
@@ -69,6 +70,7 @@ try {
   collect(root);
   report.source['memory/run.mjs'] = hash(fileURLToPath(import.meta.url));
   report.source['memory/control.mjs'] = hash(join(sourceRoot, 'memory/control.mjs'));
+  report.source['memory/sdk-snapshot.mjs'] = hash(join(sourceRoot, 'memory/sdk-snapshot.mjs'));
   report.source['memory/compiler.mjs'] = hash(join(sourceRoot, 'memory/compiler.mjs'));
   report.source['memory/stage.mjs'] = hash(join(sourceRoot, 'memory/stage.mjs'));
   report.source['memory/child-canary.mjs'] = hash(join(sourceRoot, 'memory/child-canary.mjs'));
@@ -125,6 +127,17 @@ try {
     const probe = join(root, 'compiler-header-control.cc');
     writeFileSync(probe, '#include <atomic>\nstd::atomic<int> value{0};\n');
     report.source['compiler-header-control.cc'] = hash(probe);
+    report.compilerEnvironment = compilerEnvironment(process.env);
+    report.ordinaryCompiler = ordinaryDriver(process.env);
+    report.sdkComparisons = sdkSnapshot({ selectedDriver: compiler, defaultDriver: report.ordinaryCompiler.path,
+      probe, isolatedCwd: output, foundationCwd: sourceRoot, env: process.env,
+      record({ label, command, args, cwd, timeout, comparison, result }) {
+        const stem = `${String(++sequence).padStart(2, '0')}-sdk-${label}`;
+        writeFileSync(join(output, `${stem}.log`), `${result.stdout}\n${result.stderr}`);
+        report.commands.push({ label: `sdk-${label}`, command, args, cwd, timeout, comparison,
+          status: result.status, signal: result.signal, error: result.error, log: `${stem}.log` });
+      },
+    });
     const comparison = run('resolved-driver-header-control', compilerInfo.resolvedPath,
       ['-std=c++17', '-fsyntax-only', probe], process.env, 30_000, true);
     requireCompilerObservation(comparison);

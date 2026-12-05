@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { lstatSync, mkdirSync, opendirSync, openSync, readSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { boundedUtf8 } from './control.mjs';
 
 const maxFiles = 64;
 const maxFileBytes = 1024 * 1024;
@@ -43,21 +44,31 @@ export function inspectReports(directory, read = false) {
 export function requireNoReports(reports) {
   if (reports.length !== 0) throw new Error('ASan reported a real-stage or descendant failure');
 }
+// Store raw bytes once; decoding individual stream chunks corrupts split UTF-8 sequences.
+export function stageCapture() {
+  const bytes = Buffer.alloc(maxFileBytes);
+  let used = 0;
+  return {
+    append(chunk) {
+      const count = Math.min(chunk.length, maxFileBytes - used);
+      chunk.copy(bytes, used, 0, count);
+      used += count;
+      return count === chunk.length;
+    },
+    finish() { return boundedUtf8(bytes.subarray(0, used), maxFileBytes); },
+  };
+}
 export async function executeStage(command, args, { cwd, env, directory, timeout = 30_000 }) {
   mkdirSync(directory); // Exclusive stage directory; expected canaries never share it.
   if (/["\r\n]/.test(directory)) throw new Error('Unsupported ASan report path');
   const stageEnv = { ...env, ASAN_OPTIONS: `${env.ASAN_OPTIONS ?? ''}:log_path="${join(directory, 'report')}"` };
   const started = performance.now();
-  let stdout = ''; let stderr = ''; let error = null;
-  let outBytes = 0; let errBytes = 0;
+  let error = null;
+  const outCapture = stageCapture(); const errCapture = stageCapture();
   const child = spawn(command, args, { cwd, env: stageEnv, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
   const stop = (reason) => { error ??= reason; child.kill('SIGKILL'); };
-  for (const [stream, key] of [[child.stdout, 'stdout'], [child.stderr, 'stderr']]) {
-    stream.on('data', chunk => {
-      if (key === 'stdout') outBytes += chunk.length; else errBytes += chunk.length;
-      if (outBytes > maxFileBytes || errBytes > maxFileBytes) { stop('ENOBUFS'); return; }
-      if (key === 'stdout') stdout += chunk.toString('utf8'); else stderr += chunk.toString('utf8');
-    });
+  for (const [stream, capture] of [[child.stdout, outCapture], [child.stderr, errCapture]]) {
+    stream.on('data', chunk => { if (!capture.append(chunk)) stop('ENOBUFS'); });
   }
   const timer = setInterval(() => {
     if (performance.now() - started >= timeout) { stop('ETIMEDOUT'); return; }
@@ -71,5 +82,7 @@ export async function executeStage(command, args, { cwd, env, directory, timeout
   if (performance.now() - started >= timeout) error ??= 'DEADLINE';
   let reports = [];
   try { reports = inspectReports(directory, true); } catch { error ??= 'REPORT_LIMIT'; }
-  return { ...result, error, stdout, stderr, reports };
+  const stdout = outCapture.finish(); const stderr = errCapture.finish();
+  if (stdout.truncated || stderr.truncated) error ??= 'CAPTURE_LIMIT';
+  return { ...result, error, stdout: stdout.text, stderr: stderr.text, reports };
 }

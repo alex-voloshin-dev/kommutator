@@ -61,3 +61,26 @@ Original manifest SHA-256:
 
 - Windows: `f4bb333880dd501a4d22e2937f9f18fd2f863109519bfef2758e21d363396b91`.
 - macOS: `c5fde50b4e513233c8c03afba6751f110613bdbf63097a2a9b9c92b713fa8963`.
+
+## One authorized driver-correction attempt: macOS still fails
+
+[Run 47470433312](https://github.com/alex-voloshin-dev/kommutator/actions/runs/47470433312)
+executed exact correction source `64d9d5bfe12721f39d26aabcd4398eae19dabfe1`.
+The Windows matrix cell passed; macOS failed. No automatic or manual rerun followed.
+
+The macOS same-source `<atomic>` control produced **exit 1 for both `clang` and `clang++`**,
+with null error/signal and identical missing-header diagnostics. Preserving the C++ driver
+is semantically correct, but it did not resolve this runner's header failure. This controlled
+observation refutes alias loss as a sufficient explanation of the observed missing header.
+The selected-driver gate stopped before building the addon or running ASan controls.
+SDK/header discovery remains unresolved; no include paths or SDK settings were changed.
+
+Windows again passed empty Node, direct canary (exit 3), ready descendant canary (child exit
+3, parent exit 0, expected report detected), real-addon load/close and **16/16** instrumented
+foundation tests, zero skipped (12,614.9483 ms). Real stages had no ASan reports. This is
+scoped exact-source address-error evidence, with the same exclusions as the first run.
+
+The complete manifests/logs are retained privately in
+`~/.local/state/kommutator-maintenance/dec04-native-clients/native-memory-driver-target/`.
+Normal source CI is independent of the failed macOS memory experiment. PR 66 remains draft;
+no merge, production action, release or further target experiment is authorized by this result.
