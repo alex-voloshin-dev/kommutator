@@ -5,6 +5,8 @@ export const RUNTIME_CONTRACT = 4;
 export const Vendor = z.enum(["claude-code", "codex", "chatgpt-work", "other"]);
 
 export const IpcHello = z.object({
+  identity_scope: z.never().optional(),
+  source_kind: z.never().optional(),
   client: z.enum(["shim", "hook", "cli"]),
   protocol_version: z.number().int(),
   runtime_contract: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),

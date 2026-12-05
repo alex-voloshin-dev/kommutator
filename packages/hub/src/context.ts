@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Session } from "@kommutator/protocol";
+import { type Session } from "@kommutator/protocol";
 import { diagnostic, observe, type PhaseRecorder } from "./phase-recorder.js";
 import type { HubEvents } from "./events.js";
 
@@ -20,7 +20,7 @@ export function rejectRetiredOperation(ctx: HubContext, kind: "registration" | "
 }
 
 /** One authenticated host connection. Only hello may set its host. */
-export interface HubPeer { host?: string }
+export interface HubPeer { host?: string; sharedSource?: boolean }
 
 export interface HubContext {
   db: DatabaseSync;
@@ -33,6 +33,8 @@ export interface HubContext {
 export function defaultId(): string { return randomUUID(); }
 
 export interface SessionRow {
+  identity_scope: "session" | "shared-source";
+  source_kind: "claude-desktop" | null;
   id: string;
   host: string;
   handle: string;
@@ -64,8 +66,21 @@ export function requireSession(ctx: HubContext, peer: HubPeer, id: string, allow
   const host = requireHost(peer);
   const row = ctx.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow | undefined;
   if (!row || row.host !== host) throw new RpcFault(errors.unauthorized, "session does not belong to this host");
+  if (row.identity_scope === "shared-source") requireSharedFeature(peer);
   if (row.ended_at !== null && !allowEnded) throw new RpcFault(errors.notFound, "session is gone");
   return row;
+}
+
+export function requireSharedFeature(peer: HubPeer): void {
+  requireHost(peer);
+  if (!peer.sharedSource) throw new RpcFault(errors.pending, "shared-hub-incompatible");
+}
+
+/** Notification eligibility is recipient-scoped and never advances receipts. */
+export function canDeliver(ctx: HubContext, peer: HubPeer, sessionId: string): boolean {
+  const row = ctx.db.prepare("SELECT host, identity_scope FROM sessions WHERE id = ?").get(sessionId);
+  return peer.host !== undefined && row !== undefined && row.host === peer.host
+    && (row.identity_scope === "session" || (row.identity_scope === "shared-source" && peer.sharedSource === true));
 }
 
 export function requireMembership(ctx: HubContext, sessionId: string, topic: string): number {

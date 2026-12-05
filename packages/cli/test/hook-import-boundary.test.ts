@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createServer, type Socket } from "node:net";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,7 +20,7 @@ it("delivers and acknowledges a hook header without loading daemon-only dependen
     import { appendFileSync } from 'node:fs';
     import { registerHooks } from 'node:module';
     registerHooks({ resolve(specifier, context, nextResolve) {
-      if (specifier === 'ws' || specifier === 'node:sqlite') {
+      if (specifier === '@kommutator/agentd' || specifier === 'ws' || specifier === 'node:sqlite') {
         appendFileSync(process.env.KOM_DENIED_IMPORTS, specifier + '\\n');
         throw new Error('Daemon-only dependency reached the hook');
       }
@@ -53,6 +54,12 @@ it("delivers and acknowledges a hook header without loading daemon-only dependen
     });
   });
   try {
+    // Verify the new standalone callback subpath independently of tsup's hook chunk layout.
+    const lean = await promisify(execFile)(process.execPath, ["--import", preload, "--input-type=module", "-e",
+      "import { beginHelloPhase } from '@kommutator/agentd/hello-observer'; if (beginHelloPhase(undefined, 'client-connect') !== undefined) throw new Error('unexpected observer'); console.log('lean');"],
+      { env: { PATH: process.env.PATH ?? "", KOM_DENIED_IMPORTS: denied }, timeout: 5000 });
+    expect(lean.stdout).toBe("lean\n");
+    expect(lean.stderr).toBe("");
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
       server.listen(join(home, "agentd.sock"), () => { server.off("error", reject); resolve(); });

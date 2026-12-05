@@ -14,7 +14,7 @@ import { cleanupTestData, inspectCleanup, validateManifest } from './lib/test-da
 const require = createRequire(new URL('../packages/hub/package.json', import.meta.url));
 const WebSocket = require('ws');
 
-async function fixture(t, isolated = false) {
+async function fixture(t, isolated = false, withShared = false) {
   const dir = await mkdtemp(join(tmpdir(), 'kom-cleanup-')); await chmod(dir, 0o700);
   t.after(() => rm(dir, { recursive: true, force: true }));
   const h = createConformanceHarness(), peer = h.connect('fixture');
@@ -28,10 +28,37 @@ async function fixture(t, isolated = false) {
   const topicId = h.db.prepare('SELECT id FROM topics WHERE name=?').get(topic).id;
   const board = { session_id: isolated ? gone.id : owner.id, topic, key: 'synthetic-board', body: 'synthetic board', op_id: 'test-board' };
   (isolated ? testPeer : peer).request('board.put', board);
+  let shared;
+  if (withShared) {
+    peer.request('hello', { host: 'fixture', agentd_version: 'test', protocol_version: 1, capabilities: ['shared-desktop-source-v1'] });
+    const source = peer.request('session.shared.upsert', { op: 'register', reg_id: 'shared-registration', session: {
+      host: 'fixture', name: 'shared-source', vendor: 'other', identity_scope: 'shared-source', source_kind: 'claude-desktop', project_key: 'shared-project', wake: 'off', capability: 'none',
+    } }).session;
+    const authored = peer.request('message.send', { session_id: source.id, idempotency_key: 'shared-authored', message: { from: '', to: [owner.handle], body: 'retained shared author' } });
+    const received = peer.request('message.send', { session_id: owner.id, idempotency_key: 'shared-received', message: { from: '', to: [source.handle], body: 'retained shared recipient' } });
+    peer.request('board.put', { session_id: source.id, topic: 'global', key: 'shared-board', body: 'shared history', op_id: 'shared-board-first' });
+    peer.request('board.put', { session_id: owner.id, topic: 'global', key: 'shared-board', body: 'ordinary current', op_id: 'shared-board-second', if_version: 1 });
+    peer.request('session.shared.upsert', { op: 'update', session: { id: source.id, name: 'shared-renamed' } });
+    peer.request('session.gone', { session_id: source.id, incarnation: 0 });
+    shared = { source, authored, received };
+  }
   testPeer.request('session.gone', { session_id: gone.id, incarnation: gone.incarnation });
   const database = join(dir, 'hub.db'); h.db.prepare('VACUUM INTO ?').run(database); h.close(); await chmod(database, 0o600);
   const manifest = { version: 1, reason: 'Explicit synthetic fixture', sessions: [gone.id], messages: [message.id], topics: isolated ? [topicId] : [], hosts: isolated ? ['isolated'] : [], boards: [{ topic_id: topicId, key: board.key }] };
-  return { database, manifest, registration, send, board, owner, gone, backupPath: join(dir, 'before.db'), dir };
+  return { database, manifest, registration, send, board, owner, gone, shared, backupPath: join(dir, 'before.db'), dir };
+}
+function legacyFixture(db, version) {
+  if (version < 9) {
+    db.exec('DROP TRIGGER sessions_shared_insert; DROP TRIGGER sessions_scope_update; ALTER TABLE sessions DROP COLUMN source_kind; ALTER TABLE sessions DROP COLUMN identity_scope');
+    for (const row of db.prepare('SELECT reg_id, session_json FROM session_registrations').all()) {
+      const session = JSON.parse(row.session_json);
+      delete session.identity_scope; delete session.source_kind;
+      db.prepare('UPDATE session_registrations SET session_json=? WHERE reg_id=?').run(JSON.stringify(session), row.reg_id);
+    }
+  }
+  if (version < 8) db.exec('DROP INDEX deliveries_unread_session_seq; DROP INDEX message_targets_message_id');
+  if (version === 5) db.exec('DROP TABLE retired_operations');
+  db.exec(`PRAGMA user_version=${version}`);
 }
 function query(path, sql) { const db = new DatabaseSync(path, { readOnly: true }); try { return db.prepare(sql).all(); } finally { db.close(); } }
 async function apply(f) { const plan = await cleanupTestData(f); f.manifest.expected_sha256 = plan.fingerprint; return cleanupTestData({ ...f, apply: true, hubStopped: true }); }
@@ -81,8 +108,8 @@ test('lost-ACK retries of retired registration, message and board keys cannot re
 
 test('schema 5 upgrades additively and idempotently; unknown versions remain refused', async t => {
   const f = await fixture(t), db = new DatabaseSync(f.database);
-  db.exec('DROP TABLE retired_operations; DROP INDEX deliveries_unread_session_seq; DROP INDEX message_targets_message_id; PRAGMA user_version=5'); const before = db.prepare('SELECT * FROM messages').all(); db.close();
-  const upgraded = openDatabase(f.database); assert.equal(upgraded.prepare('PRAGMA user_version').get().user_version, 8);
+  legacyFixture(db, 5); const before = db.prepare('SELECT * FROM messages').all(); db.close();
+  const upgraded = openDatabase(f.database); assert.equal(upgraded.prepare('PRAGMA user_version').get().user_version, 9);
   assert.deepEqual(upgraded.prepare('SELECT * FROM messages').all(), before); upgraded.close();
   openDatabase(f.database).close();
   const unknown = new DatabaseSync(f.database); unknown.exec('PRAGMA user_version=4'); unknown.close();
@@ -135,8 +162,8 @@ test('closed isolated host/project closure is removed while global and real subs
 
 test('dry run does not migrate an old database and apply never overwrites a backup', async t => {
   const f = await fixture(t), db = new DatabaseSync(f.database);
-  db.exec('DROP TABLE retired_operations; DROP INDEX deliveries_unread_session_seq; DROP INDEX message_targets_message_id; PRAGMA user_version=5'); db.close();
-  await assert.rejects(cleanupTestData(f), /requires hub schema 6, 7 or 8/);
+  legacyFixture(db, 5); db.close();
+  await assert.rejects(cleanupTestData(f), /requires hub schema 6, 7, 8 or 9/);
   assert.equal(query(f.database, 'PRAGMA user_version')[0].user_version, 5);
   openDatabase(f.database).close();
   const plan = await cleanupTestData(f); f.manifest.expected_sha256 = plan.fingerprint;
@@ -225,13 +252,14 @@ test('unrelated real messages, receipts and board history remain byte-for-byte u
 });
 
 
-test('cleanup inspection supports schema 6, 7 and 8 without upgrading the database', async t => {
-  const f = await fixture(t), db = new DatabaseSync(f.database);
-  t.after(() => db.close());
-  for (const version of [6, 7, 8]) {
-    db.exec(`PRAGMA user_version=${version}`);
-    assert.equal(inspectCleanup(db, f.manifest).replayed, false);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, version);
+test('cleanup inspection supports authentic schema 6, 7, 8 and 9 without upgrading', async t => {
+  for (const version of [6, 7, 8, 9]) {
+    const f = await fixture(t), db = new DatabaseSync(f.database);
+    try {
+      legacyFixture(db, version);
+      assert.equal(inspectCleanup(db, f.manifest).replayed, false);
+      assert.equal(db.prepare('PRAGMA user_version').get().user_version, version);
+    } finally { db.close(); }
   }
 });
 
@@ -245,4 +273,64 @@ test('retained project target provenance prevents removing its project topic', a
   db.prepare("INSERT INTO message_targets(message_id,target_type,target_id) VALUES (?, 'project', 'test-project')").run(kept.id);
   const manifest = { ...f.manifest, messages: [] };
   assert.throws(() => inspectCleanup(db, manifest), /retained message targets/);
+});
+
+const preservedTables = ['sessions', 'messages', 'topics', 'hosts', 'memberships', 'message_targets', 'deliveries', 'board_entries', 'board_versions', 'session_registrations', 'retired_operations'];
+function snapshot(database) { return Object.fromEntries(preservedTables.map(table => [table, query(database, `SELECT * FROM ${table}`)])); }
+
+test('schema9 ordinary cleanup preserves gone shared sources and all their renamed history', async t => {
+  const f = await fixture(t, false, true);
+  const before = snapshot(f.database);
+  await apply(f);
+  const after = snapshot(f.database);
+  const id = f.shared.source.id;
+  assert.deepEqual(after.sessions.find(row => row.id === id), before.sessions.find(row => row.id === id));
+  for (const table of ['messages', 'message_targets', 'deliveries', 'board_entries', 'board_versions']) {
+    const selected = table === 'board_entries' || table === 'board_versions'
+      ? rows => rows.filter(row => row.key === 'shared-board')
+      : rows => rows.filter(row => [f.shared.authored.id, f.shared.received.id].includes(row.message_id ?? row.id));
+    assert.deepEqual(selected(after[table]), selected(before[table]), table);
+  }
+  for (const table of ['memberships', 'session_registrations']) assert.deepEqual(after[table].filter(row => row.session_id === id), before[table].filter(row => row.session_id === id), table);
+  assert.deepEqual(after.topics, before.topics);
+  assert.deepEqual(after.hosts, before.hosts);
+});
+
+test('schema9 shared sessions, authors, recipients and renamed board history reject dry-run and apply before backup', async t => {
+  const f = await fixture(t, false, true);
+  const empty = { ...f.manifest, sessions: [], messages: [], topics: [], hosts: [], boards: [] };
+  const selections = [
+    [{ sessions: [f.shared.source.id] }, /shared-source cleanup/],
+    [{ messages: [f.shared.authored.id] }, /shared or unknown author/],
+    [{ messages: [f.shared.received.id] }, /shared or unknown recipient/],
+    [{ boards: [{ topic_id: 1, key: 'shared-board' }] }, /shared or unknown author history/],
+    [{ hosts: ['fixture'] }, /retained sessions/],
+    [{ topics: [query(f.database, "SELECT id FROM topics WHERE name='project:shared-project'")[0].id] }, /retained session/],
+  ];
+  const before = snapshot(f.database);
+  for (const [selection, error] of selections) {
+    const manifest = { ...empty, ...selection };
+    await assert.rejects(cleanupTestData({ ...f, manifest }), error);
+    await assert.rejects(cleanupTestData({ ...f, manifest: { ...manifest, expected_sha256: 'a'.repeat(64) }, apply: true, hubStopped: true }), error);
+    assert.deepEqual(snapshot(f.database), before);
+    await assert.rejects(stat(f.backupPath), { code: 'ENOENT' });
+  }
+});
+
+test('schema9 unknown message and board provenance fails closed without changes', async t => {
+  for (const mode of ['message-author', 'message-recipient', 'board-author', 'board-version']) {
+    const f = await fixture(t), db = new DatabaseSync(f.database);
+    if (mode === 'message-author') db.exec("UPDATE messages SET from_session='missing-author'");
+    // Model an imported/corrupt provenance row; normal writes enforce this foreign key.
+    if (mode === 'message-recipient') db.exec("PRAGMA foreign_keys=OFF; UPDATE deliveries SET session_id='missing-recipient'; PRAGMA foreign_keys=ON");
+    if (mode === 'board-author') db.exec('UPDATE board_versions SET author_session=NULL');
+    if (mode === 'board-version') db.exec('DELETE FROM board_versions');
+    db.close();
+    const before = snapshot(f.database);
+    const refusal = mode === 'message-recipient' ? /database has foreign-key violations/ : /unknown author|current author provenance/;
+    await assert.rejects(cleanupTestData(f), refusal);
+    await assert.rejects(cleanupTestData({ ...f, manifest: { ...f.manifest, expected_sha256: 'a'.repeat(64) }, apply: true, hubStopped: true }), refusal);
+    assert.deepEqual(snapshot(f.database), before);
+    await assert.rejects(stat(f.backupPath), { code: 'ENOENT' });
+  }
 });

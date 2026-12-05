@@ -12,7 +12,9 @@ export class FixtureRpcTrace {
   private nextId = 1;
   private dropped = 0;
   private readonly started: number;
-  constructor(private readonly now: () => number = () => performance.now()) { this.started = now(); }
+  constructor(private readonly now: () => number = () => performance.now(), origin?: number) {
+    this.started = origin ?? now();
+  }
   begin(lane: Event["lane"], method: string): (failure?: { error: unknown }) => void {
     const started = this.now(); const trace_id = this.nextId++;
     const safeMethod = methods.has(method) ? method : "other";

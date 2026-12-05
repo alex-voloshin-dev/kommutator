@@ -57,6 +57,33 @@ async function start() {
 function result(value: unknown): unknown { return z.object({ result: z.unknown() }).parse(value).result; }
 
 describe("hub WebSocket and authenticated SSE integration", () => {
+  it("withholds shared-recipient notifications after capability removal and recovers them after negotiation", async () => {
+    const hub = await start();
+    const client = await hub.connect();
+    const hello = { host: "desktop", protocol_version: 1, agentd_version: "test" };
+    await client.request("hello", { ...hello, capabilities: ["shared-desktop-source-v1"] });
+    const source = Results["session.shared.upsert"].parse(result(await client.request("session.shared.upsert", {
+      op: "register", reg_id: "transport-shared-register", session: {
+        host: "desktop", name: "shared-desktop", vendor: "other", identity_scope: "shared-source",
+        source_kind: "claude-desktop", project_key: "one", wake: "off", capability: "none",
+      },
+    }))).session;
+    const cli = Results["session.upsert"].parse(result(await client.request("session.upsert", {
+      op: "register", reg_id: "transport-ordinary-register", session: { host: "desktop", name: "cli", vendor: "other" },
+    }))).session;
+    await client.request("hello", hello);
+    await client.request("message.send", { session_id: cli.id, idempotency_key: "transport-shared-message",
+      message: { from: "", to: [source.handle], body: "retained", origin: "human", force_wake: true } });
+    // Replies and notifications share this ordered WebSocket, so the reply is a barrier.
+    expect(client.deliveries).toEqual([]);
+    expect(hub.db.prepare("SELECT state, wake FROM deliveries WHERE session_id = ?").get(source.id)).toEqual({ state: "unread", wake: 0 });
+    await client.request("hello", { ...hello, capabilities: ["shared-desktop-source-v1"] });
+    await client.request("deliveries.resync", { acked: { [source.id]: 0 } });
+    expect(client.deliveries).toHaveLength(1);
+    expect(client.deliveries[0]).toMatchObject({ session_id: source.id, wake: false });
+    expect(hub.db.prepare("SELECT state FROM deliveries WHERE session_id = ?").get(source.id)).toEqual({ state: "unread" });
+  });
+
   it("keeps browser Basic auth for HTTP but rejects it for WebSocket upgrades from any origin", async () => {
     const hub = await start();
     const authorization = `Basic ${Buffer.from(`dashboard:${KEY}`).toString("base64")}`;
