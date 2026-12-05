@@ -1889,3 +1889,16 @@ remain unexplained. This is diagnostic preparation, not native support or produc
 See [feasibility](../docs/sdlc/desktop-platform-clients/native-feasibility.md),
 [qualification](../docs/sdlc/desktop-platform-clients/probe-qualification.md) and
 [evidence](evidence/2026-12-03-native-desktop-preflight.json).
+
+
+## 2026-12-04 — user-reported Claude Code and Chat shared-extension probe
+
+Six pasted probe0.1.0 results show Code A/B/A ordinals1/2/3 and Chat A/B/A4/5/6 on the
+same instance, win32/x64, Node24.23.0, MCP2025-11-25. Code had object-shaped params._meta
+without allowlisted identity fields; Chat had no object-shaped params._meta. The probe
+does not distinguish missing/null/scalar/array in that result. Current app build and
+execution timestamps were not supplied. No independent wire capture or per-chat authority
+was established. The generated explanation naming remote-devices is not attribution evidence.
+The documented Code-owned stdio/hook route remains a distinct untested alternative.
+See [normalized evidence](evidence/2026-12-04-claude-desktop-authority.json) and
+[research](../docs/sdlc/desktop-platform-clients/research-brief.md).

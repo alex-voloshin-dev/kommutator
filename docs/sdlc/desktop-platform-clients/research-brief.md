@@ -3,8 +3,15 @@ type: research-brief
 feature: desktop-platform-clients
 status: draft
 review_decision: proceed
-date: 2026-12-02
+date: 2026-12-04
 sources:
+  - "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports"
+  - "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization"
+  - "https://apps.extensions.modelcontextprotocol.io/api/documents/overview.html"
+  - "../../../spikes/evidence/2026-12-04-claude-desktop-authority.json"
+  - "https://code.claude.com/docs/en/desktop#shared-configuration"
+  - "https://code.claude.com/docs/en/env-vars"
+  - "https://code.claude.com/docs/en/hooks"
   - "../../../packages/agentd/src/process.ts"
   - "../../../packages/agentd/src/ipc.ts"
   - "../../../packages/cli/src/codex.ts"
@@ -44,7 +51,9 @@ At the research phase no PRD or technical design existed. The user subsequently 
 detailed architecture; [the PRD](prd.md) now records requirements. Proposed platform order, CPU targets,
 installation choices and fallback product modes below remain discussion decisions.
 Evidence date is December 2, 2026; exact app builds and execution modes must be recorded
-before capability claims. No native macOS or Windows execution was performed here.
+before capability claims. No native execution was performed in the initial December 2 research. Subsequent Windows
+synthetic tests and user-reported December 4 application calls are recorded below; macOS
+remains untested.
 
 ## Recommendation
 
@@ -205,3 +214,88 @@ mailboxes as a requirement; no cloud gateway or idle wake in the first milestone
 requirements/security design follow the feasibility probes. Do not estimate dates or claim
 support until those probes pass. Existing Linux regressions, 140/90-ms hook timers,
 replay/CAS/receipt guarantees, private credentials and single-subnet policy remain intact.
+
+
+## December 4 follow-up — observed shared extension versus Code-owned MCP
+
+The user supplied six complete diagnostic outputs and clarified the UI modes: Code A/B/A
+calls 1/2/3, then Chat A/B/A calls 4/5/6. All report one probe instance, win32/x64, Node
+24.23.0 and MCP 2025-11-25. These are user-reported observations, not independently captured
+wire frames; execution timestamps and refreshed app builds were not supplied.
+[Normalized evidence](../../../spikes/evidence/2026-12-04-claude-desktop-authority.json).
+
+Code calls had object-shaped `params._meta` without any allowlisted identity field. Chat
+calls did not have object-shaped `params._meta`. The probe cannot distinguish absent/null/
+primitive/array metadata in the latter case, or inspect unknown fields in the former.
+The earlier conversational shorthand “no metadata” was too strong. Same instance and
+counters support a shared observer across all four reported conversations, not per-chat
+ownership. Model prose attributing this to `remote-devices` does not establish the routing
+mechanism or a component that removed metadata. Source: [probe projection](../../../spikes/native-desktop-probe/server.mjs).
+
+### Code has a separate documented route worth testing
+
+The Desktop reference distinguishes shared Chat-app MCP configuration from Code's
+`~/.claude.json`/project `.mcp.json` and shared Code hooks/settings. The documented
+`CLAUDE_CODE_SESSION_ID` exists in stdio MCP children, but remains the spawn-time value;
+`--continue` or interactive resume can leave it different from the current conversation.
+Hook input supplies `session_id`; it is not automatically bound to a shared MCP request.
+[Desktop configuration](https://code.claude.com/docs/en/desktop#shared-configuration),
+[environment contract](https://code.claude.com/docs/en/env-vars),
+[hook input](https://code.claude.com/docs/en/hooks#common-input-fields).
+
+Recommendation: test a separately named **Code-owned project stdio MCP**, without routing
+through the installed Chat extension. Use two disposable local Code conversations in the
+same synthetic project. Correlate allowlisted startup environment and lifecycle-hook IDs
+with an experiment-local HMAC key, process birth and ancestry. No environment dump, raw
+conversation IDs, transcripts, prompts or hub key should be collected. The old metadata
+probe alone cannot perform this correlation and must not be silently repurposed.
+
+The gate requires distinct owners across A/B, correct A/B/A attribution, and correct
+retirement/rebinding after clear/resume/reload/close; stale or conflicting state must fail
+closed. Separate process instances alone are insufficient. A key shared for this experiment
+is a new private-state surface requiring reviewed handling and cleanup. Run native Windows
+and WSL as distinct cells. Windows process primitives remain separately unqualified.
+Do not activate the production plugin or register synthetic owners on the working hub.
+
+### Chat remains an authority gap
+
+For the observed shared Chat extension, no usable per-conversation binding was established.
+Changing the MCP process's environment, inventing an ID in model arguments, using the most
+recent hook, transport session, or account identity cannot distinguish concurrent callers
+on this shared route. The app-specific contract must bind each request to the intended chat.
+This conclusion is bounded to the observed route, not a proof of impossibility in all APIs.
+A user-selected installation mailbox or manually carried capability would change the product
+and threat model; neither is an automatic fallback for existing session-addressed tools.
+
+Prioritize the Code-owned diagnostic route, then ask the vendor for a supported Chat
+conversation/lifecycle contract. Keep ordinary Chat session-addressed support unqualified
+until such a contract and negative tests exist. No production implementation or change to
+existing authority, receipts, queue state or service configuration follows from this research.
+
+
+### Chat alternative for discussion: a user-operated panel
+
+HTTP transport and OAuth do not fill the conversation gap: an MCP transport session
+identifies a client/server interaction, while authorization grants resource-owner access.
+Neither specification promises one authenticated Claude conversation per connection.
+[Transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports),
+[authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization).
+
+[MCP Apps](https://apps.extensions.modelcontextprotocol.io/api/documents/overview.html)
+provides a possible user-interface route. A human-operated panel with an explicitly delegated
+seat is an alternative product, not an automatically identified Claude session. A protected
+view capability would require its own scoping, consent, revocation, replay and multi-view
+isolation design. App-only visibility alone is not authorization; a credential in model
+arguments remains copyable. This alternative must not silently become a shared mailbox.
+
+Before designing that panel, inspect only the negotiated UI-capability boolean/version and
+metadata presence/type in a separately reviewed probe revision. The current observer does
+not expose initialization capabilities; no MCP App rendering, per-view isolation or Chat
+support is established by the six tool results. A synthetic view test, if supported, should
+use ephemeral counters and explicit human clicks, with no hub credential or real messages.
+
+The vendor question is precise: does a local Chat extension receive a documented trusted
+per-call conversation/root identifier, with lifecycle/retirement, fork semantics and project
+binding? Do not infer this from window titles, request ordinals, account login, transport
+sessions or private app storage. This research recommends the Code-owned probe first;
+any Chat panel remains a separate proposal requiring discussion and security design.

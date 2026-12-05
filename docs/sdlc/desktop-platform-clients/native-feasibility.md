@@ -148,7 +148,7 @@ After authority is established, a separate native implementation/qualification s
 singleton launch, process birth, private IPC, parent exit, concurrent Claude/Codex clients
 and Windows plus two WSL distributions. This inventory cannot satisfy that gate.
 
-## Current result
+## Result at December 3 preparation
 
 T01 has a selected first machine/application and authorization for preparation. The user
 reported installation/sign-in, and the running binary was independently inventoried.
@@ -183,3 +183,19 @@ or a failed Windows primitive result. No policy bypass or host restart was attem
 See the [qualification record](probe-qualification.md) for review and preserved failures.
 The Friday instructions are prepared separately in Windows Downloads as
 `Kommutator-desktop-probe-Friday.txt`; neither app's MCP configuration was changed.
+
+
+## December 4 user-run application results
+
+The user supplied Code A/B/A and Chat A/B/A results: one shared probe instance,
+ordinals 1–6, Windows x64, Node 24.23.0 and protocol 2025-11-25. Code had object-shaped
+`params._meta` without allowlisted IDs; Chat did not have object-shaped `params._meta`.
+The latter does not distinguish omission/null/scalar/array. These are user-reported tool
+results, not direct wire capture; the application's current build was not re-inventoried.
+
+This establishes successful diagnostic tool calls on the reported surfaces and evidence
+of a shared extension process. It does not establish per-chat authority or the mechanism
+called `remote-devices` in generated prose. Application testing is no longer wholly pending;
+the independent Code-owned MCP/hook path and project/lifecycle qualification remain pending.
+See [evidence](../../../spikes/evidence/2026-12-04-claude-desktop-authority.json) and
+[research follow-up](research-brief.md#december-4-follow-up--observed-shared-extension-versus-code-owned-mcp).
