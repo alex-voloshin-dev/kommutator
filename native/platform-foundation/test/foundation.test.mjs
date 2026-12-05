@@ -196,10 +196,37 @@ if (process.platform !== 'win32') {
       assert.equal(existsSync(leaf), existed);
     }
   });
-  test('Windows process access denial is unknown, not dead', () => {
-    const system = openProcess(4);
-    try { assert.deepEqual(system.snapshot(), { state: 'unknown', birth: null }); }
-    finally { system.close(); }
+  test('Windows process access denial is unknown, not dead', { timeout: 15_000 }, async t => {
+    const script = readFileSync(new URL('./denied-process.ps1', import.meta.url), 'utf8');
+    const env = { ...process.env };
+    // Do not inherit pwsh's module paths into Windows PowerShell's Add-Type.
+    for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
+    const holder = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      env, stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    holder.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-8192); });
+    const exited = once(holder, 'exit');
+    t.after(async () => {
+      if (holder.exitCode === null && holder.signalCode === null) holder.kill('SIGKILL');
+      await exited;
+    });
+    const lines = createInterface({ input: holder.stdout });
+    t.after(() => lines.close());
+    const [line] = await Promise.race([
+      once(lines, 'line'),
+      exited.then(() => { throw new Error(`Denied-process fixture exited before readiness: ${stderr}`); }),
+    ]);
+    const pid = Number(line);
+    assert.equal(pid, holder.pid, 'fixture must report its own live process');
+    const denied = openProcess(pid);
+    try {
+      assert.deepEqual(denied.snapshot(), { state: 'unknown', birth: null });
+      assert.deepEqual(denied.snapshot(), { state: 'unknown', birth: null });
+      holder.stdin.end('exit\n');
+      const [code] = await exited;
+      assert.equal(code, 0, stderr);
+    } finally { denied.close(); }
   });
   test('Windows rejects a junction parent and denies lock file replacement while held', t => {
     const directory = privateDirectory(t);

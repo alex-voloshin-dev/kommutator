@@ -118,3 +118,31 @@ lease before failing. Capacity coverage also runs on Windows through batched ACL
 Independent QA approved the fixture diff and observed 15/15 Linux tests. External review
 approved with no findings. C++ implementation remains unchanged. Hosted target re-execution
 is still required; these local fixture checks do not certify the Windows addon.
+
+### Isolated sanitizer checks and second native attempt
+
+GCC 13 UBSan (`halt_on_error`) and ASan with leak detection disabled each built the addon
+and passed 15/15 Linux tests in separate private copies, without changing worktree dist.
+LeakSanitizer-enabled execution failed 14/15 with a 24-byte OpenSSL compression allocation;
+an empty pinned Node process without the addon reproduced the same allocation report.
+Leak qualification is therefore not green; the demonstrated host baseline is retained.
+These are Linux diagnostics, not target-platform or production acceptance.
+
+On `ba8bc1bbd5a863552d20f50e9424a947a351b7fd`, native branch run 47459024228 passed
+macOS ARM64 and Linux x64. Windows lease cases passed, but the PID-4 denial assumption
+failed: that runner returned a live System-process witness with an exact birth instead of
+unknown. A privileged runner can observe this process; a controlled denied-process fixture
+is required before claiming the negative boundary. The check was not relaxed to accept
+arbitrary outcomes or silently skipped.
+
+### Controlled Windows denied-process fixture
+
+The PID-4 assumption was replaced by a disposable process that sets only its own protected
+process DACL to deny query/synchronize opens, verifies `ERROR_ACCESS_DENIED` through a new
+handle before readiness, then waits for stdin shutdown. The parent verifies the reported
+PID, strictly requires two `unknown/null` observations and retains its spawn handle for
+bounded cleanup. Independent security and external review approved without findings.
+A local Windows parent independently observed access-denied and clean child exit; the
+ordinary Windows token differed from the privileged CI runner. Linux focused tests remained
+15/15. The fixture does not change execution policy, privileges or persistent ACLs.
+Fresh hosted Windows execution remains the final check of this correction.
