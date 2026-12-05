@@ -4,7 +4,15 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "exports": { ".": { "types": "./index.d.ts", "import": "./index.mjs" } },
-  "scripts": { "build": "node build.mjs", "test": "node --test test/foundation.test.mjs" },
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.mjs" },
+    "./profiles": { "types": "./dist/profiles.d.ts", "import": "./dist/profiles.js" }
+  },
+  "scripts": {
+    "build": "node build.mjs && node build-facade.mjs",
+    "typecheck": "node build-facade.mjs --noEmit",
+    "test": "node --test test/foundation.test.mjs test/profiles.test.mjs",
+    "test:target": "node --test test/profiles-target.test.mjs"
+  },
   "engines": { "node": "26.13.0" }
 }

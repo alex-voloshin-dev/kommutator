@@ -54,10 +54,11 @@ commit/dirty state, runtime and compiler paths/hashes/versions, actual OS/archit
 pinned Node hash and instrumented binary hashes. Full environments, keys and user state
 are not collected. CI uploads only top-level logs/manifest, not faulty binaries.
 
-The [first hosted run](../../../docs/sdlc/native-memory-diagnostics/first-target-run.md)
-passed the Windows address-error gate but failed macOS compilation before its controls.
-The driver correction remains a source candidate pending review and target execution.
-Existing native qualifications and retained failures are neither replaced nor explained
-by this lane. Compiler discovery preserves the selected driver spelling for execution;
-the resolved binary path and hash are recorded separately because alias names can select
-different compiler modes.
+The [hosted observations](../../../docs/sdlc/native-memory-diagnostics/first-target-run.md)
+preserve Windows successes, macOS SDK compile failures, and the later descendant
+preload failure. The SDK wrapper correction passed compilation; the independently
+observed explicit child preload remedy is now a diagnostic-only source candidate.
+Existing native qualifications and failures are neither replaced nor explained by this
+lane. Compiler alias spelling and resolved binary identity are retained separately.
+
+The linked addon includes the real N03 `profiles.cc` implementation (and Windows bcrypt linkage) because foundation initialization exports profiles. Unix builds hide internal symbols while preserving explicit NAPI entrypoints. This lane still executes the N02 foundation fixtures only; linking N03 is not N03 ASan behavior qualification. Profile ASan fixtures remain a separate gate.

@@ -118,8 +118,9 @@ try {
     report.runtime = { path: runtime, sha256: hash(runtime) };
     for (const [name, source, addon] of [['foundation', 'src/foundation.cc', true], ['canary', 'canary.cc', true], ['denial-harness', 'test/denial-harness.cc', false]]) {
       run(`build-${name}`, compiler, [...flags, ...(addon ? ['/LD'] : []), join(root, source),
-        `/Fo${join(dist, `${name}.obj`)}`, `/Fd${join(dist, `${name}-compiler.pdb`)}`, '/link', '/INCREMENTAL:NO', `/PDB:${join(dist, `${name}-link.pdb`)}`,
-        `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib'], process.env, 120_000);
+        ...(name === 'foundation' ? [join(root, 'src/profiles.cc')] : []),
+        `/Fo${dist}\\`, `/Fd${join(dist, `${name}-compiler.pdb`)}`, '/link', '/INCREMENTAL:NO', `/PDB:${join(dist, `${name}-link.pdb`)}`,
+        `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib', ...(name === 'foundation' ? ['bcrypt.lib'] : [])], process.env, 120_000);
     }
   } else {
     const invocation = darwinCompilerInvocation();
@@ -167,11 +168,11 @@ try {
     // Child environment only; no signing, SIP or system environment changes.
     env.DYLD_INSERT_LIBRARIES = runtime;
     flags = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-g', '-O1', '-fno-omit-frame-pointer',
-      '-fsanitize=address', '-fPIC', '-DNAPI_VERSION=8', '-I', headers, '-bundle', '-undefined', 'dynamic_lookup'];
+      '-fsanitize=address', '-fPIC', '-fvisibility=hidden', '-DNAPI_VERSION=8', '-I', headers, '-bundle', '-undefined', 'dynamic_lookup'];
     report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
     for (const [name, source] of [['foundation', 'src/foundation.cc'], ['canary', 'canary.cc']]) {
-      compile(`build-${name}`, [...flags, join(root, source), '-o', join(dist, `${name}.node`)], 120_000);
+      compile(`build-${name}`, [...flags, join(root, source), ...(name === 'foundation' ? [join(root, 'src/profiles.cc')] : []), '-o', join(dist, `${name}.node`)], 120_000);
     }
   }
   report.compiler = { ...compilerInfo, flags };

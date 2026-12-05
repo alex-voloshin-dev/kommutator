@@ -32,15 +32,75 @@ created with that explicit DACL. Regular lock files must have one link. No unlin
 recovery, chmod/ACL repair or fallback socket occurs. Fixed diagnostic codes do not expose
 paths or process details.
 
-This is **not** the complete profile/file-security contract. Same-account hostile path
-replacement is outside the current trust boundary; Windows ancestor ACL hardening, POSIX
-extended ACLs, filesystem identity across reboot, atomic configuration writes, crash
-persistence, private IPC/peer authentication and native detached launch remain separate work.
+These N02 primitives are **not** the complete profile/file-security contract. The separate
+dormant N03 facade below adds verified profiles and record publication; its stricter checks
+do not silently change N02 admission or production Linux behavior. Same-account hostile path
+replacement is outside the trust boundary. Filesystem identity across reboot, target crash
+persistence, private IPC/peer authentication and native detached launch require separate evidence.
 The held lock only excludes participating users of this file: it does not fence legacy
 binaries or arbitrary database writers. Birth formats are not comparable with old macOS
 `ps-utc-v1` records; any production adoption requires an explicit migration contract.
 
-## Developer build and tests
+## Dormant N03 profiles and private records
+
+The separate `./profiles` entrypoint exports `platformServices`, a TypeScript facade over
+native tagged directory objects. Production code does not import it. Callers supply an
+explicit absolute directory and `existing` or `fresh` mode; directories are never created,
+migrated or selected implicitly. Fresh requires an empty private directory and serializes
+descriptor initialization. Existing preserves a valid host, including a migrated host without
+a random suffix. Missing/corrupt legacy descriptors require separate migration/recovery work.
+
+`profile.openVerified` returns `initialized`, `opened`, `busy`, `conflict` or `uncertain`.
+Only initialized means this call completed the platform flush/postcheck protocol. Uncertain
+returns an attempted revision and no profile handle. Explicit `inspectInitialization` reports
+an observation with durability unknown; it does not retry or authorize activation.
+
+`files.readPrivate` and `replaceCAS` take the persistent writer lease internally and may
+return busy. Keys are bounded namespace/key pairs, never arbitrary filenames. Records contain
+at most 1 MiB of bytes in a versioned random-revision envelope; identical payload rewrites
+get a new revision. Expected-null publication never overwrites an existing record. Native
+descriptor parsing independently validates the exact fields and scope; the facade also uses
+the reserved N01 schema. No arbitrary JS callback or parser decides native file authority.
+
+N03 retains/rechecks parent identities, owner/ACL/mode, no-follow/single-link and local-storage
+checks. Initial storage is ext4/XFS, local APFS or local fixed NTFS only; unknown capabilities
+fail closed. Windows and WSL cannot share mutable state through UNC/DrvFs. N02 and N03
+share the 64-lease addon budget and daemon lock; all leases survive profile-handle closure
+until individually closed. Native methods remain synchronous and are not hook-safe.
+
+The [reviewed design](../../docs/sdlc/native-private-profiles/tech-design.md) specifies the
+complete publication/uncertainty contract. Crash remnants are never automatically deleted.
+There is no multi-record transaction, grant authorization, IPC, migration, daemon activation,
+first-WebSocket host preflight or host reservation. A default macOS chain with deny-only ACLs
+may be refused by the conservative policy; native default-chain execution is a release gate.
+
+Build the protocol workspace first, then the standalone native package using the repository's
+pinned dependency installation and toolchain:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm -r build
+pnpm --dir native/platform-foundation build
+pnpm --dir native/platform-foundation typecheck
+pnpm --dir native/platform-foundation test
+```
+
+Native build produces `foundation.node` and a **separate unshipped** `foundation-test.node`
+with fault/barrier controls. The production addon has no fault controls. Tests use temporary
+private directories and their own child processes. The target-only fixtures require an
+externally provisioned other-account directory and nonlocal/shared mount; absence fails the
+target gate rather than reporting qualification:
+
+```sh
+KOM_PROFILE_OTHER_PRINCIPAL_DIRECTORY=<fixture> \
+KOM_PROFILE_NONLOCAL_DIRECTORY=<fixture> \
+pnpm --dir native/platform-foundation test:target
+```
+
+Those fixtures are read-only and never create accounts, repair permissions or change mounts.
+Linux control results do not qualify Windows/macOS or the unexecuted second-account gates.
+
+## Native compiler inputs
 
 Use pinned Node 26.13.0. A C++17 compiler and verified matching Node headers are required
 on the build machine only. There is no install script and no new npm dependency.

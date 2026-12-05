@@ -1,0 +1,46 @@
+{
+  "commit": "0d8c41ce8984123f506d5e091dc521841b3e6731",
+  "run": "https://github.com/alex-voloshin-dev/kommutator/actions/runs/47546409171",
+  "job": 145755898789,
+  "observations": [
+    {
+      "requestedEntries": [
+        "everyone allow read"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:12 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-P26vOA\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C allow list"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete,read"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:12 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-P26vOA\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny list,delete"
+    },
+    {
+      "requestedEntries": [
+        "user:root deny delete"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:12 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-P26vOA\n 0: FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000 deny delete"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete",
+        "everyone allow read"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:12 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-P26vOA\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete\n 1: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C allow list"
+    },
+    {
+      "requestedEntries": [
+        "everyone allow read",
+        "everyone deny delete"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:12 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-P26vOA\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete\n 1: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C allow list"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete",
+        "everyone deny delete"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:12 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-P26vOA\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete"
+    }
+  ]
+}

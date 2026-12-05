@@ -909,6 +909,65 @@ framing/backpressure, 256 connections and 64 pending native operations. Linux's 
 transport is not silently replaced. CLI conversation identity remains mandatory; shared mode
 is never a fallback for absent, stale or ambiguous Claude/Codex facts.
 
+**N03 private-record recovery amendment (2026-12-04; dormant).** The independently
+reviewed [private-profile design](sdlc/native-private-profiles/tech-design.md) defines
+opaque held-directory operations, not active agentd integration. Records use a binary
+`KOMREC01` envelope, fresh random 128-bit revision, unsigned big-endian 32-bit payload
+length and at most 1 MiB of payload. Descriptor payload remains exactly N01
+`native-profile-v1`. Validated namespace/key pairs map injectively to fixed flat filenames;
+descriptor and lock leaves are reserved. A copied revision or descriptor grants no authority.
+
+Nonblocking persistent writer ownership serializes bounded reads and CAS publication.
+Readers return busy when ownership is held; they retain no file handle after release.
+Strict private owner/ACL/mode, single-link and held-parent identity checks apply throughout.
+Create-if-absent uses exclusive native rename (Linux `RENAME_NOREPLACE`, macOS
+`RENAME_EXCL`, Windows nonreplacing move); no linkat/overwrite fallback. Replacements
+require expected revision, private temp write/flush, native atomic publication and platform
+postchecks. Windows `LockFileEx` uses exclusive nonblocking offset 0, length 1 for each
+purpose's fixed lock file; daemon ownership interoperates with N02. Locks are never unlinked.
+
+Proven prepublication mismatch is conflict and unavailable ownership is busy. Ambiguous
+publication or failed post-publication flush/revalidation returns uncertain with the attempted
+revision and releases all leases/handles; no automatic retry or reread converts it to success.
+A later read can observe that revision but cannot prove crash durability or prior noncommit.
+Temp evidence is retained on ambiguity; startup does not scan, repair or prune it. No record
+deletion, multi-record transaction or rollback-detection guarantee is introduced. Higher
+layers retain logical operation identity and own recovery without replaying hub work.
+
+Fresh initialization owns bootstrap then writer; absence/emptiness checks and descriptor
+publication share that writer section. Generic access requires a valid bound descriptor.
+Fresh refuses legacy state and reuses a validated winning descriptor; existing mode never
+reseeds a missing/corrupt descriptor and preserves migrated Ident hosts. Prefix normalization
+strips leading nonalphanumeric characters, bounds length and validates FreshNativeHostId
+before publication. Only this call's completed flush/postchecks yield initialized; opened
+means an existing descriptor was observed valid. Uncertain initialization returns no profile
+handle. Explicit inspectInitialization returns same/other/missing observations with durability
+unknown, never initialized or an implicit mutation. Legacy descriptor migration remains
+separate N06 design work; no production configuration is adopted by this foundation.
+
+Initial storage policy permits ext4/XFS, local APFS and local fixed NTFS only, rejecting
+unknown/network/shared storage and unsafe links/ACLs. Native fixtures must verify actual
+default profile chains, including macOS deny-only ancestor ACL compatibility; conservative
+refusal is not evidence of usability. Linux control success does not qualify Windows/macOS,
+authorize first-WebSocket setup, reserve a host ID, or close native/vendor/reboot gates.
+
+**N03 ancestor ACL amendment (2026-12-04; dormant).** The independently reviewed
+[narrow ancestor policy](sdlc/native-safe-acl/tech-design.md) supersedes blanket ancestor
+ACL refusal only for two exact forms. Linux ancestors may carry a bounded version-2 default
+ACL (at most 4,096 bytes/64 entries), ordered unique base/named entries with valid qualifiers,
+root/current-UID named users only, no named groups, no base group/other write, and a mask
+when named entries exist. Extended current-access ACLs remain refused. Darwin ancestors may
+carry exactly one everyone deny-delete ACE, exact full permission mask, zero entry/ACL flags,
+verified by bounded public serialization equality to a freshly constructed reference.
+Unknown forms, malformed bytes and query failures refuse. Final directories and every
+record/descriptor/lock/temp remain strict: no extended/default ACL on Linux and no nonempty
+ACL on Darwin. Every selected child is independently verified; inheritance never authorizes
+it, and no ACL repair occurs. Revalidation/publication retain the same policy. Existing
+ownership, mode, filesystem, CAS, uncertainty and Windows contracts remain unchanged.
+Unknown-bit tests must prove successful public mutation, changed serialized bytes and
+classifier refusal; OS refusal to construct a fixture is not classifier evidence. Actual
+home-chain and second-account gates remain required; design approval is not qualification.
+
 **Provisioning and activation.** Stage verified immutable payloads outside vendor caches.
 Integrity hashes require a pinned trusted manifest or reviewed publisher identity; another
 publisher's valid signature is insufficient. Ordinary hooks/reconnect never download or
