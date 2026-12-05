@@ -1,6 +1,7 @@
 # Native client contract reservation — review round 2
 
-Source verdict: approve. Full hosted qualification pending; the local full gate is failed.
+Source verdict: approve. Independent QA and full hosted qualification passed on
+`be32acb4f3b0531df3a87087c152c28e1324855f`; the earlier local full gate remains failed.
 
 Independent correctness/API, security and external review examined N01's separate
 experimental protocol subpath and the DESIGN/PROTOCOL amendment. The first correctness

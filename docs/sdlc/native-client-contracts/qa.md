@@ -52,3 +52,14 @@ reconnect/migration state machines, replay behavior, native Windows/macOS execut
 real desktop shared-source integration remain implementation and acceptance gates.
 Full hosted qualification and packaging remain parent-owned; focused protocol success
 does not replace them.
+
+## Full hosted qualification follow-up
+
+On source head `be32acb4f3b0531df3a87087c152c28e1324855f`, branch
+[47461606860](https://github.com/alex-voloshin-dev/kommutator/actions/runs/47461606860)
+and PR [47461636833](https://github.com/alex-voloshin-dev/kommutator/actions/runs/47461636833)
+completed the full release-check workflow successfully. Corresponding secret scans
+47461606847 and 47461636777 passed. The develop review decision returned `proceed`
+with approved review round 2 and green hosted qualification plus independent QA.
+These results qualify the dormant N01 contract changes, not native platform/runtime
+integration. They do not establish the cause of the earlier eight local IPC failures.
