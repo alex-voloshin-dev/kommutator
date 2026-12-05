@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { lstatSync, mkdirSync, opendirSync, openSync, readSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { boundedUtf8 } from './control.mjs';
 
 const maxFiles = 64;
 const maxFileBytes = 1024 * 1024;
@@ -43,33 +44,60 @@ export function inspectReports(directory, read = false) {
 export function requireNoReports(reports) {
   if (reports.length !== 0) throw new Error('ASan reported a real-stage or descendant failure');
 }
-export async function executeStage(command, args, { cwd, env, directory, timeout = 30_000 }) {
+// Store raw bytes once; decoding individual stream chunks corrupts split UTF-8 sequences.
+export function stageCapture() {
+  const bytes = Buffer.alloc(maxFileBytes);
+  let used = 0;
+  return {
+    append(chunk) {
+      const count = Math.min(chunk.length, maxFileBytes - used);
+      chunk.copy(bytes, used, 0, count);
+      used += count;
+      return count === chunk.length;
+    },
+    finish() { return boundedUtf8(bytes.subarray(0, used), maxFileBytes); },
+  };
+}
+export async function executeStage(command, args, { cwd, env, directory, timeout = 30_000, isolatedProcessGroup = false }) {
+  if (isolatedProcessGroup && !['darwin', 'linux'].includes(process.platform)) {
+    throw new Error('Diagnostic process groups require POSIX');
+  }
   mkdirSync(directory); // Exclusive stage directory; expected canaries never share it.
   if (/["\r\n]/.test(directory)) throw new Error('Unsupported ASan report path');
   const stageEnv = { ...env, ASAN_OPTIONS: `${env.ASAN_OPTIONS ?? ''}:log_path="${join(directory, 'report')}"` };
   const started = performance.now();
-  let stdout = ''; let stderr = ''; let error = null;
-  let outBytes = 0; let errBytes = 0;
-  const child = spawn(command, args, { cwd, env: stageEnv, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
-  const stop = (reason) => { error ??= reason; child.kill('SIGKILL'); };
-  for (const [stream, key] of [[child.stdout, 'stdout'], [child.stderr, 'stderr']]) {
-    stream.on('data', chunk => {
-      if (key === 'stdout') outBytes += chunk.length; else errBytes += chunk.length;
-      if (outBytes > maxFileBytes || errBytes > maxFileBytes) { stop('ENOBUFS'); return; }
-      if (key === 'stdout') stdout += chunk.toString('utf8'); else stderr += chunk.toString('utf8');
-    });
+  let error = null;
+  const outCapture = stageCapture(); const errCapture = stageCapture();
+  const child = spawn(command, args, { cwd, env: stageEnv, shell: false, detached: isolatedProcessGroup, stdio: ['ignore', 'pipe', 'pipe'] });
+  let groupSignalled = false;
+  const stop = (reason) => {
+    error ??= reason;
+    // Only signal the group while our direct child is retained and has not exited.
+    // Never reuse its numeric PID after exit/close or repeat a group kill.
+    if (isolatedProcessGroup && !groupSignalled && child.pid &&
+        child.exitCode === null && child.signalCode === null) {
+      groupSignalled = true;
+      try { process.kill(-child.pid, 'SIGKILL'); }
+      catch (failure) { if (failure.code !== 'ESRCH') error = 'GROUP_CLEANUP'; }
+    }
+    child.kill('SIGKILL');
+  };
+  for (const [stream, capture] of [[child.stdout, outCapture], [child.stderr, errCapture]]) {
+    stream.on('data', chunk => { if (!capture.append(chunk)) stop('ENOBUFS'); });
   }
   const timer = setInterval(() => {
     if (performance.now() - started >= timeout) { stop('ETIMEDOUT'); return; }
     try { inspectReports(directory); } catch { stop('REPORT_LIMIT'); }
   }, 25);
   const result = await new Promise(resolve => {
-    child.on('error', failure => { error ??= failure.code ?? 'SPAWN_ERROR'; });
+    child.on('error', failure => { stop(failure.code ?? 'SPAWN_ERROR'); });
     child.on('close', (status, signal) => resolve({ status, signal }));
   });
   clearInterval(timer);
   if (performance.now() - started >= timeout) error ??= 'DEADLINE';
   let reports = [];
   try { reports = inspectReports(directory, true); } catch { error ??= 'REPORT_LIMIT'; }
-  return { ...result, error, stdout, stderr, reports };
+  const stdout = outCapture.finish(); const stderr = errCapture.finish();
+  if (stdout.truncated || stderr.truncated) error ??= 'CAPTURE_LIMIT';
+  return { ...result, error, stdout: stdout.text, stderr: stderr.text, reports };
 }

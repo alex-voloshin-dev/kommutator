@@ -5,6 +5,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { release, version } from 'node:os';
 import { execute, requireCanary, requireSuccess } from './control.mjs';
 import { executeStage, requireNoReports } from './stage.mjs';
+import { compilerIdentity, requireCompilerObservation, darwinCompilerInvocation, runDarwinCompiler } from './compiler.mjs';
+import { selectPreloadEnvironment } from './preload-runtime.cjs';
+import { environmentEvidence } from './preload-probe.mjs';
+import { ordinaryDriver, compilerEnvironment, sdkSnapshot } from './sdk-snapshot.mjs';
 
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(sourceRoot, '../..');
@@ -28,10 +32,10 @@ function run(label, command, args, env = process.env, timeout = 30_000, expected
   if (!expectedFailure) requireSuccess(result);
   return result;
 }
-async function stage(label, args, env, timeout = 30_000, expectedCanary = false) {
+async function stage(label, args, env, timeout = 30_000, expectedCanary = false, isolatedProcessGroup = false) {
   const stem = `${String(++sequence).padStart(2, '0')}-${label}`;
   const result = await executeStage(process.execPath, args, {
-    cwd: output, env, directory: join(output, `asan-${stem}`), timeout,
+    cwd: output, env, directory: join(output, `asan-${stem}`), timeout, isolatedProcessGroup,
   });
   writeFileSync(join(output, `${stem}.log`), `${result.stdout}\n${result.stderr}`);
   writeFileSync(join(output, `${stem}-asan.log`), result.reports.map(r => `=== ${r.name} (${r.bytes} bytes) ===\n${r.text}`).join('\n'));
@@ -68,7 +72,11 @@ try {
   collect(root);
   report.source['memory/run.mjs'] = hash(fileURLToPath(import.meta.url));
   report.source['memory/control.mjs'] = hash(join(sourceRoot, 'memory/control.mjs'));
+  report.source['memory/sdk-snapshot.mjs'] = hash(join(sourceRoot, 'memory/sdk-snapshot.mjs'));
+  report.source['memory/compiler.mjs'] = hash(join(sourceRoot, 'memory/compiler.mjs'));
   report.source['memory/stage.mjs'] = hash(join(sourceRoot, 'memory/stage.mjs'));
+  for (const name of ['preload-runtime.cjs', 'preload-entry.cjs']) report.source[`memory/${name}`] = hash(join(sourceRoot, 'memory', name));
+  report.source['memory/preload-probe.mjs'] = hash(join(sourceRoot, 'memory/preload-probe.mjs'));
   report.source['memory/child-canary.mjs'] = hash(join(sourceRoot, 'memory/child-canary.mjs'));
   report.source['workflow'] = hash(join(repo, '.github/workflows/native-memory.yml'));
   const dist = join(root, 'dist');
@@ -86,10 +94,12 @@ try {
   delete env.LSAN_OPTIONS;
   delete env.ASAN_SYMBOLIZER_PATH;
   report.asanOptions = env.ASAN_OPTIONS;
-  let compiler; let flags; let runtime;
+  let compiler; let compilerInfo; let flags; let runtime;
   if (process.platform === 'win32') {
     const located = run('compiler-path', 'where.exe', ['cl.exe']).stdout.trim().split(/\r?\n/)[0];
-    compiler = realpathSync(located);
+    compilerInfo = compilerIdentity(located);
+    compiler = compilerInfo.path;
+    report.compiler = { ...compilerInfo };
     // cl /Bv without an input reports its full version and exits nonzero by design.
     const info = run('compiler-version', compiler, ['/Bv'], process.env, 30_000, true);
     if (info.error || !/Microsoft.*C\/C\+\+|Compiler Version/.test(info.stdout + info.stderr)) throw new Error('Compiler version unavailable');
@@ -104,7 +114,7 @@ try {
     report.nodeLibrarySha256 = hash(library);
     flags = ['/nologo', '/std:c++17', '/EHsc', '/W4', '/WX', '/MD', '/Zi', '/fsanitize=address',
       '/DNAPI_VERSION=8', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX', `/I${headers}`];
-    report.compiler = { path: compiler, sha256: hash(compiler), flags };
+    report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
     for (const [name, source, addon] of [['foundation', 'src/foundation.cc', true], ['canary', 'canary.cc', true], ['denial-harness', 'test/denial-harness.cc', false]]) {
       run(`build-${name}`, compiler, [...flags, ...(addon ? ['/LD'] : []), join(root, source),
@@ -113,9 +123,45 @@ try {
         `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib', ...(name === 'foundation' ? ['bcrypt.lib'] : [])], process.env, 120_000);
     }
   } else {
-    compiler = realpathSync(run('compiler-path', 'xcrun', ['--find', 'clang++']).stdout.trim());
-    run('compiler-version', compiler, ['--version']);
-    const resources = run('compiler-resources', compiler, ['-print-resource-dir']).stdout.trim();
+    const invocation = darwinCompilerInvocation();
+    compilerInfo = compilerIdentity(run('compiler-path', invocation.command, invocation.discoveryArgs).stdout.trim());
+    compiler = compilerInfo.path;
+    report.compilerInvocation = { ...invocation, wrapper: compilerIdentity(invocation.command) };
+    const compile = (label, args, timeout = 30_000) =>
+      runDarwinCompiler(run, label, args, process.env, timeout);
+    report.compiler = { ...compilerInfo };
+    compile('compiler-version', ['--version']);
+    // Controlled observation of the first target's alias-loss hypothesis. The selected
+    // SDK wrapper must succeed; direct-driver comparisons never authorize a fallback.
+    const probe = join(root, 'compiler-header-control.cc');
+    writeFileSync(probe, '#include <atomic>\nstd::atomic<int> value{0};\n');
+    report.source['compiler-header-control.cc'] = hash(probe);
+    report.compilerEnvironment = compilerEnvironment(process.env);
+    report.ordinaryCompiler = ordinaryDriver(process.env);
+    report.sdkComparisons = sdkSnapshot({ selectedDriver: compiler, defaultDriver: report.ordinaryCompiler.path,
+      probe, isolatedCwd: output, foundationCwd: sourceRoot, env: process.env,
+      record({ label, command, args, cwd, timeout, comparison, result }) {
+        const stem = `${String(++sequence).padStart(2, '0')}-sdk-${label}`;
+        writeFileSync(join(output, `${stem}.log`), `${result.stdout}\n${result.stderr}`);
+        if (!comparison && ['sdk-path', 'sdk-version', 'sdk-build-version', 'sdk-driver'].includes(label)) {
+          (report.sdk ??= {})[label] = result.stdout.trim();
+        }
+        report.commands.push({ label: `sdk-${label}`, command, args, cwd, timeout, comparison,
+          status: result.status, signal: result.signal, error: result.error, log: `${stem}.log` });
+      },
+    });
+    if (report.sdk['sdk-driver'] !== compilerInfo.path) {
+      throw new Error('SDK compiler selection changed during discovery');
+    }
+    const comparison = run('resolved-driver-header-control', compilerInfo.resolvedPath,
+      ['-std=c++17', '-fsyntax-only', probe], process.env, 30_000, true);
+    requireCompilerObservation(comparison);
+    compile('selected-driver-header-control', ['-std=c++17', '-fsyntax-only', probe]);
+    const resources = compile('compiler-resources', ['-print-resource-dir']).stdout.trim();
+    if (!resources || resources.length > 4096 || !resources.startsWith('/') || /[\r\n\0]/.test(resources)) {
+      throw new Error('Invalid compiler resource directory');
+    }
+    report.compilerResources = { path: resources };
     runtime = join(resources, 'lib/darwin/libclang_rt.asan_osx_dynamic.dylib');
     const architectures = run('runtime-architecture', 'lipo', ['-archs', runtime]).stdout.trim().split(/\s+/);
     if (!architectures.includes('arm64')) throw new Error('ASan runtime lacks ARM64');
@@ -123,21 +169,50 @@ try {
     env.DYLD_INSERT_LIBRARIES = runtime;
     flags = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-g', '-O1', '-fno-omit-frame-pointer',
       '-fsanitize=address', '-fPIC', '-fvisibility=hidden', '-DNAPI_VERSION=8', '-I', headers, '-bundle', '-undefined', 'dynamic_lookup'];
-    report.compiler = { path: compiler, sha256: hash(compiler), flags };
+    report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
     for (const [name, source] of [['foundation', 'src/foundation.cc'], ['canary', 'canary.cc']]) {
-      run(`build-${name}`, compiler, [...flags, join(root, source), ...(name === 'foundation' ? [join(root, 'src/profiles.cc')] : []), '-o', join(dist, `${name}.node`)], process.env, 120_000);
+      compile(`build-${name}`, [...flags, join(root, source), ...(name === 'foundation' ? [join(root, 'src/profiles.cc')] : []), '-o', join(dist, `${name}.node`)], 120_000);
     }
   }
-  report.compiler = { path: compiler, sha256: hash(compiler), flags };
+  report.compiler = { ...compilerInfo, flags };
   report.runtime = { path: runtime, sha256: hash(runtime) };
   for (const name of readdirSync(dist).filter((name) => /\.(node|exe)$/.test(name))) report.binaries[name] = hash(join(dist, name));
-  await stage('empty-node-baseline', ['-e', 'process.exit(0)'], env);
+  if (process.platform === 'darwin') {
+    report.preloadInput = environmentEvidence(env);
+    report.preloadComparisons = [];
+    for (const mode of ['default', 'explicit']) {
+      const observation = await stage(`preload-${mode}`, [join(sourceRoot, 'memory/preload-probe.mjs'),
+        mode, join(dist, 'canary.node'), runtime, report.runtime.sha256], env, 30_000, true, true);
+      requireSuccess(observation);
+      const outcome = JSON.parse(observation.stdout);
+      if (outcome.mode !== mode || outcome.ready !== true) throw new Error('Invalid preload observation');
+      report.preloadComparisons.push(outcome);
+      if (mode === 'default') {
+        const diagnostic = detectionResult(observation);
+        if (!diagnostic.stderr.includes('ERROR: Interceptors are not working.')) {
+          requireCanary({ ...diagnostic, status: outcome.childStatus, signal: outcome.childSignal });
+        }
+      }
+      if (mode === 'explicit') requireCanary({ ...detectionResult(observation),
+        status: outcome.childStatus, signal: outcome.childSignal });
+    }
+  }
+  let qualificationEnv = env;
+  if (process.platform === 'darwin') {
+    const configPath = join(output, 'preload-config.private');
+    writeFileSync(configPath, JSON.stringify({ runtime, sha256: report.runtime.sha256 }), { flag: 'wx', mode: 0o600 });
+    const moduleUrl = pathToFileURL(join(sourceRoot, 'memory/preload-entry.cjs')).href;
+    qualificationEnv = selectPreloadEnvironment(env, moduleUrl, configPath);
+    report.preloader = { moduleUrl, sha256: hash(join(sourceRoot, 'memory/preload-entry.cjs')),
+      configSha256: hash(configPath), nodeOptions: qualificationEnv.NODE_OPTIONS };
+  }
+  await stage('empty-node-baseline', ['-e', 'process.exit(0)'], qualificationEnv);
   const canary = await stage('addon-detection-canary',
-    ['-e', 'require(process.argv[1]).fault()', join(dist, 'canary.node')], env, 30_000, true);
+    ['-e', 'require(process.argv[1]).fault()', join(dist, 'canary.node')], qualificationEnv, 30_000, true);
   requireCanary(detectionResult(canary));
   const descendant = await stage('descendant-detection-canary',
-    [join(sourceRoot, 'memory/child-canary.mjs'), join(dist, 'canary.node')], env, 30_000, true);
+    [join(sourceRoot, 'memory/child-canary.mjs'), join(dist, 'canary.node')], qualificationEnv, 30_000, true);
   requireSuccess(descendant); // Parent intentionally exits zero despite its child's failure.
   const childOutcome = JSON.parse(descendant.stdout);
   if (childOutcome.ready !== true) throw new Error('Descendant did not reach readiness');
@@ -148,8 +223,8 @@ try {
   if (!rejected) throw new Error('Descendant sanitizer failure escaped stage gate');
   await stage('real-addon-load-close', ['--input-type=module', '-e',
     'const {openProcess}=await import(process.argv[1]);const p=openProcess(process.pid);if(p.snapshot().state!=="alive")throw Error("witness");p.close();',
-    pathToFileURL(join(root, 'index.mjs')).href], env);
-  await stage('foundation-suite', ['--test', join(root, 'test/foundation.test.mjs')], env, 240_000);
+    pathToFileURL(join(root, 'index.mjs')).href], qualificationEnv);
+  await stage('foundation-suite', ['--test', join(root, 'test/foundation.test.mjs')], qualificationEnv, 240_000);
   report.result = 'passed';
 } catch (error) {
   report.failure = error instanceof Error ? error.message : 'Unknown diagnostic failure';
