@@ -1946,3 +1946,23 @@ See [qualification and limits](../docs/sdlc/native-safe-acl/qualification.md). T
 local1130/2 CLI failures are preserved separately, without causal attribution. These are
 dormant foundation observations, not production activation, N03 ASan behavior, actual
 second-account isolation or vendor/client/reboot qualification. No release was performed.
+
+### 2026-12-05 — native foundation address-sanitizer qualification
+
+The single hosted manual run [47548415840](https://github.com/alex-voloshin-dev/kommutator/actions/runs/47548415840)
+on exact source `50c35086dc8aaab8261ea703c34c5ef4bdd6086e` passed macOS ARM64
+14/14 and Windows x64 16/16 foundation tests, with zero skips. Empty Node baseline,
+real-addon load/close and suite emitted no ASan reports. Direct and ready-descendant
+canaries produced the required heap-buffer-overflow WRITE1 reports; the descendant
+parent deliberately exited zero while its child failed. No assertions were weakened.
+Source branch/PR release gates and native/secret checks passed. Subsequent publication
+is documentation-only with executable/workflow identity checked against this source.
+
+The fixed SDK wrapper and synchronous CJS diagnostic preload address the reproduced
+compiler/descendant initialization problems. Prior failed stages and the separate
+unexplained hook CI failure remain in [the investigation history](../docs/sdlc/native-memory-diagnostics/first-target-run.md).
+[Structured evidence](evidence/2026-12-05-native-memory-qualification.json) records source,
+binary, manifest and stage hashes/results. N03 profiles are linked but their behavior is
+not exercised by this foundation suite. This is not leak/race/UBSan/NodeV8 instrumentation,
+OS-handle leak, vendor dialogue or production activation qualification; those limits and
+all other acceptance gates remain unchanged. No release or service deployment occurred.
