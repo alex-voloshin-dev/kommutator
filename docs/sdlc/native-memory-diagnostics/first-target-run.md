@@ -84,3 +84,31 @@ The complete manifests/logs are retained privately in
 `~/.local/state/kommutator-maintenance/dec04-native-clients/native-memory-driver-target/`.
 Normal source CI is independent of the failed macOS memory experiment. PR 66 remains draft;
 no merge, production action, release or further target experiment is authorized by this result.
+
+## SDK discovery observed without fallback
+
+[Run 47471712950](https://github.com/alex-voloshin-dev/kommutator/actions/runs/47471712950)
+executed exact source `76a5bb21262a509556eaeececedcb79caff175ad`. All ten bounded SDK
+snapshot commands completed with null error/signal. SDK15.5/build24F74 was installed.
+All seven inspected compiler-environment variables were absent.
+
+| Invocation of the same atomic probe | Isolated cwd | Foundation cwd | Recorded SDK header search |
+| --- | --- | --- | --- |
+| Absolute Xcode clang++ | exit1 | exit1 | No `-isysroot`; SDK libc++ path absent |
+| Ordinary `/usr/bin/c++` | exit0 | exit0 | `-isysroot .../MacOSX.sdk`; SDK `usr/include/c++/v1` present |
+| `xcrun --sdk macosx clang++` | exit0 | Not repeated | `-isysroot .../MacOSX15.5.sdk`; SDK libc++ path present |
+
+Verbose output identifies the same underlying Apple Clang17.0.0. This establishes an
+invocation-dependent SDK discovery mechanism for the observed missing atomic header, with
+cwd excluded by this control. It does not qualify ASan or explain unrelated historical
+failures. The existing direct selected-driver check still failed and stopped the job before
+addon compilation/canaries. No successful alternative was used as a fallback.
+
+Windows again passed both canaries, baseline/load-close and16/16 instrumented foundation
+tests, zero skipped,12876.2895ms; real stages had no ASan report. The descendant announced
+ready, exited3, and its parent exited0 while the report was correctly caught. No rerun followed.
+
+Evidence directory: `native-memory-sdk-target/{macos,windows}` under the private maintenance
+root. Manifest SHA-256: macOS `3641f9af08676fe1242ed86d2514f03b144edd6d09fa86070883befc79cc389c`;
+Windows `a15bf635e5e6bd47364d941c3ce38a9615bb55a17ad83cb63650790e843d66e8`.
+A reviewed invocation correction and actual ASan execution remain separate next steps.

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { release, version } from 'node:os';
 import { execute, requireCanary, requireSuccess } from './control.mjs';
 import { executeStage, requireNoReports } from './stage.mjs';
-import { compilerIdentity, requireCompilerObservation } from './compiler.mjs';
+import { compilerIdentity, requireCompilerObservation, darwinCompilerInvocation, runDarwinCompiler } from './compiler.mjs';
 import { ordinaryDriver, compilerEnvironment, sdkSnapshot } from './sdk-snapshot.mjs';
 
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -118,12 +118,16 @@ try {
         `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib'], process.env, 120_000);
     }
   } else {
-    compilerInfo = compilerIdentity(run('compiler-path', 'xcrun', ['--find', 'clang++']).stdout.trim());
+    const invocation = darwinCompilerInvocation();
+    compilerInfo = compilerIdentity(run('compiler-path', invocation.command, invocation.discoveryArgs).stdout.trim());
     compiler = compilerInfo.path;
+    report.compilerInvocation = { ...invocation, wrapper: compilerIdentity(invocation.command) };
+    const compile = (label, args, timeout = 30_000) =>
+      runDarwinCompiler(run, label, args, process.env, timeout);
     report.compiler = { ...compilerInfo };
-    run('compiler-version', compiler, ['--version']);
+    compile('compiler-version', ['--version']);
     // Controlled observation of the first target's alias-loss hypothesis. The selected
-    // C++ driver must succeed; the resolved-name comparison never authorizes a fallback.
+    // SDK wrapper must succeed; direct-driver comparisons never authorize a fallback.
     const probe = join(root, 'compiler-header-control.cc');
     writeFileSync(probe, '#include <atomic>\nstd::atomic<int> value{0};\n');
     report.source['compiler-header-control.cc'] = hash(probe);
@@ -134,15 +138,25 @@ try {
       record({ label, command, args, cwd, timeout, comparison, result }) {
         const stem = `${String(++sequence).padStart(2, '0')}-sdk-${label}`;
         writeFileSync(join(output, `${stem}.log`), `${result.stdout}\n${result.stderr}`);
+        if (!comparison && ['sdk-path', 'sdk-version', 'sdk-build-version', 'sdk-driver'].includes(label)) {
+          (report.sdk ??= {})[label] = result.stdout.trim();
+        }
         report.commands.push({ label: `sdk-${label}`, command, args, cwd, timeout, comparison,
           status: result.status, signal: result.signal, error: result.error, log: `${stem}.log` });
       },
     });
+    if (report.sdk['sdk-driver'] !== compilerInfo.path) {
+      throw new Error('SDK compiler selection changed during discovery');
+    }
     const comparison = run('resolved-driver-header-control', compilerInfo.resolvedPath,
       ['-std=c++17', '-fsyntax-only', probe], process.env, 30_000, true);
     requireCompilerObservation(comparison);
-    run('selected-driver-header-control', compiler, ['-std=c++17', '-fsyntax-only', probe]);
-    const resources = run('compiler-resources', compiler, ['-print-resource-dir']).stdout.trim();
+    compile('selected-driver-header-control', ['-std=c++17', '-fsyntax-only', probe]);
+    const resources = compile('compiler-resources', ['-print-resource-dir']).stdout.trim();
+    if (!resources || resources.length > 4096 || !resources.startsWith('/') || /[\r\n\0]/.test(resources)) {
+      throw new Error('Invalid compiler resource directory');
+    }
+    report.compilerResources = { path: resources };
     runtime = join(resources, 'lib/darwin/libclang_rt.asan_osx_dynamic.dylib');
     const architectures = run('runtime-architecture', 'lipo', ['-archs', runtime]).stdout.trim().split(/\s+/);
     if (!architectures.includes('arm64')) throw new Error('ASan runtime lacks ARM64');
@@ -153,7 +167,7 @@ try {
     report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
     for (const [name, source] of [['foundation', 'src/foundation.cc'], ['canary', 'canary.cc']]) {
-      run(`build-${name}`, compiler, [...flags, join(root, source), '-o', join(dist, `${name}.node`)], process.env, 120_000);
+      compile(`build-${name}`, [...flags, join(root, source), '-o', join(dist, `${name}.node`)], 120_000);
     }
   }
   report.compiler = { ...compilerInfo, flags };

@@ -19,3 +19,17 @@ export function requireCompilerObservation(result) {
     throw new Error('Compiler comparison did not complete normally');
   }
 }
+
+// Fixed selection, independent of probe outcomes or CXX/PATH. Discovery uses the same SDK.
+export function darwinCompilerInvocation() {
+  return {
+    command: '/usr/bin/xcrun',
+    args: ['--sdk', 'macosx', 'clang++'],
+    discoveryArgs: ['--sdk', 'macosx', '--find', 'clang++'],
+  };
+}
+
+export function runDarwinCompiler(run, label, args, env, timeout = 30_000) {
+  const invocation = darwinCompilerInvocation();
+  return run(label, invocation.command, [...invocation.args, ...args], env, timeout);
+}
