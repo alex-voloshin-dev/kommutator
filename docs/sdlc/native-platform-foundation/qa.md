@@ -261,3 +261,19 @@ no success JSON; this is not claimed as executed here.
 The new executable has not been compiled by MSVC or exercised on Windows by this QA pass.
 Actual hosted Windows build and denial execution remain required. Linux success neither
 validates token semantics nor explains the earlier alternate-token launcher failures.
+
+## Hosted execution of the isolated native denial fixture
+
+On source `4b7727a6ce84a8c6d97598620e519a2f7ad261c1`, native matrix runs
+47463703687 and 47463709807 both passed: Windows x64 16/16, macOS ARM64 14/14,
+Linux x64 15/15, with zero skips. All used Node 26.13.0. The Windows build compiled
+both the addon and separate test executable with MSVC; the disposable C# diagnostic
+and the strict native denial fixture passed. Ordinary addon boundary tests also ran.
+Full release-check runs 47463703582 and 47463709831 and secret scans 47463703651
+and 47463709823 passed. This qualifies the dormant common N02 source increment.
+
+Earlier alternate-token creation failures remain unexplained; the tested replacement
+mechanism does not retroactively make those runs pass. Complete target qualification still
+requires remaining ordinary-user/cross-user and supported memory checks; macOS controlled
+access-denial coverage is not established by its 14 tests. No native IPC, profile activation,
+installation or vendor CLI/Desktop session is qualified by this matrix.
