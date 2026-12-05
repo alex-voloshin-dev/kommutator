@@ -6,6 +6,7 @@ import { release, version } from 'node:os';
 import { execute, requireCanary, requireSuccess } from './control.mjs';
 import { executeStage, requireNoReports } from './stage.mjs';
 import { compilerIdentity, requireCompilerObservation, darwinCompilerInvocation, runDarwinCompiler } from './compiler.mjs';
+import { selectPreloadEnvironment } from './preload-runtime.mjs';
 import { environmentEvidence } from './preload-probe.mjs';
 import { ordinaryDriver, compilerEnvironment, sdkSnapshot } from './sdk-snapshot.mjs';
 
@@ -74,6 +75,7 @@ try {
   report.source['memory/sdk-snapshot.mjs'] = hash(join(sourceRoot, 'memory/sdk-snapshot.mjs'));
   report.source['memory/compiler.mjs'] = hash(join(sourceRoot, 'memory/compiler.mjs'));
   report.source['memory/stage.mjs'] = hash(join(sourceRoot, 'memory/stage.mjs'));
+  for (const name of ['preload-runtime.mjs', 'preload-entry.mjs']) report.source[`memory/${name}`] = hash(join(sourceRoot, 'memory', name));
   report.source['memory/preload-probe.mjs'] = hash(join(sourceRoot, 'memory/preload-probe.mjs'));
   report.source['memory/child-canary.mjs'] = hash(join(sourceRoot, 'memory/child-canary.mjs'));
   report.source['workflow'] = hash(join(repo, '.github/workflows/native-memory.yml'));
@@ -175,10 +177,6 @@ try {
   report.compiler = { ...compilerInfo, flags };
   report.runtime = { path: runtime, sha256: hash(runtime) };
   for (const name of readdirSync(dist).filter((name) => /\.(node|exe)$/.test(name))) report.binaries[name] = hash(join(dist, name));
-  await stage('empty-node-baseline', ['-e', 'process.exit(0)'], env);
-  const canary = await stage('addon-detection-canary',
-    ['-e', 'require(process.argv[1]).fault()', join(dist, 'canary.node')], env, 30_000, true);
-  requireCanary(detectionResult(canary));
   if (process.platform === 'darwin') {
     report.preloadInput = environmentEvidence(env);
     report.preloadComparisons = [];
@@ -199,8 +197,21 @@ try {
         status: outcome.childStatus, signal: outcome.childSignal });
     }
   }
+  let qualificationEnv = env;
+  if (process.platform === 'darwin') {
+    const configPath = join(output, 'preload-config.private');
+    writeFileSync(configPath, JSON.stringify({ runtime, sha256: report.runtime.sha256 }), { flag: 'wx', mode: 0o600 });
+    const moduleUrl = pathToFileURL(join(sourceRoot, 'memory/preload-entry.mjs')).href;
+    qualificationEnv = selectPreloadEnvironment(env, moduleUrl, configPath);
+    report.preloader = { moduleUrl, sha256: hash(join(sourceRoot, 'memory/preload-entry.mjs')),
+      configSha256: hash(configPath), nodeOptions: qualificationEnv.NODE_OPTIONS };
+  }
+  await stage('empty-node-baseline', ['-e', 'process.exit(0)'], qualificationEnv);
+  const canary = await stage('addon-detection-canary',
+    ['-e', 'require(process.argv[1]).fault()', join(dist, 'canary.node')], qualificationEnv, 30_000, true);
+  requireCanary(detectionResult(canary));
   const descendant = await stage('descendant-detection-canary',
-    [join(sourceRoot, 'memory/child-canary.mjs'), join(dist, 'canary.node')], env, 30_000, true);
+    [join(sourceRoot, 'memory/child-canary.mjs'), join(dist, 'canary.node')], qualificationEnv, 30_000, true);
   requireSuccess(descendant); // Parent intentionally exits zero despite its child's failure.
   const childOutcome = JSON.parse(descendant.stdout);
   if (childOutcome.ready !== true) throw new Error('Descendant did not reach readiness');
@@ -211,8 +222,8 @@ try {
   if (!rejected) throw new Error('Descendant sanitizer failure escaped stage gate');
   await stage('real-addon-load-close', ['--input-type=module', '-e',
     'const {openProcess}=await import(process.argv[1]);const p=openProcess(process.pid);if(p.snapshot().state!=="alive")throw Error("witness");p.close();',
-    pathToFileURL(join(root, 'index.mjs')).href], env);
-  await stage('foundation-suite', ['--test', join(root, 'test/foundation.test.mjs')], env, 240_000);
+    pathToFileURL(join(root, 'index.mjs')).href], qualificationEnv);
+  await stage('foundation-suite', ['--test', join(root, 'test/foundation.test.mjs')], qualificationEnv, 240_000);
   report.result = 'passed';
 } catch (error) {
   report.failure = error instanceof Error ? error.message : 'Unknown diagnostic failure';

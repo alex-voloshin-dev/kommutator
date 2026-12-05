@@ -137,3 +137,32 @@ Retained manifest SHA-256:
 Separately, PR release check 47472456487 failed with hook outcome assertions in
 claude-hook-activity-cwd.test.ts (UserPromptSubmit and SessionStart); no cause is
 established by the native diagnostic. Native matrix and both secret scans passed.
+
+## Descendant preload A/B: run 47547069916
+
+Exact source a956d5e33600d7fdb1a3dbcd10649460ba3486bb; one dispatch, no rerun.
+Both A/B observations completed. Initial DYLD preload metadata was present (146 bytes,
+SHA-256 cd1f9b8224282a6edf545aecb1dd032d2b92535362baca1717463aa27c65ad6c).
+Both preloaded parent JavaScript snapshots found that variable absent. The default
+child received no variable, reported readiness without it, then aborted with the
+358-byte interceptor-loading error. The explicit child was supplied the exact same
+runtime hash; at JavaScript readiness the variable was absent again, but it produced
+the required heap-buffer-overflow WRITE of size 1 and SIGABRT (6552-byte report).
+ASAN_OPTIONS remained unchanged within each parent/child pair; the two pairs used
+separate log paths and therefore different metadata hashes, as designed.
+
+This directly observes preload environment removal before JavaScript on the installed
+Apple runtime and demonstrates that explicit same-runtime child injection remedies
+this controlled canary failure. It does not independently identify the native function
+performing removal; upstream StripEnv is supporting source evidence. No interception
+checks or stripping policy were disabled. The original unchanged descendant canary
+then failed with the same late-load report. Real-addon load/close and suite did not run;
+macOS native-memory qualification remains open. N03 profiles remain outside this source.
+
+Windows passed 16/16, zero skips, 8176.5012 ms, with both expected canaries and no
+reports from baseline/real-addon/suite. Manifest SHA-256:
+- macOS: e646661d11be4413027717301f3c61e016a710972f841c4c3cd2ea003e72be94
+- Windows: 6ffb96fbd1338edbb7a5147abc70f3d1f7aef50f15cead68b8280a1a7c9a257c
+
+Previous PR release failure 47472456487 remains unexplained by this evidence; the
+contemporaneous branch release 47472452371 passed. These are separate observations.

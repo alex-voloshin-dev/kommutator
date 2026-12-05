@@ -71,3 +71,34 @@ observes the descendant gone. Review records are retained privately as
 This authorizes one exact-head A/B observation, not macOS memory qualification.
 The unchanged original descendant canary may still fail after observations; its
 failure must remain visible. No retry or production action is authorized by this gate.
+
+## Round 3: diagnostic-only inheritance repair candidate
+
+The actual A/B evidence from run 47547069916 is preserved in first-target-run.md.
+A diagnostic-only Node import now restores the same hash-verified runtime preload
+into the current process environment after ASan has removed it, for subsequent Node
+children. It does not inject a runtime into the already-running process. Initial loader
+injection and all strict canaries remain necessary to establish instrumentation.
+
+The runner supplies a deterministic file-URL `--import` through child-only NODE_OPTIONS,
+refusing any existing NODE_OPTIONS or diagnostic config variable. NODE_OPTIONS covers
+fresh spawnSync as well as fork inheritance and Node test workers. A private exclusive
+0600 config records runtime path/hash. Each import requires Darwin, a no-follow regular
+config owned by the current UID, exact mode0600 and at most8192bytes; bounded reads and
+runtime hash verification precede mutation. A different existing DYLD value is rejected.
+ASAN_OPTIONS, including the stage-specific report path, is never changed by the import.
+The manifest records preloader/config hashes and the selected option. The private config
+extension is excluded from the workflow's JSON/log artifacts. No production import exists.
+
+Child inventory: runner stage spawn; Node --test worker; child-canary fork; foundation
+process/lease fixture forks; foundation GC fresh spawnSync. The fixture child launches no
+additional children. Linux Python and Windows PowerShell/native harness branches are
+outside the Darwin lane. No ordinary fixtures are patched. A/B observations still use the
+original environment; qualification baseline/direct/descendant/real/suite use the corrected
+one uniformly. No canary/report assertions, timeout or sanitizer policies are weakened.
+
+Local controls:31/31passed, zero skips; syntax/diff checks passed. Actual fork, spawnSync
+and test-worker subprocesses verify per-process import execution with PID markers, not
+fake dylib loading. Unit controls verify policy preservation, wrong-runtime/hash rejection,
+unsupported platforms and option conflicts. Actual Apple qualification remains pending
+independent review/QA and one authorized target run. This is not N03 profile coverage.
