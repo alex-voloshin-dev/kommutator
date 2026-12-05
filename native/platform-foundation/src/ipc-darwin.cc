@@ -61,9 +61,16 @@ void verify_socket(const std::shared_ptr<ProfileAuthority>& profile, struct stat
   const auto path = binding.canonical_directory + "/" + leaf;
   acl_t acl = acl_get_link_np(path.c_str(), ACL_TYPE_EXTENDED);
   if (!acl) throw AuthorityError{"profile-unsafe"};
-  acl_entry_t entry{}; int status = acl_get_entry(acl, ACL_FIRST_ENTRY, &entry);
+  const ssize_t acl_bytes = acl_size(acl);
+  const bool acl_validated = acl_bytes > 0 && acl_bytes <= 4096 && acl_valid(acl) == 0;
+  // Darwin returns 0 for an entry, and -1/EINVAL when there is no entry.
+  // Preserve errno before acl_free; any entry or other failure is unsafe.
+  acl_entry_t entry{}; errno = 0;
+  const int status = acl_get_entry(acl, ACL_FIRST_ENTRY, &entry);
+  const int entry_error = errno;
   const int released = acl_free(acl);
-  if (status != 0 || released != 0) throw AuthorityError{"profile-unsafe"};
+  if (!acl_validated || status != -1 || entry_error != EINVAL || released != 0)
+    throw AuthorityError{"profile-unsafe"};
 }
 class DarwinReactor final : public PlatformReactor {
   int queue_ = -1;
