@@ -61,3 +61,24 @@ production limits. The final integrated candidate still needs its exact-head run
 Target execution, target memory qualification and the broader malformed-prelude,
 process-denial and foreign-account matrix remain explicit gates. This revision is
 not a completed N04 or native support claim.
+
+## Follow-up checks
+
+The full native rerun on `c4a82fc` reported 112 passes, one skip and one failure.
+The child launched in `lease-close` mode exited with SIGSEGV. The log omitted its
+stdout on signal failure, so the available evidence does not identify the phase
+that crashed. A static review did not establish the cause. The test assertion now
+includes both child output streams when a signal terminates the process.
+
+Review also found that a logical recheck timeout or cancellation could release the
+admission guard while its worker still owned the query. The two instrumented baseline
+controls showed premature readmission. On `a02bc9d`, native build and typecheck
+passed and both controls verified that the next recheck waits for worker completion
+and JavaScript result consumption. This correction has no established connection
+to the `lease-close` crash.
+
+The framing suite now exercises global queue saturation during EOF drainage.
+It checks bounded timeout, absence of a false success, and capacity recovery.
+The ordinary native build and target test job now include the standalone Darwin
+socket fixture. Linux skips that fixture. Darwin SDK compilation and execution
+remain outstanding, as does target memory qualification.

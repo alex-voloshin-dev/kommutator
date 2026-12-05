@@ -12,8 +12,10 @@ for (const [mode, marker] of [
   ['frame-owner', 'frame-newline-and-exclusive-owner'],
 ]) test(`native reactor process: ${mode}`, { timeout: 15000 }, () => {
   const result = spawnSync(process.execPath, [child, mode], { encoding: 'utf8', timeout: 10000 });
-  assert.ifError(result.error); assert.equal(result.signal, null, result.stderr);
-  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  const output = `${result.stdout}\n${result.stderr}`;
+  assert.ifError(result.error);
+  assert.equal(result.signal, null, output);
+  assert.equal(result.status, 0, output);
   assert.ok(result.stdout.includes(`PASS ${marker}`));
 });
 test('production Linux addon cannot enable synthetic transport by environment', { skip: process.platform !== 'linux' }, () => {

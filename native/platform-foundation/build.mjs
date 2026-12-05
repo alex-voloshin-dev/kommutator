@@ -71,4 +71,11 @@ if (process.platform === 'darwin') {
   ], { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
   if (profilesDiagnostic.error) throw profilesDiagnostic.error;
   if (profilesDiagnostic.status !== 0) throw new Error(`Profile diagnostic compiler exited ${profilesDiagnostic.status}`);
+  const ipcFixture = spawnSync(command, [
+    '-std=c++17', '-Wall', '-Wextra', '-Werror', '-pthread', '-I', headers,
+    join(root, 'test/ipc-darwin-fixture.cc'), join(root, 'src/peer-process.cc'),
+    '-lproc', '-o', join(out, 'ipc-darwin-fixture'),
+  ], { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
+  if (ipcFixture.error) throw ipcFixture.error;
+  if (ipcFixture.status !== 0) throw new Error(`Darwin IPC fixture compiler exited ${ipcFixture.status}`);
 }
