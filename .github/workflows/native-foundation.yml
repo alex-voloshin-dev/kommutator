@@ -1,0 +1,69 @@
+name: Native foundation experiments
+on:
+  push:
+    paths:
+      - 'native/platform-foundation/**'
+      - '.github/workflows/native-foundation.yml'
+  pull_request:
+    paths:
+      - 'native/platform-foundation/**'
+      - '.github/workflows/native-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  primitives:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: win32
+            arch: x64
+          - runner: macos-15
+            platform: darwin
+            arch: arm64
+          - runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.0'
+          architecture: ${{ matrix.arch }}
+      - name: Verify actual runtime target
+        run: node -e "if(process.platform !== '${{ matrix.platform }}' || process.arch !== '${{ matrix.arch }}' || process.versions.node !== '26.13.0') process.exit(1)"
+      - name: Prepare verified Windows compiler inputs
+        if: runner.os == 'Windows'
+        run: node native/platform-foundation/prepare-windows-build.mjs
+      - name: Build Windows Node-API addon
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          node native/platform-foundation/build.mjs
+      - name: Build Unix Node-API addon
+        if: runner.os != 'Windows'
+        run: node native/platform-foundation/build.mjs
+      - name: Exercise native process and lease boundaries
+        if: runner.os != 'Windows'
+        run: node --test native/platform-foundation/test/foundation.test.mjs
+      - name: Diagnose Windows thread-token access denial (not qualification)
+        timeout-minutes: 1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./native/platform-foundation/test/diagnose-thread-denial.ps1
+      - name: Exercise all Windows native boundaries including isolated denial harness
+        if: runner.os == 'Windows'
+        run: node --test native/platform-foundation/test/foundation.test.mjs
+      - name: Retain experimental binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: foundation-experiment-${{ matrix.platform }}-${{ matrix.arch }}
+          path: native/platform-foundation/dist/foundation.node
+          if-no-files-found: error
+          retention-days: 7
