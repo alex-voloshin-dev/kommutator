@@ -1,0 +1,63 @@
+# Implementation review one disposition
+
+Initial reviewed head: `cb58a844613c102ebd950f227d857d82b692fa67`.
+Decision: changes. The original workspace gates passed but do not invalidate the
+verified concurrency findings. See [the review](review-implementation-1.md).
+
+## Common implementation changes
+
+1. Recheck retains and validates a non-null peer snapshot before queueing. Its job
+   owns the snapshot; retirement cannot make the worker dereference null.
+2. Worker dispatch checks owner state, profile/lease generation, cancellation and
+   immutable deadline before entering the backend. Logical recheck timeout may
+   settle while job ownership and credits remain retained until worker completion.
+3. Client and server authentication credits remain held through JS publication.
+   Unpublished connections retain their original admission deadline.
+4. Completion publication checks cancellation/deadline before conversion and again
+   after allocation. Failed late reads return temporary copy credits; data-operation
+   cancellation/expiry closes the stream. A completed write can have committed even
+   when its delayed JS result rejects.
+5. Readiness/EOF callbacks check current profile and lease authority immediately
+   before delivery. A closed generation cannot gain authority from a queued event.
+6. Registry credits remain held until terminal delivery and registry removal.
+   Insertions check success explicitly; accepted channels obtain a registry slot
+   before worker preparation. A retained Windows first-instance generation cannot
+   be prepared again while its retired predecessor occupies a registry slot.
+7. Publication consults atomic readiness only, never the reactor-owned read-ahead
+   vector. This is an ownership correction; deterministic tests and ASan do not
+   prove absence of C++ data races.
+8. The Darwin ACL repair is supplied by a separate scoped change and requires target
+   execution; its status must not be inferred from these Linux controls.
+9. All authenticating/open/draining transitions use compare-and-exchange. Closed is
+   irreversible and the original terminal reason is preserved. Repeated EOF reads
+   do not extend the original drain deadline.
+
+Final unreachable Connection destruction refunds remaining facade reservations.
+They remain charged through live JS ownership and are not refunded at logical close.
+This is a logical native/serialized-byte ledger, not an exact V8 heap/RSS bound.
+
+## Evidence
+
+Test-only controls are compiled solely into the separately named fault addon.
+Production IPC exports are checked to contain only `connect` and `listen`.
+The Linux backend is synthetic; Mac/Windows builds use actual native backends.
+
+The instrumented original source reproduced nine scenarios: admission credit loss,
+admission expiry published as success, completed-write cancellation and expiry
+published as success, invalidated readiness delivery, premature registry admission,
+recheck retirement SIGSEGV, closed-state resurrection and expired worker entry.
+Slot and EOF children emitted positive assertion witnesses before requiring timeout;
+they are failures, not normal-exit passes. Auth setup was refined to sequence native
+handshakes while withholding all JS publication, avoiding unrelated control pressure.
+Original unsuccessful fixture attempts remain in private logs.
+
+The first repaired aggregate passed 110 tests with one Windows-only skip. A later
+13-child regression run also passed, adding 256 connections, 32 MiB/2 MiB byte-credit
+recovery and 48 retained completion/data slots. A subsequent standalone control
+passed eight queued jobs with both workers paused, cancellation/expiry before entry,
+credit recovery and a fresh live recheck. These normal-exit controls use unchanged
+production limits. The final integrated candidate still needs its exact-head run.
+
+Target execution, target memory qualification and the broader malformed-prelude,
+process-denial and foreign-account matrix remain explicit gates. This revision is
+not a completed N04 or native support claim.

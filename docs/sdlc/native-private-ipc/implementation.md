@@ -2,7 +2,7 @@
 type: implementation
 feature: native-private-ipc
 status: in-progress
-review_decision: pending
+review_decision: changes
 date: 2026-12-05
 ---
 
@@ -77,8 +77,30 @@ fixture skip on Linux (99 total). Native build and standalone typecheck passed
 immediately before that run. These checks include the 40 updated TS controls.
 
 Private command logs and scoped review evidence are under the parent-maintained
-`dec04-native-clients` state directory, outside source. Full ordered workspace and
-release gates have not yet run on the frozen integrated candidate.
+`dec04-native-clients` state directory, outside source. Frozen candidate `cb58a844613c102ebd950f227d857d82b692fa67` passed the ordered
+workspace build → typecheck → test (1,132) → release:check (166 release controls).
+These green baseline checks did not cover the nine verified major findings in
+[implementation review one](review-implementation-1.md); that review requires changes.
+
+The revision adds test-addon-only pause/snapshot controls. Instrumented original
+source reproduced late admission/write success, stale readiness, a recheck-retirement
+SIGSEGV, expired worker entry, admission credit release before publication, registry
+slot reuse before removal and closed-state resurrection. The last two baseline
+children emitted their assertion witnesses and then required timeout because cleanup
+was broken; they are failures, not normal-exit passes. The refined initial revision
+passed all nine race children, then thirteen including the full 256-connection registry,
+eight-listener recovery, 32 MiB/2 MiB byte limits, 48 completion credits and live
+worker readmission. An additional standalone eight-control-job saturation/recovery
+case passed. The prior full focused aggregate passed 110 with one target-only skip. Subsequent hardening and the
+integrated Darwin repair require another focused run before candidate freeze.
+
+Common fixes retain admission credits/deadlines until publication, guard queued worker
+entry, validate publication cancellation/deadlines, retain a checked peer snapshot,
+use irreversible state transitions, validate callback authority, read only atomic
+readiness on the JS thread and retain registry reservations until actual removal.
+Windows first-instance recycling waits for the previous registry generation to be
+removed. Native writes which completed before a late cancellation remain potentially
+committed; rejection does not assert non-commitment.
 
 ## Checklist and remaining gates
 
@@ -88,7 +110,8 @@ release gates have not yet run on the frozen integrated candidate.
   skip, 0 fail on Linux; source frozen for independent review afterward.
 - [ ] Independent full correctness/security review and QA, including concurrency,
   failure allocation, borrowed authority and Node/libuv lifetime paths.
-- [ ] Ordered workspace build → typecheck → test → release:check at the frozen head.
+- [x] Ordered workspace build → typecheck → test → release:check at initial frozen
+  head cb58a84; the revision requires its own final gates.
 - [ ] Actual Windows x64/macOS ARM64 SDK compilation and full Node-API-to-OS fixtures.
 - [ ] Complete remaining fixture coverage: common 256/64/byte/ring partitions and
   credit recovery; prelude malformed/fragmented/coalesced/silent-peer controls;
@@ -101,5 +124,6 @@ release gates have not yet run on the frozen integrated candidate.
   IPC into the old foundation suite is not an N04 memory-coverage claim.
 
 Existing second-account, actual vendor, day-long, physical-subnet and reboot gates
-remain open. This candidate is not marked N04 done while required fixtures or target
-qualification remain outstanding.
+remain open. N04 remains incomplete while required common controls and authored target fixtures
+are outstanding. Actual target execution is tracked separately under parent N17/N18;
+no target qualification is claimed here.

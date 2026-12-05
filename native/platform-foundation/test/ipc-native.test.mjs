@@ -67,3 +67,9 @@ for (let stage = 1; stage <= 4; ++stage) test(`native initialization failure sta
   assert.ifError(result.error); assert.equal(result.status, 0, result.stderr);
   assert.ok(result.stdout.includes('PASS initialization-failure-cleanup'));
 });
+
+test('production IPC addon has no test controls', async () => {
+  const { createRequire } = await import('node:module');
+  const binding = createRequire(import.meta.url)('../dist/foundation.node').ipc;
+  assert.deepEqual(Object.getOwnPropertyNames(binding).sort(), ['connect', 'listen']);
+});

@@ -159,11 +159,12 @@ struct Connection : Base {
   std::shared_ptr<NativeChannel> channel;
   std::weak_ptr<Listener> owner;
   std::shared_ptr<PeerProcess> peer, own;
-  std::shared_ptr<Operation> initial, read_op, write_op;
+  std::shared_ptr<Operation> initial, read_op, write_op, recheck_op;
   std::shared_ptr<Credit> authentication_credit;
   std::shared_ptr<Writer> writer;
   std::atomic<bool> read_busy{false}, write_busy{false}, control_busy{false};
   std::atomic<bool> ready_dirty{false}, eof_dirty{false}, readable{false};
+  std::atomic<bool> published{false};
   std::atomic<bool> framed{false}, eof_ack{false}, read_end{false};
   std::atomic<size_t> incoming{0}, outgoing{0}, facade_in{0}, facade_out{0};
   napi_ref readable_callback = nullptr, eof_callback = nullptr;
@@ -195,6 +196,8 @@ struct Listener : Base {
   ~Listener();
 };
 struct Job {
+  Deadline deadline = Deadline::max();
+  std::weak_ptr<Operation> operation;
   std::weak_ptr<Base> owner;
   std::shared_ptr<Credit> credit;
   std::function<void()> run;
@@ -232,6 +235,17 @@ struct Runtime {
   std::thread reactor;
   std::array<std::thread, 2> workers;
   uint64_t next_id = 1;
+#ifdef KOM_PROFILE_TESTING
+  std::atomic<unsigned> test_hold{0}, test_reached{0}, test_worker_entries{0}, test_worker_waiting{0};
+  std::atomic<bool> test_close_recheck{false};
+  void test_pause(unsigned bit) {
+    if ((test_hold.load() & bit) == 0) return;
+    test_reached.fetch_or(bit);
+    if (bit == 2) ++test_worker_waiting;
+    while ((test_hold.load() & bit) != 0 && !stopping.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    if (bit == 2) --test_worker_waiting;
+  }
+#endif
   explicit Runtime(napi_env value) : env(value) {}
   std::shared_ptr<Credit> credit(unsigned lane) {
     const unsigned limit = lane == 0 ? 8 : lane == 1 ? 8 : 48;
@@ -283,6 +297,7 @@ struct Runtime {
     if (resource->reason.compare_exchange_strong(empty, reason)) {
       resource->state = StreamState::closed; resource->terminal_dirty = true; wake_js();
     }
+    resource->state = StreamState::closed;
     platform->wake();
   }
   void worker_loop() noexcept {
@@ -292,7 +307,28 @@ struct Runtime {
         jobs_ready.wait(lock, [&] { return stopping.load() || !jobs.empty(); });
         if (jobs.empty()) { if (stopping.load()) return; continue; }
         job = std::move(jobs.front()); jobs.pop_front(); }
-      try { if (!stopping.load()) job->run(); else job->error = "closed"; }
+#ifdef KOM_PROFILE_TESTING
+      test_pause(2);
+#endif
+      try {
+        const auto owner = job->owner.lock(); const auto op = job->operation.lock();
+        if (stopping.load() || !owner || owner->state == StreamState::closed) job->error = "closed";
+        else if (op && op->cancelled) job->error = "cancelled";
+        else if (Clock::now() >= job->deadline) job->error = "timeout";
+        else {
+          if (auto c = std::dynamic_pointer_cast<Connection>(owner)) {
+            if (!valid(std::atomic_load(&c->profile))) throw AuthorityError{"profile-closed"};
+            auto lease = std::atomic_load(&c->lease); if (lease && !valid(lease)) throw AuthorityError{"lease-unheld"};
+          } else if (auto l = std::dynamic_pointer_cast<Listener>(owner)) {
+            if (!valid(std::atomic_load(&l->profile))) throw AuthorityError{"profile-closed"};
+            if (!valid(std::atomic_load(&l->lease))) throw AuthorityError{"lease-unheld"};
+          }
+#ifdef KOM_PROFILE_TESTING
+          ++test_worker_entries;
+#endif
+          job->run();
+        }
+      }
       catch (const AuthorityError& error) { job->error = error.code; }
       catch (...) { job->error = "io-unavailable"; }
       { std::lock_guard<std::mutex> lock(jobs_mutex); finished_jobs.push_back(job); }
@@ -321,6 +357,10 @@ Operation::~Operation() {
   }
 }
 Connection::~Connection() {
+  // Facade reservations remain charged through callback delivery and JS ownership.
+  // An unreachable wrapper is the final fallback owner of any unreleased credits.
+  if (const auto held = facade_in.exchange(0)) runtime->release(held, incoming);
+  if (const auto held = facade_out.exchange(0)) runtime->release(held, outgoing);
   if (counted) --runtime->connection_count;
   if (authentication_credit) --runtime->authentication_count;
   if (!ahead.empty()) runtime->release(ahead.size(), incoming);
@@ -344,7 +384,7 @@ void Runtime::release_auth(const std::shared_ptr<Connection>& c) {
   if (c->auth_out) { release(c->auth_out, c->outgoing); c->auth_out = 0; }
 }
 void Runtime::verify(const std::shared_ptr<Connection>& connection, bool final) {
-  auto job = std::make_shared<Job>(); job->owner = connection; job->credit = credit(1);
+  auto job = std::make_shared<Job>(); job->owner = connection; job->credit = credit(1); job->deadline = connection->admission_deadline; job->operation = connection->initial;
   connection->control_running = true;
   job->run = [connection, final] {
     revalidate(connection->profile);
@@ -366,8 +406,9 @@ void Runtime::verify(const std::shared_ptr<Connection>& connection, bool final) 
     if (error || Clock::now() >= connection->admission_deadline) { close(connection, error ? error : "timeout"); return; }
     if (connection->state == StreamState::closed) return;
     if (final && !connection->server) {
-      connection->state = StreamState::open; release_auth(connection); finish(connection->initial);
-      connection->initial.reset(); connection->authentication_credit.reset(); --authentication_count;
+      auto expected = StreamState::authenticating;
+      if (!connection->state.compare_exchange_strong(expected, StreamState::open)) return;
+      release_auth(connection); finish(connection->initial); connection->initial.reset();
     } else if (final) {
       connection->prelude_out = encode_prelude({"kom-native-ipc-v1", "ready", connection->peer_nonce, connection->own_nonce});
       connection->sent = 0; connection->phase = 3;
@@ -392,7 +433,9 @@ void Runtime::prelude_step(const std::shared_ptr<Connection>& c) {
     c->prelude_out.clear(); c->sent = 0; ++c->phase;
     if (c->server && c->phase == 4) {
       if (!valid(c->profile) || !valid(c->lease) || Clock::now() >= c->admission_deadline) { close(c, "peer-unverified"); return; }
-      c->state = StreamState::open; release_auth(c);
+      auto expected = StreamState::authenticating;
+      if (!c->state.compare_exchange_strong(expected, StreamState::open)) return;
+      release_auth(c);
       if (auto owner = c->owner.lock()) {
         if (owner->ready) { close(c, "resource-limit"); return; }
         owner->ready = c;
@@ -441,7 +484,7 @@ void Runtime::connection_step(const std::shared_ptr<Connection>& c) {
   if (c->lease && !valid(c->lease)) close(c, "lease-unheld");
   if (c->initial && (c->initial->cancelled || now >= c->initial->deadline)) close(c, c->initial->cancelled ? "cancelled" : "timeout");
   if (c->state == StreamState::closed) {
-    finish(c->initial, c->reason.load()); finish(c->read_op, c->reason.load()); finish(c->write_op, c->reason.load());
+    finish(c->initial, c->reason.load()); finish(c->read_op, c->reason.load()); finish(c->write_op, c->reason.load()); finish(c->recheck_op, c->reason.load());
     if (c->control_running) return;
     if (auto listener = c->owner.lock(); listener && listener->preparing) return;
     if (c->channel) {
@@ -452,18 +495,20 @@ void Runtime::connection_step(const std::shared_ptr<Connection>& c) {
       if (retired == RetireResult::recycled) if (auto owner = c->owner.lock()) owner->first_recycled = true;
       c->channel.reset();
     }
-    c->initial.reset(); c->read_op.reset(); c->write_op.reset();
+    c->initial.reset(); c->read_op.reset(); c->write_op.reset(); c->recheck_op.reset();
     release_auth(c);
     if (c->authentication_credit) { c->authentication_credit.reset(); --authentication_count; }
-    if (c->counted) { c->counted = false; --connection_count; }
     if (!c->ahead.empty()) { release(c->ahead.size(), c->incoming); std::vector<unsigned char>().swap(c->ahead); }
     std::atomic_store(&c->peer, std::shared_ptr<PeerProcess>{}); c->own.reset();
     std::atomic_store(&c->lease, std::shared_ptr<DaemonLeaseAuthority>{});
     std::atomic_store(&c->profile, std::shared_ptr<ProfileAuthority>{});
     c->reaped = true; wake_js(); return;
   }
+  if (c->published && c->authentication_credit) { c->authentication_credit.reset(); --authentication_count; }
+  if (c->recheck_op && (c->recheck_op->cancelled || now >= c->recheck_op->deadline))
+    finish(c->recheck_op, c->recheck_op->cancelled ? "cancelled" : "timeout");
   if (c->state == StreamState::authenticating) { prelude_step(c); return; }
-  if (c->server && !c->accepted && now >= c->admission_deadline) { close(c, "timeout"); return; }
+  if (!c->published && now >= c->admission_deadline) { close(c, "timeout"); return; }
   if (c->state == StreamState::draining && now >= c->eof_deadline) { close(c, "eof-drain-timeout"); return; }
   if (frame && !frame->finished && (frame->cancelled || (c->state == StreamState::open && now >= frame->deadline))) {
     if (frame->submitted.load() != 0) { close(c, frame->cancelled ? "cancelled" : "timeout"); return; }
@@ -485,7 +530,11 @@ void Runtime::connection_step(const std::shared_ptr<Connection>& c) {
     if (result.kind != IoResult::pending) {
       if (result.kind == IoResult::eof) {
         c->read_end = true;
-        if (c->state != StreamState::draining) { c->state = StreamState::draining; c->eof_deadline = now + std::chrono::milliseconds(100); c->eof_dirty = true; }
+        if (c->state == StreamState::open) {
+          auto expected = StreamState::open;
+          c->eof_deadline = now + std::chrono::milliseconds(100);
+          if (c->state.compare_exchange_strong(expected, StreamState::draining)) c->eof_dirty = true;
+        }
         op->kind = Operation::read_eof; op->bytes.clear();
       } else {
         op->kind = Operation::read_bytes; op->bytes.resize(result.kind == IoResult::again ? 0 : result.size);
@@ -538,8 +587,6 @@ void Runtime::listener_step(const std::shared_ptr<Listener>& listener) {
     listener->accept_credit.reset();
     std::atomic_store(&listener->lease, std::shared_ptr<DaemonLeaseAuthority>{});
     std::atomic_store(&listener->profile, std::shared_ptr<ProfileAuthority>{});
-    if (listener->retained_first) { listener->retained_first = false; --connection_count; }
-    if (listener->counted) { listener->counted = false; --listener_count; }
     listener->reaped = true; wake_js(); return;
   }
   if (!listener->endpoint || listener->preparing) return;
@@ -552,7 +599,6 @@ void Runtime::listener_step(const std::shared_ptr<Listener>& listener) {
     if (now >= c->admission_deadline) { close(c, "timeout"); listener->ready.reset(); }
     else {
       c->accepted = true;
-      if (c->authentication_credit) { c->authentication_credit.reset(); --authentication_count; }
       listener->waiter->kind = Operation::connected; listener->waiter->connection = c;
       finish(listener->waiter); listener->waiter.reset(); listener->ready.reset();
     }
@@ -577,6 +623,7 @@ void Runtime::listener_step(const std::shared_ptr<Listener>& listener) {
     verify(c, false); return;
   }
   if (listener->ready && !listener->first_recycled) return;
+  for (const auto& old : connections) if (old && old->owner.lock() == listener && old->retained_first && old->reaped) return;
   bool extra = false;
   if (!listener->ready) {
     extra = connection_count.fetch_add(1) < 256;
@@ -589,6 +636,10 @@ void Runtime::listener_step(const std::shared_ptr<Listener>& listener) {
   c->profile = listener->profile; c->lease = listener->lease; c->owner = listener; c->server = true;
   auto job = std::make_shared<Job>(); job->owner = listener;
   try { job->credit = credit(1); } catch (...) { return; }
+  bool inserted = false;
+  { std::lock_guard<std::mutex> lock(resources_mutex);
+    for (auto& slot : connections) if (!slot) { slot = c; inserted = true; break; } }
+  if (!inserted) return;
   listener->preparing = true; c->control_running = true;
   job->run = [listener, c, extra] {
     const auto result = prepare_accept(listener->endpoint, extra);
@@ -596,15 +647,11 @@ void Runtime::listener_step(const std::shared_ptr<Listener>& listener) {
   };
   job->finish = [this, listener, c](const char* error) {
     listener->preparing = false; c->control_running = false;
-    if (error || !c->channel) { if (error) close(listener, error); return; }
+    if (error || !c->channel) { close(c, error ? error : "closed"); if (error) close(listener, error); return; }
     if (c->retained_first) {
       listener->first_recycled = false;
       if (c->counted) { c->counted = false; --connection_count; }
     }
-    bool inserted = false;
-    { std::lock_guard<std::mutex> lock(resources_mutex);
-      for (auto& slot : connections) if (!slot) { slot = c; inserted = true; break; } }
-    if (!inserted) { close(c, "resource-limit"); platform->retire(c->channel); return; }
     if (listener->state == StreamState::closed) { close(c, "closed"); return; }
     const auto result = platform->post_accept(c->channel, c->id);
     if (result.kind == IoResult::complete) {
@@ -620,6 +667,9 @@ void Runtime::listener_step(const std::shared_ptr<Listener>& listener) {
 }
 void Runtime::run() noexcept {
   while (!stopping.load()) {
+#ifdef KOM_PROFILE_TESTING
+    test_pause(4);
+#endif
     try {
       std::deque<std::function<void()>> current;
       { std::lock_guard<std::mutex> lock(queue_mutex); current.swap(commands); }
@@ -639,13 +689,24 @@ void Runtime::run() noexcept {
         try { connection_step(connection); } catch (const AuthorityError& error) { close(connection, error.code); } catch (...) { close(connection, "io-unavailable"); }
       }
       { std::lock_guard<std::mutex> lock(resources_mutex);
-        for (auto& connection : connections) if (connection && connection->reaped && connection->terminal_delivered) connection.reset();
-        for (auto& listener : listeners) if (listener && listener->reaped && listener->terminal_delivered) listener.reset(); }
+        for (auto& connection : connections) if (connection && connection->reaped && connection->terminal_delivered) {
+          if (connection->counted) { connection->counted = false; --connection_count; }
+          connection.reset(); wake_js();
+        }
+        for (auto& listener : listeners) if (listener && listener->reaped && listener->terminal_delivered) {
+          if (listener->counted) { listener->counted = false; --listener_count; }
+          if (listener->retained_first) { listener->retained_first = false; --connection_count; }
+          listener.reset(); wake_js();
+        } }
       for (const auto& event : platform->wait()) for (const auto& connection : connections) {
         if (!connection || connection->id != event.id || connection->state == StreamState::closed) continue;
         if (event.eof && connection->state == StreamState::open) {
-          connection->state = StreamState::draining; connection->eof_deadline = Clock::now() + std::chrono::milliseconds(100);
-          connection->eof_dirty = true; wake_js();
+#ifdef KOM_PROFILE_TESTING
+          test_pause(8);
+#endif
+          auto expected = StreamState::open;
+          connection->eof_deadline = Clock::now() + std::chrono::milliseconds(100);
+          if (connection->state.compare_exchange_strong(expected, StreamState::draining)) { connection->eof_dirty = true; wake_js(); }
         }
         if (event.readable && !connection->readable.exchange(true)) { connection->ready_dirty = true; wake_js(); }
       }
@@ -678,10 +739,9 @@ void Runtime::cleanup() noexcept {
   }
   for (const auto& c : connections) if (c) {
     if (c->channel) (void)platform->retire(c->channel);
-    c->channel.reset(); c->initial.reset(); c->read_op.reset(); c->write_op.reset();
+    c->channel.reset(); c->initial.reset(); c->read_op.reset(); c->write_op.reset(); c->recheck_op.reset();
     release_auth(c);
     if (c->authentication_credit) { c->authentication_credit.reset(); --authentication_count; }
-    if (c->counted) { c->counted = false; --connection_count; }
     if (!c->ahead.empty()) { release(c->ahead.size(), c->incoming); std::vector<unsigned char>().swap(c->ahead); }
     c->profile.reset(); c->lease.reset(); c->peer.reset(); c->own.reset();
     c->state = StreamState::closed; c->reaped = true;
@@ -786,6 +846,9 @@ napi_value publish_connection(napi_env, const std::shared_ptr<Connection>&);
 napi_value publish_listener(napi_env, const std::shared_ptr<Listener>&);
 void Runtime::drain(napi_env callback_env) {
   if (!callback_env || stopping.load()) return;
+#ifdef KOM_PROFILE_TESTING
+  if (test_hold.load() & 1) { test_reached.fetch_or(1); return; }
+#endif
   std::array<std::shared_ptr<Connection>, 256> current_connections;
   std::array<std::shared_ptr<Listener>, 8> current_listeners;
   { std::lock_guard<std::mutex> lock(resources_mutex); current_connections = connections; current_listeners = listeners; }
@@ -805,6 +868,9 @@ void Runtime::drain(napi_env callback_env) {
     if (!op) continue;
     ++drained;
     const char* failure = op->error;
+    if (!failure && op->cancelled) failure = "cancelled";
+    if (!failure && Clock::now() >= op->deadline) failure = "timeout";
+    if (!failure && op->kind == Operation::connected && Clock::now() >= op->connection->admission_deadline) failure = "timeout";
     if (!failure && op->connection && op->connection->state == StreamState::closed) failure = op->connection->reason.load();
     if (!failure && op->listener && op->listener->state == StreamState::closed) failure = op->listener->reason.load();
     if (!failure && op->connection) {
@@ -817,8 +883,13 @@ void Runtime::drain(napi_env callback_env) {
       if (!valid(std::atomic_load(&op->listener->profile))) failure = "profile-closed";
       else if (!valid(std::atomic_load(&op->listener->lease))) failure = "lease-unheld";
     }
+    size_t copied_read = 0;
     try {
-      if (failure) checked(napi_reject_deferred(env, op->deferred, error_value(env, failure)));
+      if (failure) {
+        if (op->connection && (op->kind == Operation::connected || (op->kind != Operation::witness && (std::strcmp(failure, "cancelled") == 0 || std::strcmp(failure, "timeout") == 0)))) close(op->connection, failure);
+        if (op->listener && op->kind == Operation::listening) close(op->listener, failure);
+        checked(napi_reject_deferred(env, op->deferred, error_value(env, failure)));
+      }
       else {
         napi_value value = undefined(env);
         if (op->kind == Operation::connected) value = publish_connection(env, op->connection);
@@ -834,11 +905,26 @@ void Runtime::drain(napi_env callback_env) {
             if (!op->bytes.empty()) std::memcpy(target, op->bytes.data(), op->bytes.size());
             checked(napi_create_typedarray(env, napi_uint8_array, op->bytes.size(), buffer, 0, &value));
           } catch (...) { release(op->bytes.size(), c->incoming); throw; }
-          if (c->framed) c->facade_in += op->bytes.size(); else release(op->bytes.size(), c->incoming);
+          if (c->framed) { c->facade_in += op->bytes.size(); copied_read = op->bytes.size(); } else release(op->bytes.size(), c->incoming);
         }
-        checked(napi_resolve_deferred(env, op->deferred, value));
+        const char* late = nullptr;
+        if (op->cancelled) late = "cancelled";
+        else if (Clock::now() >= op->deadline ||
+                 (op->kind == Operation::connected && Clock::now() >= op->connection->admission_deadline)) late = "timeout";
+        else if (op->connection && op->connection->state == StreamState::closed) late = op->connection->reason.load();
+        else if (op->listener && op->listener->state == StreamState::closed) late = op->listener->reason.load();
+        if (late) {
+          if (op->connection && op->kind != Operation::witness) close(op->connection, late);
+          if (copied_read) { op->connection->facade_in -= copied_read; release(copied_read, op->connection->incoming); copied_read = 0; }
+          if (op->kind == Operation::listening) close(op->listener, late);
+          checked(napi_reject_deferred(env, op->deferred, error_value(env, late)));
+        } else {
+          checked(napi_resolve_deferred(env, op->deferred, value));
+          if (op->kind == Operation::connected) op->connection->published = true;
+        }
       }
     } catch (...) {
+      if (copied_read) { op->connection->facade_in -= copied_read; release(copied_read, op->connection->incoming); }
       if (op->connection) close(op->connection, "resource-limit");
       if (op->listener) close(op->listener, "resource-limit");
       (void)napi_reject_deferred(env, op->deferred, error_value(env, "resource-limit"));
@@ -853,6 +939,9 @@ void Runtime::drain(napi_env callback_env) {
   }
   auto callback = [&](const std::shared_ptr<Connection>& c, napi_ref reference) {
     if (!reference || c->state == StreamState::closed) return;
+    if (!valid(std::atomic_load(&c->profile))) { close(c, "profile-closed"); return; }
+    const auto lease = std::atomic_load(&c->lease);
+    if (lease && !valid(lease)) { close(c, "lease-unheld"); return; }
     napi_value function, result; checked(napi_get_reference_value(env, reference, &function));
     if (napi_call_function(env, undefined(env), function, 0, nullptr, &result) != napi_ok) {
       bool pending = false; (void)napi_is_exception_pending(env, &pending);
@@ -880,6 +969,37 @@ std::atomic<unsigned> initialization_fault{0};
 void initialization_point(unsigned stage) {
   unsigned expected = stage;
   if (initialization_fault.compare_exchange_strong(expected, 0)) throw AuthorityError{"resource-limit"};
+}
+napi_value test_control(napi_env env, napi_callback_info info) {
+  binding_receiver(env, info); auto args = arguments(env, info, 2);
+  auto* runtime = active_runtime.load();
+  if (!runtime || runtime->env != env) throw AuthorityError{"invalid-argument"};
+  const auto command = string(env, args[0], 32); const unsigned value = integer(env, args[1], 2) - 1;
+  unsigned bit = command == "delivery" ? 1 : command == "workers" ? 2 : command == "reactor" ? 4 : command == "eof" ? 8 : 0;
+  if (command == "recheck-close") runtime->test_close_recheck = value != 0;
+  else if (command == "reset") { runtime->test_hold = 0; runtime->test_reached = 0; runtime->test_close_recheck = false; }
+  else if (bit) { if (value) runtime->test_hold.fetch_or(bit); else runtime->test_hold.fetch_and(~bit); }
+  else throw AuthorityError{"invalid-argument"};
+  runtime->platform->wake(); runtime->wake_js(); return undefined(env);
+}
+napi_value test_snapshot(napi_env env, napi_callback_info info) {
+  binding_receiver(env, info); arguments(env, info, 0); auto* runtime = active_runtime.load();
+  if (!runtime || runtime->env != env) throw AuthorityError{"invalid-argument"};
+  napi_value out; checked(napi_create_object(env, &out));
+  auto put = [&](const char* key, size_t number) { napi_value value; checked(napi_create_double(env, static_cast<double>(number), &value)); property(env, out, key, value); };
+  put("bytes", runtime->bytes.load()); put("dataCredits", runtime->lane_count[2].load()); put("controlCredits", runtime->lane_count[1].load());
+  put("reached", runtime->test_reached.load()); put("workerEntries", runtime->test_worker_entries.load());
+  put("workerWaiting", runtime->test_worker_waiting.load()); put("authentication", runtime->authentication_count.load());
+  put("connectionCredits", runtime->connection_count.load()); put("listenerCredits", runtime->listener_count.load());
+  size_t registry = 0, reaped = 0, listeners = 0, reaped_listeners = 0, unpublished = 0, ready = 0;
+  { std::lock_guard<std::mutex> lock(runtime->resources_mutex);
+    for (const auto& c : runtime->connections) if (c) { ++registry; if (c->reaped) ++reaped; if (c->state == StreamState::open && !c->closed_deferred) ++unpublished; if (c->ready_dirty) ++ready; }
+    for (const auto& l : runtime->listeners) if (l) { ++listeners; if (l->reaped) ++reaped_listeners; }
+  }
+  put("registry", registry); put("reaped", reaped); put("listeners", listeners); put("reapedListeners", reaped_listeners);
+  put("unpublished", unpublished); put("ready", ready);
+  size_t completed = 0; { std::lock_guard<std::mutex> lock(runtime->queue_mutex); for (const auto& op : runtime->completions) if (op) ++completed; }
+  put("completed", completed); return out;
 }
 napi_value configure_initialization(napi_env env, napi_callback_info info) {
   binding_receiver(env, info);
@@ -1043,20 +1163,31 @@ napi_value connection_recheck(napi_env env, napi_callback_info info) {
   auto args = arguments(env, info, 1); auto c = receiver<Connection>(env, info, connection_tag);
   const unsigned timeout = integer(env, args[0], 5000);
   if (!current(c)) throw AuthorityError{"closed"};
+#ifdef KOM_PROFILE_TESTING
+  if (c->runtime->test_close_recheck.exchange(false)) {
+    c->runtime->close(c, "closed");
+    const auto until = Clock::now() + std::chrono::seconds(2);
+    while (!c->reaped && Clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    if (!c->reaped) throw AuthorityError{"io-unavailable"};
+    c->runtime->test_reached.fetch_or(16);
+  }
+#endif
   if (c->control_busy.exchange(true)) throw AuthorityError{"resource-limit"};
   try {
     auto op = operation(c->runtime, timeout); op->connection = c; op->kind = Operation::witness;
     auto job = std::make_shared<Job>(); job->owner = c; job->credit = c->runtime->credit(1);
     // Peer storage is retained independently; retirement waits for this query.
     auto peer = std::atomic_load(&c->peer);
+    if (!peer || !current(c)) throw AuthorityError{"closed"};
+    job->deadline = op->deadline; job->operation = op;
     job->run = [peer, op] { op->text = peer->recheck(); };
     job->finish = [c, op](const char* error) {
       c->control_running = false;
       if (!error && (op->cancelled || Clock::now() >= op->deadline)) error = op->cancelled ? "cancelled" : "timeout";
-      c->runtime->finish(op, error);
+      c->runtime->finish(op, error); c->recheck_op.reset();
     };
     napi_value result = ticket(env, op);
-    c->runtime->enqueue_resource(c, [c, job] { c->control_running = true;
+    c->runtime->enqueue_resource(c, [c, job, op] { c->control_running = true; c->recheck_op = op;
       try { c->runtime->submit(job); } catch (...) { c->control_running = false; throw; } }); return result;
   } catch (...) { c->control_busy = false; throw; }
 }
@@ -1207,7 +1338,7 @@ napi_value publish_connection(napi_env env, const std::shared_ptr<Connection>& c
   checked(napi_define_properties(env, result, sizeof(methods) / sizeof(methods[0]), methods));
   auto wrapper = std::make_unique<Wrapper<Connection>>(Wrapper<Connection>{&connection_tag, c});
   checked(napi_wrap(env, result, wrapper.get(), [](napi_env, void* p, void*) { delete static_cast<Wrapper<Connection>*>(p); }, nullptr, nullptr)); wrapper.release();
-  if (!c->ahead.empty()) { c->ready_dirty = true; c->runtime->wake_js(); }
+  if (c->readable) { c->ready_dirty = true; c->runtime->wake_js(); }
   return result;
 }
 napi_value publish_listener(napi_env env, const std::shared_ptr<Listener>& l) {
@@ -1238,7 +1369,7 @@ napi_value connect(napi_env env, napi_callback_info info) {
   c->admission_deadline = op->deadline;
   if (runtime->authentication_count.fetch_add(1) >= 8) { --runtime->authentication_count; c->initial.reset(); throw AuthorityError{"resource-limit"}; }
   try { c->authentication_credit = runtime->credit(2); runtime->allocate_auth(c); } catch (...) { c->authentication_credit.reset(); --runtime->authentication_count; c->initial.reset(); throw; }
-  auto job = std::make_shared<Job>(); job->owner = c; job->credit = runtime->credit(1); c->control_running = true;
+  auto job = std::make_shared<Job>(); job->owner = c; job->credit = runtime->credit(1); job->deadline = op->deadline; job->operation = op; c->control_running = true;
   job->run = [c] { c->channel = connect_endpoint(c->profile); };
   job->finish = [runtime, c](const char* error) {
     c->control_running = false;
@@ -1248,8 +1379,12 @@ napi_value connect(napi_env env, napi_callback_info info) {
   napi_value result = ticket(env, op); c->initial = op;
   try { runtime->enqueue_resource(c, [runtime, c, job] {
     c->id = runtime->next_id++;
+    bool inserted = false;
     { std::lock_guard<std::mutex> lock(runtime->resources_mutex);
-      for (auto& slot : runtime->connections) if (!slot) { slot = c; break; } }
+      for (auto& slot : runtime->connections) if (!slot) { slot = c; inserted = true; break; } }
+    if (!inserted) {
+      c->control_running = false; runtime->close(c, "resource-limit"); runtime->finish(c->initial, "resource-limit"); c->initial.reset(); return;
+    }
     try { runtime->submit(job); } catch (...) { c->control_running = false; throw; }
   }); } catch (...) { c->initial.reset(); throw; }
   return result;
@@ -1270,24 +1405,30 @@ napi_value listen(napi_env env, napi_callback_info info) {
   l->retained_first = true; l->first_recycled = true;
 #endif
   auto op = operation(runtime, timeout); op->listener = l; op->kind = Operation::listening;
-  auto job = std::make_shared<Job>(); job->owner = l; job->credit = runtime->credit(1); l->preparing = true;
+  auto job = std::make_shared<Job>(); job->owner = l; job->credit = runtime->credit(1); job->deadline = op->deadline; job->operation = op; l->preparing = true;
   job->run = [l] { revalidate(l->profile); if (!valid(l->lease)) throw AuthorityError{"lease-unheld"}; l->endpoint = create_endpoint(l->profile); };
   job->finish = [runtime, l](const char* error) {
     l->preparing = false;
     if (error || l->state == StreamState::closed || !valid(l->lease) || Clock::now() >= l->initial->deadline) {
       runtime->close(l, error ? error : "timeout"); return;
     }
-    l->state = StreamState::open; runtime->finish(l->initial); l->initial.reset();
+    auto expected = StreamState::authenticating;
+    if (!l->state.compare_exchange_strong(expected, StreamState::open)) return;
+    runtime->finish(l->initial); l->initial.reset();
   };
   napi_value result = ticket(env, op); l->initial = op;
   try { runtime->enqueue_resource(l, [runtime, l, job] {
     l->id = runtime->next_id++;
+    bool inserted = false;
     { std::lock_guard<std::mutex> lock(runtime->resources_mutex);
       for (const auto& existing : runtime->listeners) if (existing && !existing->reaped &&
           scope_snapshot(existing->profile).directory_identity == scope_snapshot(l->profile).directory_identity) {
         l->preparing = false; runtime->close(l, "endpoint-in-use"); runtime->finish(l->initial, "endpoint-in-use"); l->initial.reset(); return;
       }
-      for (auto& slot : runtime->listeners) if (!slot) { slot = l; break; } }
+      for (auto& slot : runtime->listeners) if (!slot) { slot = l; inserted = true; break; } }
+    if (!inserted) {
+      l->preparing = false; runtime->close(l, "resource-limit"); runtime->finish(l->initial, "resource-limit"); l->initial.reset(); return;
+    }
     try { runtime->submit(job); } catch (...) { l->preparing = false; throw; }
   }); } catch (...) { l->initial.reset(); throw; }
   return result;
@@ -1302,6 +1443,8 @@ void initialize_ipc(napi_env env, napi_value exports) {
   napi_property_descriptor methods[] = {
 #ifdef KOM_PROFILE_TESTING
     {"configureInitializationTest", nullptr, n04::guard<n04::configure_initialization>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"controlTest", nullptr, n04::guard<n04::test_control>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"snapshotTest", nullptr, n04::guard<n04::test_snapshot>, nullptr, nullptr, nullptr, napi_default, nullptr},
 #endif
     {"listen", nullptr, n04::guard<n04::listen>, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"connect", nullptr, n04::guard<n04::connect>, nullptr, nullptr, nullptr, napi_default, nullptr}
