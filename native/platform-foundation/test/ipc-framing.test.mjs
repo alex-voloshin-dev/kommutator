@@ -134,6 +134,89 @@ test('global frame backpressure wakes another connection when capacity frees', a
   assert.ok(all[4].raw.credits.in > 0);
   for (const f of all) await clean(f);
 });
+test('global queued-frame saturation bounds another connection EOF without false success', async t => {
+  // This fake models the native reactor's immutable 100-ms EOF deadline. Timer
+  // advancement tests the facade reaction, not actual native clock scheduling.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  class DeadlineConnection extends FakeConnection {
+    eofTimer;
+    expirations = 0;
+    eof() {
+      if (this.state !== 'open') return;
+      super.eof();
+      this.eofTimer = setTimeout(() => {
+        if (this.state === 'eof-draining') { this.expirations++; this.fail('eof-drain-timeout'); }
+      }, 100);
+    }
+  }
+  const all = [];
+  const create = async raw => {
+    const f = raw ? await fixture(raw) : await fixture();
+    const value = { ...f, framed: createFramedConnection(f.connection) };
+    all.push(value); return value;
+  };
+  const values = Array.from({ length: 16 }, (_, i) => req(i));
+  const input = values.map(frame).join('');
+  const retained = values.reduce((sum, value) => sum + Buffer.byteLength(JSON.stringify(value)), 0);
+  const fill = async () => {
+    const owners = await Promise.all(Array.from({ length: 4 }, () => create()));
+    for (const f of owners) f.raw.push(input);
+    await tick(); await tick();
+    // Each paused owner retains exactly 16 parsed frames: all 64 global slots.
+    for (const f of owners) {
+      assert.equal(f.raw.credits.in, retained);
+      assert.equal(f.raw.claims, 0);
+    }
+    return owners;
+  };
+  let raw;
+  try {
+    const owners = await fill();
+    raw = new DeadlineConnection();
+    const f = await create(raw);
+    let reads = 0, outcome = { kind: 'pending' };
+    const read = raw.read.bind(raw);
+    raw.read = (...args) => { reads++; return read(...args); };
+    const pending = f.framed.request(req(1), { timeoutMs: 5000 }).then(
+      value => { outcome = { kind: 'response', value }; },
+      error => { outcome = { kind: 'error', code: error.code }; },
+    );
+    await tick();
+    const submitted = raw.writeCalls;
+    raw.push(frame({ jsonrpc: '2.0', id: 1, result: 'preceding but unobserved' }));
+    raw.eof(); await tick(); await tick();
+    assert.equal(raw.state, 'eof-draining');
+    assert.equal(reads, 0); // The global cap prevents even a speculative pull.
+    assert.deepEqual(raw.acks, []);
+    assert.deepEqual(outcome, { kind: 'pending' });
+    t.mock.timers.tick(99); await tick();
+    assert.deepEqual(outcome, { kind: 'pending' });
+    raw.eof(); // A repeated notification must not renew the fake native deadline.
+    t.mock.timers.tick(1); await pending;
+    assert.deepEqual(outcome, { kind: 'error', code: 'eof-drain-timeout' });
+    assert.equal(await f.connection.closed, 'eof-drain-timeout');
+    assert.equal(raw.expirations, 1);
+    assert.deepEqual(raw.acks, []); // No fabricated clean EOF acknowledgement.
+    assert.equal(raw.claims, 0);
+    assert.equal(raw.writeCalls, submitted); // No implicit retry/resend.
+    assert.deepEqual(raw.credits, { in: 0, out: 0 });
+    // Releasing other connections later cannot revive the expired observation.
+    for (const owner of owners) await clean(owner);
+    await tick();
+    assert.deepEqual(outcome, { kind: 'error', code: 'eof-drain-timeout' });
+    assert.equal(reads, 0);
+    // Refill all 64 slots to detect leaked or prematurely decremented frame counts.
+    const replacementOwners = await fill();
+    for (const owner of replacementOwners) await clean(owner);
+    const fresh = await create();
+    const reply = fresh.framed.request(req(1), { timeoutMs: 5000 }); await tick();
+    fresh.raw.push(frame({ jsonrpc: '2.0', id: 1, result: 'fresh observation' }));
+    assert.equal((await reply).result, 'fresh observation');
+  } finally {
+    clearTimeout(raw?.eofTimer);
+    for (const f of all) await clean(f);
+  }
+});
 test('JSON complexity limits are checked at and above depth and node boundaries', async () => {
   const nested = count => { let value = null; for (let i = 0; i < count; i++) value = [value]; return value; };
   const f = await setup();
