@@ -63,8 +63,10 @@ returned. Bound live objects to 64 profiles and 64 leases per addon image; limit
 Walk from `/` using `openat(O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC)` and verify every component,
 including root. Ancestors are owned by root or effective UID and not group/other writable;
 root-owned sticky temporary directories are allowed. Final directory is UID-owned with no
-group/other access. Reject extended access/default ACLs conservatively on Linux; on macOS
-reject nonempty extended ACLs. Regular files are current-UID-owned, single-link, with no
+group/other access. The approved [ancestor ACL amendment](../native-safe-acl/tech-design.md)
+and DESIGN §19 permit only its bounded Linux default template or exact Darwin single
+everyone deny-delete entry on ancestors. Linux extended access ACLs remain refused;
+private directories/files reject extended/default ACLs and Darwin nonempty ACLs. Regular files are current-UID-owned, single-link, with no
 group/other permission and no extended ACL. Open with no-follow/nonblocking flags before
 testing regular-file type, avoiding FIFO/device hangs. ACL query failure is refusal.
 
@@ -366,10 +368,10 @@ Linux control success is not Windows/macOS qualification. N17/N18 execute target
 with an actual second account and retained exact runner/compiler/runtime versions; unsupported
 fixture environments are reported as open gates, never silently passed. N02W's existing
 restricted launcher failure is retained, not repaired by weakening isolation tests.
-The conservative macOS rejection of nonempty extended ACLs may reject real default profile
-ancestors that carry deny-only ACLs. Native fixtures must exercise the actual default home
-and profile chain, not only hand-prepared temporary chains. Usability on such defaults is
-unobserved and remains a target gate; no silent ACL relaxation or support claim is permitted.
+The narrow ancestor amendment supersedes blanket denial only for its exact recognized forms.
+Other macOS nonempty ancestor ACLs remain refused. Native fixtures must exercise the actual default home
+and profile chain, not only hand-prepared temporary chains. Usability of the amended policy on such defaults
+remains a target gate; no silent ACL relaxation or support claim is permitted.
 
 Known risks and mitigations: restrictive filesystem allowlists may reject usable installations
 (actionable unsupported-filesystem refusal, future evidence-based extensions); OS operations

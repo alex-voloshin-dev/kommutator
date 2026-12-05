@@ -951,6 +951,23 @@ default profile chains, including macOS deny-only ancestor ACL compatibility; co
 refusal is not evidence of usability. Linux control success does not qualify Windows/macOS,
 authorize first-WebSocket setup, reserve a host ID, or close native/vendor/reboot gates.
 
+**N03 ancestor ACL amendment (2026-12-04; dormant).** The independently reviewed
+[narrow ancestor policy](sdlc/native-safe-acl/tech-design.md) supersedes blanket ancestor
+ACL refusal only for two exact forms. Linux ancestors may carry a bounded version-2 default
+ACL (at most 4,096 bytes/64 entries), ordered unique base/named entries with valid qualifiers,
+root/current-UID named users only, no named groups, no base group/other write, and a mask
+when named entries exist. Extended current-access ACLs remain refused. Darwin ancestors may
+carry exactly one everyone deny-delete ACE, exact full permission mask, zero entry/ACL flags,
+verified by bounded public serialization equality to a freshly constructed reference.
+Unknown forms, malformed bytes and query failures refuse. Final directories and every
+record/descriptor/lock/temp remain strict: no extended/default ACL on Linux and no nonempty
+ACL on Darwin. Every selected child is independently verified; inheritance never authorizes
+it, and no ACL repair occurs. Revalidation/publication retain the same policy. Existing
+ownership, mode, filesystem, CAS, uncertainty and Windows contracts remain unchanged.
+Unknown-bit tests must prove successful public mutation, changed serialized bytes and
+classifier refusal; OS refusal to construct a fixture is not classifier evidence. Actual
+home-chain and second-account gates remain required; design approval is not qualification.
+
 **Provisioning and activation.** Stage verified immutable payloads outside vendor caches.
 Integrity hashes require a pinned trusted manifest or reviewed publisher identity; another
 publisher's valid signature is insufficient. Ordinary hooks/reconnect never download or

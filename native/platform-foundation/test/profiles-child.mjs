@@ -8,7 +8,11 @@ const services = createPlatformServices(native);
 const [action, directory, barrier, expected] = process.argv.slice(2);
 const key = { namespace: 'recovery', key: 'state' };
 const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
-if (action === 'initialize') {
+if (action === 'acl-open') {
+  native.configureTest(barrier, 'pause');
+  try { const handle = native.openDirectory(directory); handle.close(); emit({ kind: 'opened' }); }
+  catch (error) { emit({ code: error.code }); }
+} else if (action === 'initialize') {
   for (let attempt = 0; attempt < 100; ++attempt) {
     const out = services.profile.openVerified({ directory, mode: 'fresh' });
     if (out.kind === 'busy' || out.kind === 'conflict') { await delay(5); continue; }

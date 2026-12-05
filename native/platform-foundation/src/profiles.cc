@@ -414,7 +414,94 @@ std::shared_ptr<Directory> open_directory(const std::string& input) {
   dir->path = narrow(resolved.substr(4)); return dir;
 }
 #else
-void acl(Handle h, bool directory) {
+#ifdef __APPLE__
+struct AclStorage {
+  acl_t value;
+  explicit AclStorage(acl_t input) : value(input) { if (!value) reject("unsafe-profile"); }
+  ~AclStorage() { if (value) acl_free(value); }
+  AclStorage(const AclStorage&) = delete;
+  void close() { auto old = value; value = nullptr; if (acl_free(old) != 0) reject("unsafe-profile"); }
+};
+constexpr std::array<unsigned char, 16> everyone_guid{
+  0xab, 0xcd, 0xef, 0xab, 0xcd, 0xef, 0xab, 0xcd, 0xef, 0xab, 0xcd, 0xef, 0, 0, 0, 0x0c};
+void clear_acl_flags(void* object) {
+  acl_flagset_t flags = nullptr;
+  if (acl_get_flagset_np(object, &flags) != 0 || acl_clear_flags_np(flags) != 0) reject("unsafe-profile");
+}
+void make_deny_reference(acl_t& value) {
+  acl_entry_t entry = nullptr; acl_permset_t permissions = nullptr;
+  if (acl_create_entry(&value, &entry) != 0 || acl_set_tag_type(entry, ACL_EXTENDED_DENY) != 0 ||
+      acl_set_qualifier(entry, everyone_guid.data()) != 0 || acl_get_permset(entry, &permissions) != 0 ||
+      acl_clear_perms(permissions) != 0 || acl_add_perm(permissions, ACL_DELETE) != 0 ||
+      acl_set_permset(entry, permissions) != 0) reject("unsafe-profile");
+  clear_acl_flags(value); clear_acl_flags(entry);
+}
+std::vector<unsigned char> serialize_acl(acl_t value) {
+  const ssize_t size = acl_size(value);
+  if (size <= 0 || size > 4096) reject("unsafe-profile");
+  std::vector<unsigned char> out(static_cast<size_t>(size), 0);
+  if (acl_copy_ext(out.data(), value, size) != size) reject("unsafe-profile");
+  return out;
+}
+void exact_delete_mask(acl_permset_mask_t mask) {
+  if (mask != static_cast<acl_permset_mask_t>(ACL_DELETE)) reject("unsafe-profile");
+}
+void classify_acl(acl_t value, bool ancestor) {
+  if (acl_size(value) <= 0 || acl_size(value) > 4096 || acl_valid(value) != 0) reject("unsafe-profile");
+  acl_entry_t entry = nullptr; errno = 0;
+  const int first = acl_get_entry(value, ACL_FIRST_ENTRY, &entry); const int error = errno;
+  AclStorage reference(acl_init(1)); clear_acl_flags(reference.value);
+  if (first == 0) {
+    if (!ancestor) reject("unsafe-profile");
+    acl_tag_t tag; acl_permset_mask_t permissions = 0;
+    if (acl_get_tag_type(entry, &tag) != 0 || tag != ACL_EXTENDED_DENY ||
+        acl_get_permset_mask_np(entry, &permissions) != 0) reject("unsafe-profile");
+    exact_delete_mask(permissions);
+    void* qualifier = acl_get_qualifier(entry);
+    if (!qualifier) reject("unsafe-profile");
+    const bool everyone = std::memcmp(qualifier, everyone_guid.data(), everyone_guid.size()) == 0;
+    const int freed = acl_free(qualifier);
+    if (!everyone || freed != 0) reject("unsafe-profile");
+    errno = 0;
+    if (acl_get_entry(value, ACL_NEXT_ENTRY, &entry) != -1 || errno != EINVAL) reject("unsafe-profile");
+    make_deny_reference(reference.value);
+  } else if (first != -1 || error != EINVAL) reject("unsafe-profile");
+  if (serialize_acl(value) != serialize_acl(reference.value)) reject("unsafe-profile");
+  reference.close();
+}
+#else
+uint32_t acl_le(const unsigned char* value, size_t width) {
+  uint32_t out = 0; for (size_t i = 0; i < width; ++i) out |= static_cast<uint32_t>(value[i]) << (8 * i);
+  return out;
+}
+void classify_default_acl(const std::vector<unsigned char>& value) {
+  if (value.size() < 28 || value.size() > 4096 || (value.size() - 4) % 8 != 0 ||
+      (value.size() - 4) / 8 > 64 || acl_le(value.data(), 4) != 2) reject("unsafe-profile");
+  uint32_t previous_tag = 0, previous_id = 0; bool owner = false, group = false, other = false, mask = false, named = false;
+  for (size_t offset = 4; offset < value.size(); offset += 8) {
+    const auto* entry = value.data() + offset;
+    const uint32_t tag = acl_le(entry, 2), permissions = acl_le(entry + 2, 2), id = acl_le(entry + 4, 4);
+    if (permissions > 7 || tag < previous_tag || (tag == previous_tag && (tag != 2 || id <= previous_id))) reject("unsafe-profile");
+    if (tag == 2) {
+      if (id == UINT32_MAX || (id != 0 && id != static_cast<uint32_t>(geteuid()))) reject("unsafe-profile");
+      named = true;
+    } else {
+      if (id != UINT32_MAX) reject("unsafe-profile");
+      switch (tag) {
+        case 1: owner = true; break;
+        case 4: group = true; if (permissions & 2) reject("unsafe-profile"); break;
+        case 16: mask = true; break;
+        case 32: other = true; if (permissions & 2) reject("unsafe-profile"); break;
+        default: reject("unsafe-profile");
+      }
+    }
+    previous_tag = tag; previous_id = id;
+  }
+  if (!owner || !group || !other || (named && !mask)) reject("unsafe-profile");
+}
+#endif
+
+void acl(Handle h, bool directory, bool ancestor = false) {
 #ifdef __APPLE__
   errno = 0;
   acl_t value = acl_get_fd_np(h, ACL_TYPE_EXTENDED);
@@ -436,21 +523,23 @@ void acl(Handle h, bool directory) {
       reject("unsafe-profile");
     return;
   }
-  // Darwin returns 0 for an entry, unlike Linux's 1. EINVAL denotes exhaustion
-  // only after validating this ACL and using the valid ACL_FIRST_ENTRY selector.
-  if (acl_valid(value) != 0) { acl_free(value); reject("unsafe-profile"); }
-  acl_entry_t entry = nullptr; errno = 0;
-  const int status = acl_get_entry(value, ACL_FIRST_ENTRY, &entry);
-  const int error = errno;
-  const int freed = acl_free(value);
-  if (status != -1 || error != EINVAL || freed != 0) reject("unsafe-profile");
+  AclStorage observed(value);
+  classify_acl(observed.value, ancestor); observed.close();
   (void)directory;
 #else
-  const char* names[] = {"system.posix_acl_access", "system.posix_acl_default"};
-  for (size_t i = 0; i < (directory ? 2u : 1u); ++i) {
-    errno = 0; ssize_t size = fgetxattr(h, names[i], nullptr, 0);
-    if (size >= 0 || errno != ENODATA) reject("unsafe-profile");
-  }
+  (void)directory;
+  errno = 0;
+  if (fgetxattr(h, "system.posix_acl_access", nullptr, 0) >= 0 || errno != ENODATA) reject("unsafe-profile");
+  errno = 0;
+  point("acl-default-size");
+  const ssize_t size = fgetxattr(h, "system.posix_acl_default", nullptr, 0);
+  if (size < 0) { if (errno != ENODATA) reject("unsafe-profile"); return; }
+  if (!ancestor || size <= 0 || size > 4096) reject("unsafe-profile");
+  std::vector<unsigned char> value(static_cast<size_t>(size));
+  point("acl-default-read");
+  const ssize_t read = fgetxattr(h, "system.posix_acl_default", value.data(), value.size());
+  if (read != size) reject("unsafe-profile");
+  classify_default_acl(value);
 #endif
 }
 struct stat metadata(Handle h) {
@@ -523,7 +612,7 @@ std::shared_ptr<Directory> open_directory(const std::string& path) {
     if (!S_ISDIR(info.st_mode) || (info.st_uid != geteuid() && info.st_uid != 0) ||
         ((info.st_mode & 0022) && !(info.st_uid == 0 && (info.st_mode & S_ISVTX))) ||
         (final && (info.st_uid != geteuid() || (info.st_mode & 0077)))) reject("unsafe-profile");
-    acl(h, true); filesystem(h); dir->identities.push_back(identity(h));
+    acl(h, true, !final); filesystem(h); dir->identities.push_back(identity(h));
   }
   dir->identity = dir->identities.back(); return dir;
 }
@@ -927,11 +1016,70 @@ napi_value inspect_test_acl(napi_env env, napi_callback_info info) {
   return result(env, "accepted");
 }
 #endif
+#if defined(__APPLE__)
+napi_value test_acl_unknown(napi_env env, napi_callback_info info) {
+  auto values = args(env, info, 1); const auto target = string(env, values[0]);
+  if (target == "permission") { exact_delete_mask(static_cast<acl_permset_mask_t>(ACL_DELETE) | (uint64_t{1} << 63)); reject("invalid-argument"); }
+  const bool acl_level = target == "acl" || target == "defer" || target == "no-inherit";
+  acl_flag_t flag = static_cast<acl_flag_t>(uint32_t{1} << 30);
+  if (target == "inherited") flag = ACL_ENTRY_INHERITED;
+  else if (target == "defer") flag = ACL_FLAG_DEFER_INHERIT;
+  else if (target == "no-inherit") flag = ACL_FLAG_NO_INHERIT;
+  else if (target != "acl" && target != "entry") reject("invalid-argument");
+  AclStorage value(acl_init(1)); make_deny_reference(value.value);
+  const auto before = serialize_acl(value.value);
+  acl_entry_t entry = nullptr;
+  if (acl_get_entry(value.value, ACL_FIRST_ENTRY, &entry) != 0) reject("io-unavailable");
+  acl_flagset_t flags = nullptr;
+  if (acl_get_flagset_np(acl_level ? static_cast<void*>(value.value) : static_cast<void*>(entry), &flags) != 0 ||
+      acl_add_flag_np(flags, flag) != 0) reject("io-unavailable");
+  if (serialize_acl(value.value) == before) reject("io-unavailable");
+  bool refused = false;
+  try { classify_acl(value.value, true); } catch (const Error& error) {
+    if (std::strcmp(error.code, "unsafe-profile") != 0) throw;
+    refused = true;
+  }
+  value.close();
+  if (!refused) reject("io-unavailable");
+  return result(env, "mutated-and-refused");
+}
+#elif !defined(_WIN32)
+napi_value inspect_default_acl(napi_env env, napi_callback_info info) {
+  auto values = args(env, info, 1); classify_default_acl(bytes(env, values[0])); return result(env, "accepted");
+}
+napi_value test_acl_fixture(napi_env env, napi_callback_info info) {
+  auto values = args(env, info, 3); const auto path = string(env, values[0]), name = string(env, values[1]);
+  if (path[0] != '/' || (name != "default" && name != "access")) reject("invalid-argument");
+  const auto payload = bytes(env, values[2]); if (payload.size() > 4096) reject("invalid-argument");
+  Owned file(::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
+  if (file.h == invalid || metadata(file.h).st_uid != geteuid()) reject("io-unavailable");
+  const std::string attribute = "system.posix_acl_" + name;
+  if (payload.empty()) {
+    if (fremovexattr(file.h, attribute.c_str()) != 0 && errno != ENODATA) reject("io-unavailable");
+  } else if (fsetxattr(file.h, attribute.c_str(), payload.data(), payload.size(), 0) != 0) reject("io-unavailable");
+  file.close_checked(); return result(env, "set");
+}
+napi_value read_test_acl(napi_env env, napi_callback_info info) {
+  auto values = args(env, info, 2); const auto path = string(env, values[0]), name = string(env, values[1]);
+  if (path[0] != '/' || (name != "default" && name != "access")) reject("invalid-argument");
+  Owned file(::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
+  if (file.h == invalid || metadata(file.h).st_uid != geteuid()) reject("io-unavailable");
+  std::array<unsigned char, 4096> value{};
+  const ssize_t size = fgetxattr(file.h, ("system.posix_acl_" + name).c_str(), value.data(), value.size());
+  if (size < 0) reject("io-unavailable");
+  file.close_checked();
+  napi_value buffer, array; void* data = nullptr;
+  check(napi_create_arraybuffer(env, static_cast<size_t>(size), &data, &buffer));
+  if (size) std::memcpy(data, value.data(), static_cast<size_t>(size));
+  check(napi_create_typedarray(env, napi_uint8_array, static_cast<size_t>(size), buffer, 0, &array)); return array;
+}
+#endif
+
 napi_value configure_test(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 2); std::string name = string(env, values[0], 32), action = string(env, values[1], 8);
   if (name != "prewrite" && name != "preflush" && name != "prepublish" && name != "postpublish" && name != "reader-open" && name != "preempty" &&
       name != "result-prepare" && name != "result-property" && name != "temp-close" &&
-      name != "record-close" && name != "postrecord-close" && name != "target-close" && name != "lease-close" && name != "acl-stat-query" && name != "acl-property-query") reject("invalid-argument");
+      name != "record-close" && name != "postrecord-close" && name != "target-close" && name != "lease-close" && name != "acl-stat-query" && name != "acl-property-query" && name != "acl-default-size" && name != "acl-default-read") reject("invalid-argument");
   if (action != "fail" && action != "pause") reject("invalid-argument");
   test_point = name; test_action = action;
   napi_value out; check(napi_get_undefined(env, &out)); return out;
@@ -947,6 +1095,11 @@ void initialize_profiles(napi_env env, napi_value exports) {
     {"configureTest", nullptr, n03::guard<n03::configure_test>, nullptr, nullptr, nullptr, napi_default, nullptr},
 #ifdef __APPLE__
     {"inspectTestAcl", nullptr, n03::guard<n03::inspect_test_acl>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"testAclUnknown", nullptr, n03::guard<n03::test_acl_unknown>, nullptr, nullptr, nullptr, napi_default, nullptr},
+#elif !defined(_WIN32)
+    {"inspectDefaultAcl", nullptr, n03::guard<n03::inspect_default_acl>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"testAclFixture", nullptr, n03::guard<n03::test_acl_fixture>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"readTestAcl", nullptr, n03::guard<n03::read_test_acl>, nullptr, nullptr, nullptr, napi_default, nullptr},
 #endif
 #endif
   };

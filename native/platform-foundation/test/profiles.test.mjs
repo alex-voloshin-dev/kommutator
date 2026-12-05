@@ -115,7 +115,9 @@ test('profile is stable, opaque and independently bound to native identity', t =
   const raw = native.openDirectory(path);
   code(() => raw.inspect.call({}), 'invalid-receiver'); raw.close();
   code(() => raw.inspect(), 'profile-closed');
-  assert.equal('configureTest' in native, false);
+  for (const name of ['configureTest', 'inspectTestAcl', 'testAclUnknown', 'inspectDefaultAcl', 'testAclFixture', 'readTestAcl']) {
+    assert.equal(name in native, false);
+  }
 });
 
 test('fresh prefix grammar handles leading punctuation, underscores and empty values', t => {
@@ -527,15 +529,135 @@ if (process.platform === 'darwin') {
     }
     code(() => testing.inspectTestAcl(join(path, 'absent')), 'io-unavailable');
   });
-  test('a new macOS extended deny ACL on a retained ancestor triggers conservative refusal', t => {
+  test('an unsupported macOS deny ACL on a retained ancestor triggers refusal', t => {
     const parent = directory(t), path = join(parent, 'profile'); mkdirSync(path, { mode: 0o700 });
     const { profile } = opened(t, path);
-    const changed = spawnSync('chmod', ['+a', 'everyone deny delete', parent], { encoding: 'utf8', timeout: 5000 });
+    const changed = spawnSync('chmod', ['+a', 'everyone deny read', parent], { encoding: 'utf8', timeout: 5000 });
     assert.equal(changed.error, undefined); assert.equal(changed.status, 0, changed.stderr);
     cleanup(t, () => {
       const removed = spawnSync('chmod', ['-N', parent], { encoding: 'utf8', timeout: 5000 });
       assert.equal(removed.status, 0, removed.stderr);
     });
     code(() => services.files.readPrivate(profile, key), 'unsafe-profile');
+  });
+}
+
+if (process.platform === 'linux') {
+  const undefinedId = 0xffffffff;
+  const encodeAcl = entries => {
+    const out = Buffer.alloc(4 + entries.length * 8); out.writeUInt32LE(2);
+    for (const [index, [tag, permissions, id = undefinedId]] of entries.entries()) {
+      out.writeUInt16LE(tag, 4 + index * 8); out.writeUInt16LE(permissions, 6 + index * 8);
+      out.writeUInt32LE(id, 8 + index * 8);
+    }
+    return out;
+  };
+  const base = [[1, 7], [4, 5], [32, 5]];
+  const named = [[1, 7], [2, 7, process.geteuid()], [4, 5], [16, 7], [32, 5]];
+  const setAcl = (path, entries, type = 'default') => testing.testAclFixture(path, type, encodeAcl(entries));
+  const removeAcl = (path, type = 'default') => testing.testAclFixture(path, type, new Uint8Array());
+  test('Linux default-template parser bounds structure, identities and masked grants', () => {
+    for (const value of [base, named, [[1, 0], [4, 0], [16, 0], [32, 0]]]) {
+      assert.equal(testing.inspectDefaultAcl(encodeAcl(value)).kind, 'accepted');
+    }
+    if (process.geteuid() !== 0) assert.equal(testing.inspectDefaultAcl(encodeAcl([
+      [1, 7], [2, 7, 0], [2, 7, process.geteuid()], [4, 5], [16, 7], [32, 5],
+    ])).kind, 'accepted');
+    const rejected = [[], [[1, 7]], [...base, [32, 5]], [[4, 5], [1, 7], [32, 5]],
+      [[1, 7], [2, 0, 123456], [4, 5], [16, 0], [32, 5]],
+      [[1, 7], [4, 5], [8, 0, 0], [16, 0], [32, 5]],
+      [[1, 7], [2, 7, process.geteuid()], [4, 5], [32, 5]],
+      [[1, 7], [2, 7, process.geteuid()], [2, 7, process.geteuid()], [4, 5], [16, 7], [32, 5]],
+      [[1, 7, 0], [4, 5], [32, 5]], [[1, 7], [2, 7], [4, 5], [16, 7], [32, 5]],
+      [[1, 8], [4, 5], [32, 5]], [[1, 7], [4, 7], [32, 5]], [[1, 7], [4, 5], [32, 7]],
+      [[1, 7], [4, 5], [64, 0]], Array.from({ length: 65 }, () => [1, 7])];
+    for (const value of rejected) code(() => testing.inspectDefaultAcl(encodeAcl(value)), 'unsafe-profile');
+    const badVersion = encodeAcl(base); badVersion.writeUInt32LE(3);
+    for (const value of [badVersion, encodeAcl(base).subarray(0, 27), Buffer.concat([encodeAcl(base), Buffer.from([0])]), Buffer.alloc(4097)]) {
+      code(() => testing.inspectDefaultAcl(value), 'unsafe-profile');
+    }
+  });
+  test('Linux admitted ancestor templates never authorize private or inherited ACLs', t => {
+    const parent = directory(t), path = join(parent, 'profile'); mkdirSync(path, { mode: 0o700 });
+    setAcl(parent, named);
+    assert.deepEqual(Buffer.from(testing.readTestAcl(parent, 'default')), encodeAcl(named));
+    const { profile } = opened(t, path); const first = services.files.replaceCAS(profile, key, null, payload(1));
+    assert.equal(first.kind, 'published');
+    const inherited = join(parent, 'inherited'); mkdirSync(inherited, { mode: 0o700 });
+    assert.ok(testing.readTestAcl(inherited, 'access').length > 4);
+    assert.deepEqual(Buffer.from(testing.readTestAcl(inherited, 'default')), encodeAcl(named));
+    code(() => native.openDirectory(inherited), 'unsafe-profile');
+    setAcl(path, base); code(() => services.files.readPrivate(profile, key), 'unsafe-profile'); removeAcl(path);
+    // A masked named access entry remains forbidden even though its effective rights are zero.
+    const masked = [[1, 6], [2, 7, process.geteuid()], [4, 0], [16, 0], [32, 0]];
+    setAcl(join(path, leaf), masked, 'access');
+    assert.equal(statSync(join(path, leaf)).mode & 0o077, 0);
+    code(() => services.files.readPrivate(profile, key), 'unsafe-profile'); removeAcl(join(path, leaf), 'access');
+    setAcl(parent, [[1, 7], [2, 7, process.geteuid()], [4, 0], [16, 0], [32, 0]], 'access');
+    code(() => services.files.readPrivate(profile, key), 'unsafe-profile'); removeAcl(parent, 'access');
+    const before = readFileSync(join(path, leaf));
+    setAcl(parent, [[1, 7], [2, 0, 123456], [4, 5], [16, 0], [32, 5]]);
+    code(() => services.files.replaceCAS(profile, key, first.revision, payload(2)), 'unsafe-profile');
+    assert.deepEqual(readFileSync(join(path, leaf)), before);
+  });
+  test('Linux ACL queries fail closed and size/read growth refuses without retry', { timeout: 15000 }, async t => {
+    const parent = directory(t), path = join(parent, 'profile'); mkdirSync(path, { mode: 0o700 }); setAcl(parent, base);
+    for (const point of ['acl-default-size', 'acl-default-read']) {
+      testing.configureTest(point, 'fail'); code(() => testing.openDirectory(path), 'io-unavailable');
+    }
+    const reader = child(t, 'acl-open', path, 'acl-default-read');
+    assert.equal(await reader.line(), 'pause:acl-default-read'); setAcl(parent, named);
+    reader.value.stdin.write('x'); assert.deepEqual(await reader.result(), { code: 'unsafe-profile' }); await reader.exited;
+    assert.deepEqual(readdirSync(path), []);
+  });
+}
+
+if (process.platform === 'darwin') {
+  const chmodAcl = args => {
+    const value = spawnSync('/bin/chmod', args, { encoding: 'utf8', timeout: 5000 });
+    assert.equal(value.error, undefined); assert.equal(value.status, 0, value.stderr);
+  };
+  test('Darwin exact deny-delete belongs only to ancestors and unknown bits are proven refused', t => {
+    const evidence = {};
+    for (const [label, command, args] of [
+      ['os', '/usr/bin/sw_vers', ['-productVersion']],
+      ['sdk', '/usr/bin/xcrun', ['--show-sdk-version']],
+      ['compiler', '/usr/bin/clang++', ['--version']],
+    ]) {
+      const observed = spawnSync(command, args, { encoding: 'utf8', timeout: 5000, maxBuffer: 8192 });
+      assert.equal(observed.error, undefined); assert.equal(observed.status, 0, observed.stderr);
+      evidence[label] = observed.stdout.trim();
+    }
+    t.diagnostic(JSON.stringify({ ...evidence, node: process.version, arch: process.arch,
+      reviewedLibcSource: '71bbe350ab79eef58113991d817ccc6165061a64' }));
+    for (const target of ['acl', 'entry', 'inherited', 'defer', 'no-inherit']) {
+      assert.deepEqual(testing.testAclUnknown(target), { kind: 'mutated-and-refused' });
+    }
+    code(() => testing.testAclUnknown('permission'), 'unsafe-profile');
+    const parent = directory(t), path = join(parent, 'profile'); mkdirSync(path, { mode: 0o700 });
+    cleanup(t, () => chmodAcl(['-N', parent]));
+    chmodAcl(['+a', 'everyone deny delete', parent]);
+    const { profile } = opened(t, path); const first = services.files.replaceCAS(profile, key, null, payload(1));
+    assert.equal(first.kind, 'published');
+    for (const privatePath of [path, join(path, leaf), join(path, descriptorLeaf), join(path, 'writer.lock')]) {
+      chmodAcl(['+a', 'everyone deny delete', privatePath]);
+      try { code(() => services.files.readPrivate(profile, key), 'unsafe-profile'); }
+      finally { chmodAcl(['-N', privatePath]); }
+    }
+    assert.equal(services.files.readPrivate(profile, key).revision, first.revision);
+    const before = readFileSync(join(path, leaf));
+    // Every mutation must succeed at the OS layer before classifier refusal counts.
+    for (const entries of [
+      ['everyone allow read'], ['everyone deny delete,read'], ['user:root deny delete'],
+      ['everyone deny delete', 'everyone allow read'], ['everyone allow read', 'everyone deny delete'],
+      ['everyone deny delete', 'everyone deny delete'],
+      ['everyone deny delete,file_inherit'], ['everyone deny delete,directory_inherit'],
+      ['everyone deny delete,file_inherit,only_inherit'], ['everyone deny delete,file_inherit,limit_inherit'],
+    ]) {
+      chmodAcl(['-N', parent]);
+      for (const entry of entries) chmodAcl(['+a', entry, parent]);
+      code(() => services.files.replaceCAS(profile, key, first.revision, payload(2)), 'unsafe-profile');
+      assert.deepEqual(readFileSync(join(path, leaf)), before);
+    }
   });
 }
