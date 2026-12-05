@@ -84,3 +84,37 @@ POSIX symlink/permission rejection and an established unreaped Linux zombie.
 - Full profile filesystem protection, private IPC, vendor owner binding, daemon singleton
   integration, packaging and real CLI/Desktop conversations are outside this slice.
   Native CI cannot replace those acceptance checks.
+
+## Maintainer workspace gate and first hosted execution
+
+Ordered local `pnpm -r build` and `pnpm -r typecheck` passed. The following
+`pnpm -r test` failed in unchanged agentd tests: 357 passed / 2 failed, both Vitest
+5,000 ms deadlines (`registry-migration` schema-2 upgrade and `daemon-core` trailing-wake
+restoration). Later packages did not run. Sequential focused repeats passed one selected
+test each; they do not identify the original delayed phase. No timeout was changed.
+
+Hosted full Linux release checks on `bc425c742fdcb2faf797b1288ce6a1a9c92b4c9f`
+passed for branch 47458301869 and PR 47458325761, including packaging/synthetic clients.
+This does not explain the local failures. The standalone addon is outside the production
+workspace and is exercised by a separate matrix.
+
+Native matrix runs 47458301923 and 47458325618 compiled on all three targets, but failed
+in test preparation on Windows and assertions on macOS. Windows `Set-Acl` could not load
+its PowerShell module, so affected lease cases did not reach the addon. macOS used a
+private per-user temporary directory where the fixture assumed a public directory; an
+unexpectedly acquired lease was not closed, affecting the later capacity test. These
+failures require fixture correction and fresh target execution, not relaxed privacy checks.
+
+### Fixture correction review
+
+The Windows fixture now sets ACLs directly through .NET, uses the correct `$env:` syntax,
+and constructs a fresh security descriptor per directory. A controlled Windows diagnostic
+first exposed that reusing a DirectorySecurity object clears modification state after
+assignment; the corrected fixture verified 65 private and 65 deliberately public directories
+and cleaned its own temporary files. No execution policy was changed. The macOS assertion
+now uses a disposable explicitly public directory and closes any unexpectedly accepted
+lease before failing. Capacity coverage also runs on Windows through batched ACL setup.
+
+Independent QA approved the fixture diff and observed 15/15 Linux tests. External review
+approved with no findings. C++ implementation remains unchanged. Hosted target re-execution
+is still required; these local fixture checks do not certify the Windows addon.

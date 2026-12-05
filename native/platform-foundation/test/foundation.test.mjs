@@ -11,27 +11,32 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acquireLease, openProcess } from '../index.mjs';
 
 const childScript = join(dirname(fileURLToPath(import.meta.url)), 'child.mjs');
+function windowsDirectoriesAcl(directories, publicAccess = false) {
+  // Use .NET directly: Windows PowerShell may inherit a pwsh PSModulePath in CI.
+  const code = [
+    "$ErrorActionPreference='Stop'",
+    "foreach($path in $env:KOM_FIXTURE_DIRECTORIES.Split([char]10)) {",
+    '$acl=New-Object Security.AccessControl.DirectorySecurity',
+    '$acl.SetAccessRuleProtection($true,$false)',
+    '$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User',
+    '$acl.SetOwner($sid)',
+    "foreach($principal in @($sid,[Security.Principal.SecurityIdentifier]'S-1-5-18')) { $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($principal,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))) }",
+    publicAccess ? "$acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule([Security.Principal.SecurityIdentifier]'S-1-1-0','ReadAndExecute','ContainerInherit,ObjectInherit','None','Allow')))" : '',
+    '([IO.DirectoryInfo]$path).SetAccessControl($acl)',
+    'if(-not ([IO.DirectoryInfo]$path).GetAccessControl().AreAccessRulesProtected) { throw "fixture-unprotected" }',
+    '}',
+  ].filter(Boolean).join(';');
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', code], {
+    env: { ...process.env, KOM_FIXTURE_DIRECTORIES: directories.join('\n') }, encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0, result.stderr);
+}
 function privateDirectory(t, prefix = 'kom-native-') {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), prefix));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  if (process.platform === 'win32') {
-    const code = [
-      "$ErrorActionPreference='Stop'",
-      '$acl=New-Object Security.AccessControl.DirectorySecurity',
-      '$acl.SetAccessRuleProtection($true,$false)',
-      '$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User',
-      '$acl.SetOwner($sid)',
-      "foreach($principal in @($sid,[Security.Principal.SecurityIdentifier]'S-1-5-18')) { $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($principal,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))) }",
-      'Set-Acl -LiteralPath $env.KOM_FIXTURE_DIRECTORY -AclObject $acl',
-    ].join(';');
-    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', code], {
-      env: { ...process.env, KOM_FIXTURE_DIRECTORY: directory }, encoding: 'utf8', timeout: 10_000,
-    });
-    assert.equal(result.error, undefined);
-    assert.equal(result.status, 0, result.stderr);
-  } else {
-    chmodSync(directory, 0o700);
-  }
+  if (process.platform === 'win32') windowsDirectoriesAcl([directory]);
+  else chmodSync(directory, 0o700);
   return directory;
 }
 async function child(t, ...args) {
@@ -157,7 +162,15 @@ test('unsafe lock leaves and public parent directories are rejected without muta
   linkSync(target, join(directory, 'daemon.lock'));
   throwsCode(() => acquireLease(directory), 'unsafe-lock');
   assert.equal(readFileSync(target, 'utf8'), 'unchanged');
-  assert.throws(() => acquireLease(realpathSync(tmpdir())));
+  // macOS tmpdir() may itself be private. Never acquire the global temp lock.
+  const publicDirectory = privateDirectory(t, 'kom-native-public-');
+  if (process.platform === 'win32') windowsDirectoriesAcl([publicDirectory], true);
+  else chmodSync(publicDirectory, 0o755);
+  assert.throws(() => {
+    const unexpected = acquireLease(publicDirectory);
+    unexpected.close();
+  });
+  assert.equal(existsSync(join(publicDirectory, 'daemon.lock')), false);
 });
 
 if (process.platform !== 'win32') {
@@ -282,20 +295,18 @@ test('GC finalizers release an abandoned lease and process capacity in a separat
   assert.equal(result.status, 0, result.stderr);
 });
 
-if (process.platform !== 'win32') {
-  test('POSIX lease capacity is bounded and close restores a slot without changing the lock', t => {
-    const root = privateDirectory(t);
-    const leases = [];
-    try {
-      for (let i = 0; i < 64; ++i) {
-        const directory = join(root, String(i)); mkdirSync(directory, { mode: 0o700 });
-        leases.push(acquireLease(directory));
-      }
-      const extra = join(root, 'extra'); mkdirSync(extra, { mode: 0o700 });
-      throwsCode(() => acquireLease(extra), 'lease-limit');
-      assert.equal(existsSync(join(extra, 'daemon.lock')), false);
-      leases.pop().close();
-      const next = acquireLease(extra); next.close();
-    } finally { for (const lease of leases) lease.close(); }
-  });
-}
+test('lease capacity is bounded and close restores a slot without changing the lock', t => {
+  const root = privateDirectory(t);
+  const directories = Array.from({ length: 65 }, (_, i) => join(root, String(i)));
+  for (const directory of directories) mkdirSync(directory, { mode: 0o700 });
+  if (process.platform === 'win32') windowsDirectoriesAcl(directories);
+  const leases = [];
+  try {
+    for (const directory of directories.slice(0, 64)) leases.push(acquireLease(directory));
+    const extra = directories[64];
+    throwsCode(() => acquireLease(extra), 'lease-limit');
+    assert.equal(existsSync(join(extra, 'daemon.lock')), false);
+    leases.pop().close();
+    const next = acquireLease(extra); next.close();
+  } finally { for (const lease of leases) lease.close(); }
+});
