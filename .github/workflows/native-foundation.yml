@@ -52,6 +52,12 @@ jobs:
       - name: Exercise native process and lease boundaries
         if: runner.os != 'Windows'
         run: node --test native/platform-foundation/test/foundation.test.mjs
+      - name: Verify bounded diagnostic failures
+        run: node --test native/platform-foundation/test/diagnostic-budget.test.mjs
+      - name: Diagnose macOS process-info denial (not full qualification)
+        if: runner.os == 'macOS'
+        timeout-minutes: 1
+        run: node native/platform-foundation/test/diagnose-macos-denial.mjs
       - name: Diagnose Windows thread-token access denial (not qualification)
         timeout-minutes: 1
         if: runner.os == 'Windows'
