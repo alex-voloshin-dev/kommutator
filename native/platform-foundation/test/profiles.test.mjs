@@ -664,10 +664,26 @@ if (process.platform === 'darwin') {
       ['everyone deny delete,file_inherit,only_inherit'], ['everyone deny delete,file_inherit,limit_inherit'],
     ]) {
       chmodAcl(['-N', parent]);
-      for (const entry of entries) chmodAcl(['+a', entry, parent]);
+      // Indexed insertion preserves duplicates and deliberately reversed ACE order.
+      for (const [index, entry] of entries.entries()) chmodAcl(['+a#', String(index), entry, parent]);
       const observed = spawnSync('/bin/ls', ['-ldne', parent], { encoding: 'utf8', timeout: 5000, maxBuffer: 8192 });
       assert.equal(observed.error, undefined); assert.equal(observed.status, 0, observed.stderr);
       t.diagnostic(JSON.stringify({ requestedEntries: entries, effectiveAcl: observed.stdout.trim() }));
+      const stored = observed.stdout.trim().split('\n').slice(1).map(line => {
+        const match = /^\s*(\d+):\s+(\S+)\s+(allow|deny)\s+(.+)$/.exec(line);
+        assert.ok(match, `Unrecognized stored ACE: ${line}`);
+        return { index: Number(match[1]), qualifier: match[2].toUpperCase(), kind: match[3],
+          permissions: match[4].split(',').map(value => value.trim()).sort() };
+      });
+      // Numeric GUIDs and read/list spelling were observed in the retained 0d8c41c target evidence.
+      const requested = entries.map((entry, index) => {
+        const [principal, kind, permissions] = entry.split(' ');
+        assert.ok(principal === 'everyone' || principal === 'user:root');
+        return { index, qualifier: principal === 'everyone'
+          ? 'ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C' : 'FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000',
+          kind, permissions: permissions.split(',').map(value => value === 'read' ? 'list' : value).sort() };
+      });
+      assert.deepEqual(stored, requested, `Fixture did not store exact ACL ${JSON.stringify(entries)}`);
       assert.throws(() => services.files.replaceCAS(profile, key, first.revision, payload(2)),
         error => error.code === 'unsafe-profile', `Unsupported ACL case ${JSON.stringify(entries)}`);
       assert.deepEqual(readFileSync(join(path, leaf)), before);
