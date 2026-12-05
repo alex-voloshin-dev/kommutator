@@ -1,3 +1,4 @@
+import { beginHelloPhase, type HelloObserver, type HelloPhaseEnd } from "@kommutator/agentd/hello-observer";
 import { connect, type Socket } from "node:net";
 import { spawn } from "node:child_process";
 import { MAX_FRAME_BYTES, Methods, PROTOCOL_VERSION, RUNTIME_CONTRACT } from "@kommutator/protocol";
@@ -65,6 +66,7 @@ export function cliHello(): Hello {
 
 interface Options {
   hello: () => Hello;
+  helloObserver?: HelloObserver;
   endpoint?: string;
   timeoutMs?: number;
   lazyStart?: boolean;
@@ -77,7 +79,7 @@ export class IpcClient implements RpcClient {
   private socket: Socket | undefined;
   private connecting: Promise<void> | undefined;
   private nextId = 1;
-  private pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout; phase: IpcDiagnostic["phase"] }>();
+  private pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout; phase: IpcDiagnostic["phase"]; helloPhase?: HelloPhaseEnd }>();
   private buffer = "";
   private closed = false;
   private cancelOpening: (() => void) | undefined;
@@ -124,7 +126,7 @@ export class IpcClient implements RpcClient {
     this.helloBound = undefined;
     this.timedOutOnConnection = false;
     socket?.destroy();
-    for (const waiter of this.pending.values()) { clearTimeout(waiter.timer); waiter.reject(error); }
+    for (const waiter of this.pending.values()) { clearTimeout(waiter.timer); waiter.helloPhase?.("failure"); waiter.reject(error); }
     this.pending.clear();
     this.buffer = "";
   }
@@ -144,7 +146,9 @@ export class IpcClient implements RpcClient {
       if (this.closed) throw new IpcError("IPC client closed");
       try {
         if (remaining() <= 0) throw new IpcError("Daemon startup timed out; check kom init and kom daemon run", undefined, { phase: "ipc-connect", reason: "timeout" });
-        await this.openSocket(remaining());
+        const connected = beginHelloPhase(this.options.helloObserver, "client-connect", remaining());
+        try { await this.openSocket(remaining()); connected?.("end"); }
+        catch (error) { connected?.("failure"); throw error; }
         if (this.closed) throw new IpcError("IPC client closed");
         const hello: unknown = await this.request("ipc.hello", this.options.hello(), remaining());
         const binding = z.object({ bound: z.boolean().optional() }).safeParse(hello);
@@ -205,7 +209,10 @@ export class IpcClient implements RpcClient {
             const reply = Reply.parse(JSON.parse(line) as unknown);
             const waiter = this.pending.get(reply.id);
             if (!waiter) continue;
+            // A complete validated reply matched its waiter; this does not time decoding.
+            if (waiter.phase === "ipc-hello") beginHelloPhase(this.options.helloObserver, "client-hello-receive")?.("end");
             clearTimeout(waiter.timer); this.pending.delete(reply.id);
+            waiter.helloPhase?.(reply.error ? "failure" : "end");
             if (reply.error) waiter.reject(new IpcError(reply.error.message, reply.error.code, { phase: waiter.phase, reason: "rpc-rejected" }));
             else waiter.resolve(reply.result);
           } catch { this.disconnect(new IpcError("Malformed IPC response")); return; }
@@ -223,12 +230,15 @@ export class IpcClient implements RpcClient {
     const frame = JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n";
     if (Buffer.byteLength(frame) > MAX_FRAME_BYTES) return Promise.reject(new IpcError("Oversized IPC request"));
     return new Promise((resolve, reject) => {
+      const observed = phase === "ipc-hello" ? beginHelloPhase(this.options.helloObserver, "client-hello-wait", timeoutMs) : undefined;
       const timer = setTimeout(() => {
+        if (phase === "ipc-hello") beginHelloPhase(this.options.helloObserver, "client-hello-timeout")?.("end");
+        observed?.("failure");
         this.timedOutOnConnection = true;
         this.pending.delete(id);
         reject(new IpcError("Daemon request timed out; delivery state may be uncertain; do not resend blindly", undefined, { phase, reason: "timeout" }));
       }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer, phase });
+      this.pending.set(id, { resolve, reject, timer, phase, ...(observed ? { helloPhase: observed } : {}) });
       socket.write(frame, (error) => { if (error) this.disconnect(error); });
     });
   }
