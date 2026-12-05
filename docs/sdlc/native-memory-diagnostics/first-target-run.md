@@ -209,3 +209,28 @@ at coordinator initialization (unlike ESM --import), but must be separately demo
 and reviewed before replacing the current diagnostic bootstrap. Programmatic test.run
 would likewise require preserving test isolation and reporter/exit semantics. Neither
 alternative is implemented or qualified here.
+
+## Qualified foundation address gate: run47548415840
+
+Exact source50c35086dc8aaab8261ea703c34c5ef4bdd6086e passed both targets on its first
+attempt. macOS14/14 passed, zero skips,1469.562375ms; Windows16/16 passed, zero skips,
+13750.4914ms. Baseline, real-addon load/close and foundation suite exited0 with no ASan
+reports. Direct and ready-descendant canaries produced the required heap-buffer-overflow
+WRITE1 reports; the descendant parent deliberately exited0 while its actual child failed.
+The Darwin CJS preload completed coordinator and descendant initialization without
+suppressing interceptor checks. The unchanged A/B diagnostic remains separate.
+
+Ordinary exact-source branch47548416230 and PR47548420397 release checks passed,
+as did both native matrices and secret scans. This qualifies only the executed N02
+foundation address-error cases. N03 source was linked but its profile fixtures were not
+executed; leak/race/UBSan/NodeV8/native-vendor gates are not claimed. Earlier failed runs
+remain evidence and unrelated historical IPC/hook failures are not explained by this pass.
+
+Manifest SHA-256:
+- macOS:1ad1257ed963a915b43633a17125f926606884e373e3ea65774888384acf91c9
+- Windows:7f16204e2aaadecc8b2f5fe3f63c780b725b0611ae8820e8fb654ef297bfaa10
+
+Structured source/binary/stage evidence is retained in
+spikes/evidence/2026-12-05-native-memory-qualification.json. Final documentation-only
+publication must retain identical executable sources and workflow; no manual target rerun
+is necessary for that documentation-only change. Ordinary final-head CI remains required.

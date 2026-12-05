@@ -1,0 +1,223 @@
+{
+  "scope": "N02 foundation address sanitizer gate only; not N03 profile behavior",
+  "head": "50c35086dc8aaab8261ea703c34c5ef4bdd6086e",
+  "run": 47548415840,
+  "attempt": 1,
+  "targets": {
+    "macos": {
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0,
+      "manifest_sha256": "1ad1257ed963a915b43633a17125f926606884e373e3ea65774888384acf91c9",
+      "source_sha256": {
+        "canary.cc": "7e06b9bf3cd517d63638d9548ff29f2e5a7eafd63c6d4f42a4ae771430acf8d0",
+        "index.mjs": "c52bc67ac71ba6eb9cee64c1c0284de0e62480c08ba6392be7fe08d6b7684344",
+        "package.json": "ed42ff7d70a59272fd99063f4ae0faeb6fee392c8eb328ce113027af80c6c7b5",
+        "src/foundation.cc": "ae513ad9962bf02dfe3751a1dbaa3f782c36ce923b858b3aa845f9c094053d4d",
+        "src/process.h": "5bf0d4078deff3b6b041d72673abaf464f8a4f8d4a29601044da71728ff01f84",
+        "src/profiles-core.ts": "52dcc1e6a8787adbfa94a809ddececf2573e56978a47b092c629e2918bc5040b",
+        "src/profiles.cc": "5a8c9a19f6814d71028bfb3822cbc782e6a98638a9144e2771db02e2695e5c97",
+        "src/profiles.ts": "1a6de1bd1b93672a2d74ffd39bc5d61c6ad0c61d30799d028d5f4f4e6bb68e76",
+        "test/checkout-evidence.mjs": "b5b13b73787929a3e976abdad021d773301b606e6a81804a65f08d83d977a249",
+        "test/child.mjs": "5d99d36d03c5e53233ba6db6550301ecfda6dab2894ecdcef4b3d385845d8050",
+        "test/denial-harness.cc": "7e2dbdd7e631beef7a48957fe6f40c2a945a0c92059cd709712fd450cc11204a",
+        "test/denied-process.ps1": "7de425dcc0119e2c65b99ebb75dc8fbaca393970e49f90f5bcc3eefc683f3152",
+        "test/diagnose-macos-denial.mjs": "a35fb0a396592e82bb33f5d13e75a3141fb6ecb91962f6a80cf5d9af4e88af88",
+        "test/diagnose-profile-acl.mjs": "0dc9e6bead70977198e49285f556c57fd02992ee648d4ebad2cd1f72993fe649",
+        "test/diagnose-symbol-binding.mjs": "16a7e2d7f982d0ea79bb5a693fb93350ce11a665c5b366cbd1e740ad3ec3c2e7",
+        "test/diagnose-thread-denial.ps1": "b51f1c09d4eaaf478fa50349a9ffd0d2185bd56b8f5ebb49efdc7a4b79e6c840",
+        "test/diagnostic-budget.mjs": "eaa4740d9517124b8652d6d108048a9d365f271a0c0cb0976b5510e029b07b95",
+        "test/diagnostic-budget.test.mjs": "6de90cd109bf67047632677858fa98e873e9e7360b413ec5ba456934045761ea",
+        "test/foundation.test.mjs": "3c59416561f0eee963a93662f36774c6ca18a706366f379e4c8e393beec07ce8",
+        "test/macos-denial-harness.cc": "828c21e43a5ce0d1169bea2039bc2033175bc047e35e845427545d870d683d12",
+        "test/profile-acl-diagnostic.cc": "5f2cbb3e454b6045821276630ac43be0901ff76e0b4f926a83427de37d3f663d",
+        "test/profiles-child.mjs": "721abfbc385314ae9f71e20d203108b0ecc859ed1659e3372566cbf1d08056c0",
+        "test/profiles-target.test.mjs": "1174948d8a7dc6f15227f8f6de339254958901a634e8ee15c92fa49973b22dbd",
+        "test/profiles.test.mjs": "b6e04b931d93cba4172d476423bff89c40e4ebcdb6f942a1143278991edf2808",
+        "test/restricted-runner.mjs": "5e491a4cdd4dc41d5e81ccfe3b110e634191ac452ccfbf3191ec3a2ea12d8859",
+        "test/run-restricted-windows.ps1": "c2a2b077b40310d4ec7a91cff72f9f1b83768882cf09b62c79188ec135800dd1",
+        "test/symbol-binding-child.mjs": "83a5348dfed0e3eb2192627622aacaf7a7a7466a60eb6b25757905c809048dc7",
+        "memory/run.mjs": "7737124202d2a0c9065ce721fc51e784c4ba9505725581208f50b06f870c9f60",
+        "memory/control.mjs": "40dabbb91559bc52b7348eb802cbf46edd2b3ca03cf5d5bb9b28d25262565ef7",
+        "memory/sdk-snapshot.mjs": "0ac586efaf2b70aba5b044435138ea494c1ab7e2d456b0fed626e6d65cdc27f9",
+        "memory/compiler.mjs": "3272a1fc07d463ca801f10d5c3514e5419c017bed998680faa90a6bdbe9a63c0",
+        "memory/stage.mjs": "d11822583567ea5b235f69278593939fc29d8e935e39f4653a7234dd16ab82df",
+        "memory/preload-runtime.cjs": "6bdab276d9e8b40956f4a3605a3796a66bc1a25c1503d34e61d14f1bd312dee0",
+        "memory/preload-entry.cjs": "d1b4b0922fb3a50479b0c87d8c6a8a049cb8b6e698c05dcc92eaa4747a234f5e",
+        "memory/preload-probe.mjs": "ee2bd700b0906cbb1b4a3eca09fd5ee81a8c4434288fdcb328ac16192d49e958",
+        "memory/child-canary.mjs": "c93bb0cff1136581c13a7b7ad9413bdac638341b2764654bd2ab17072fc5072f",
+        "workflow": "425c53302508d36ceded3953087565a3560d278ead1392a105bd84169ed7b4ca",
+        "compiler-header-control.cc": "f3a13ba77567fd53a55cf0d11aa7a18d0308364c4705787d88f6e6219b99e61f"
+      },
+      "binaries_sha256": {
+        "canary.node": "769f83e0a984d632cb905d193d2dd33b17ad82cf87340eefccca01ad605cbc4e",
+        "foundation.node": "d08086f46caa2a14b5b25d002c8ffbb65f303c661ea2e8db82b252fc307b7091"
+      },
+      "runtime": {
+        "path": "/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/17/lib/darwin/libclang_rt.asan_osx_dynamic.dylib",
+        "sha256": "9a4166d249eab6e4f1430d211e65e22172ffdf3257ec116ffc8a845d938337ec"
+      },
+      "stages": [
+        {
+          "label": "empty-node-baseline",
+          "status": 0,
+          "signal": null,
+          "error": null,
+          "reports": []
+        },
+        {
+          "label": "addon-detection-canary",
+          "status": null,
+          "signal": "SIGABRT",
+          "error": null,
+          "reports": [
+            {
+              "name": "report.1897",
+              "bytes": 10050
+            }
+          ]
+        },
+        {
+          "label": "descendant-detection-canary",
+          "status": 0,
+          "signal": null,
+          "error": null,
+          "reports": [
+            {
+              "name": "report.1909",
+              "bytes": 6551
+            }
+          ]
+        },
+        {
+          "label": "real-addon-load-close",
+          "status": 0,
+          "signal": null,
+          "error": null,
+          "reports": []
+        },
+        {
+          "label": "foundation-suite",
+          "status": 0,
+          "signal": null,
+          "error": null,
+          "reports": []
+        }
+      ]
+    },
+    "windows": {
+      "passed": 16,
+      "failed": 0,
+      "skipped": 0,
+      "manifest_sha256": "7f16204e2aaadecc8b2f5fe3f63c780b725b0611ae8820e8fb654ef297bfaa10",
+      "source_sha256": {
+        "canary.cc": "f8c76b2c8cff4fb3b33a72c19ca22bcf243cf2fc4f940b1f01a185f50da71476",
+        "index.mjs": "05d2588852a1c50bcca8c77029b31fc5a7a398591c52fb757e5a8d33f2f1935a",
+        "package.json": "ce205f263eb24eaba9a25d53c48bdba36dd05bf32079c5abb6dd4396530aa02a",
+        "src/foundation.cc": "e914253a94e04412455d758b8af3b616951d99b0146d65928c2f17fb3d262614",
+        "src/process.h": "21ff19d0218b29920ab465b1365024ffa18dd24350b54de0e942dd4e7ad40f63",
+        "src/profiles-core.ts": "feecdd4b71a1042e6ee63f744ac35dbddcbce3219b61761688995a64d014eca1",
+        "src/profiles.cc": "2f541db089f365996b700cd44c2a46f012d7a8d1ef0f9564ad871fcb8fb7f4dd",
+        "src/profiles.ts": "93ad07ba0793c8778e2b2565d88cc800514bc2e3187b780c3e8134aef44d28c1",
+        "test/checkout-evidence.mjs": "8969ae6db84dec7c5b4167942f00bf48388fedbca79713b1c692fbe45f315e38",
+        "test/child.mjs": "95fe1fdc91dcc3f780c9f6fb48b5e2108286f0d5aac8656142837cab12f59354",
+        "test/denial-harness.cc": "39cda382dcd874a8fd2b16ecd4c7a2d4cb6264fac91756b7379ca908ccc1f170",
+        "test/denied-process.ps1": "67704b5f9a76f3c36e1938402875d6fa69205f61aad0700077928f5a4acf33ad",
+        "test/diagnose-macos-denial.mjs": "078d064a05b3be2d86f0a226e50945d0a740b5038cc732b2d417b6a98a2af16a",
+        "test/diagnose-profile-acl.mjs": "8f987b1d848846a1dc3cb99dd4b157f37c01a36fa6391840cbf852614f230c2b",
+        "test/diagnose-symbol-binding.mjs": "257c8c7de3d669fbed75cc4d8bc2788fa6d1dc60087a9eb2e3a06f5f99e1e335",
+        "test/diagnose-thread-denial.ps1": "821e25334b899141283b98e803e1bcbceaf9e2b0670bb202e0ee9350f0156972",
+        "test/diagnostic-budget.mjs": "fc630053623fa6ed56c3751e895b6bbb69c9a41a14a7bc5fd0fedbf1d96c9e67",
+        "test/diagnostic-budget.test.mjs": "e2d663a86d07216596b7d37d908f65460127902237bfcf68edda5a499a50fd66",
+        "test/foundation.test.mjs": "3f32bf24182c8eb373824dc2482c6db558213c39906b84867a792e180ad60c4a",
+        "test/macos-denial-harness.cc": "852bc5113c05d657f11ce028d042e3c7a6cd4ff68bce6d72f5200bc246f15eaa",
+        "test/profile-acl-diagnostic.cc": "c4abe8d8512ba88225f92a6a3b6179cde97b8fcae1d857335f2d2cee180dc6b8",
+        "test/profiles-child.mjs": "6f429ef4be9a9c974d1beeb65aa0dbf2cfa84afe12f2517a88c3fd881e011cd0",
+        "test/profiles-target.test.mjs": "30ba257c4c64b73f134b77add547836b23f132228f28fccc7f8033b0b11cf687",
+        "test/profiles.test.mjs": "20decb9831124905e021ee8c090be354d4ec4d14327664a5c4930b3730e6833c",
+        "test/restricted-runner.mjs": "0d59f0a2aff43fc15337389e40b5185f104d43a5f67c17a32cb0601d9085fa84",
+        "test/run-restricted-windows.ps1": "d6165ed3e1f64de2bfa9d326c4613680a0ac305afce650b4780e6fa9a945ff6c",
+        "test/symbol-binding-child.mjs": "931f4d69717c67d380c6d99021b1e107db56997e88b294ee8d8af4e61a913d36",
+        "memory/run.mjs": "bce2d0a61ecbd67542fee449dabae2dda1dd231856a66d68e8aad53b7e97cb43",
+        "memory/control.mjs": "3e45ec32584426077f159f1f738b02bcc91f6d5918d713fe3d0563e70ea76b4e",
+        "memory/sdk-snapshot.mjs": "b71498ee5e5c68794c47bc47d06e275ec88684f15b70108e7d496050c5f1051c",
+        "memory/compiler.mjs": "5f4ebda0d732b0d7e1fbce105583e75aa34c59cc20107c481c4f44f249662bd2",
+        "memory/stage.mjs": "167ed7ad8e8b2a1f5931813fa7f27d1ba18f5af31b942d11dbe84d81c65fb98a",
+        "memory/preload-runtime.cjs": "1b5db59de7773b545684a2e426fce9fe6735fe61b1b4b387d2bccf67fb9664ba",
+        "memory/preload-entry.cjs": "784679aaa10f0fef5bb6595d2601d97c23bf886233754d0187bc71bf6c7a8dcf",
+        "memory/preload-probe.mjs": "cba92541eb0ac4f08ed60e65ea348cf5675324adfd3646643437bfec5ee4a6dc",
+        "memory/child-canary.mjs": "7ae2442a60a754c769055cdc9d069a8db88c45706a0aa3869856dd3a8222eb69",
+        "workflow": "cd24da2d6e85f5e94eb1b4bbceefc8d4501030a90f304af0426c5f0fa508d76e"
+      },
+      "binaries_sha256": {
+        "canary.node": "6d2e3388cf4e0b152bb0d981643fc523707f4edb049cc14fecc2b7dff19a9b78",
+        "denial-harness.exe": "0fef250fccc75bf4811f38bd1a40b93c734d78f82934bf0bc97c3acbf2c0a706",
+        "foundation.node": "a802f61102a5759a3e0035d0c0ea3709d7bdf9cbbc6b02404980d5d188df5130"
+      },
+      "runtime": {
+        "path": "C:\\Program Files\\Microsoft Visual Studio\\2022\\Enterprise\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\clang_rt.asan_dynamic-x86_64.dll",
+        "sha256": "3aa742521e8cbd23252f0545aa51d5a15624a3e4430fbe2f81567afaeb3fc59b"
+      },
+      "stages": [
+        {
+          "label": "empty-node-baseline",
+          "status": 0,
+          "signal": null,
+          "error": null,
+          "reports": []
+        },
+        {
+          "label": "addon-detection-canary",
+          "status": 3,
+          "signal": null,
+          "error": null,
+          "reports": [
+            {
+              "name": "report.8132",
+              "bytes": 2467
+            }
+          ]
+        },
+        {
+          "label": "descendant-detection-canary",
+          "status": 0,
+          "signal": null,
+          "error": null,
+          "reports": [
+            {
+              "name": "report.740",
+              "bytes": 2465
+            }
+          ]
+        },
+        {
+          "label": "real-addon-load-close",
+          "status": 0,
+          "signal": null,
+          "error": null,
+          "reports": []
+        },
+        {
+          "label": "foundation-suite",
+          "status": 0,
+          "signal": null,
+          "error": null,
+          "reports": []
+        }
+      ]
+    }
+  },
+  "limits": [
+    "detect_leaks=0; no leak qualification",
+    "No races/UBSan/OS handle-leak guarantee",
+    "Node/V8 not instrumented",
+    "No native vendor dialogue or identity qualification",
+    "N03 profiles linked, profile fixtures not executed"
+  ],
+  "ordinary_ci": {
+    "branch": 47548416230,
+    "pr": 47548420397,
+    "conclusion": "success"
+  },
+  "historical_failures_preserved": "docs/sdlc/native-memory-diagnostics/first-target-run.md"
+}

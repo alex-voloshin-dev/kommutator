@@ -147,3 +147,9 @@ CJS change. QA passed32 focused controls plus7 additional controls, including re
 path invocation. External evidence is retained as `memory-require-external-round4.log`.
 This permits one exact-head hosted qualification attempt; successful source review alone
 is not native qualification. No retries or merge are authorized by this record.
+
+
+Final observed result: manual run47548415840 at50c3508 passed macOS14/14 andWindows16/16,
+including all strict canaries and empty real-stage reports. See first-target-run.md and
+spikes/evidence/2026-12-05-native-memory-qualification.json for exact hashes and limits.
+This completes the scoped foundation address gate, not profile-memory or vendor gates.
