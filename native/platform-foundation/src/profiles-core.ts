@@ -1,3 +1,4 @@
+import { createProfileHandle, nativeProfileFor as handle, type ProfileHandle } from './profile-access.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { FreshNativeHostId, NativeProfileDescriptor } from '../../../packages/protocol/dist/experimental-native.js';
 
@@ -38,38 +39,8 @@ export type InitializationObservation =
   | { kind: 'missing'; durability: 'unknown' } | { kind: 'busy' };
 
 function fail(code: string): never { throw Object.assign(new Error(code), { code }); }
-const handles = new WeakMap<ProfileHandle, NativeDirectory>();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const constructionToken = Symbol('verified-profile');
-
-class ProfileHandle {
-  #closed = false;
-  readonly descriptor: Descriptor;
-  readonly scope: Readonly<Scope>;
-  constructor(token: typeof constructionToken, native: NativeDirectory, descriptor: Descriptor, scope: Scope) {
-    if (token !== constructionToken) fail('invalid-receiver');
-    this.descriptor = Object.freeze(descriptor);
-    this.scope = Object.freeze({ ...scope });
-    handles.set(this, native);
-    Object.freeze(this);
-  }
-  close(): void {
-    if (!(this instanceof ProfileHandle)) fail('invalid-receiver');
-    if (this.#closed) return;
-    const native = handles.get(this);
-    if (!native) fail('invalid-receiver');
-    native.close();
-    handles.delete(this);
-    this.#closed = true;
-  }
-}
 export type VerifiedProfile = ProfileHandle;
-function handle(profile: VerifiedProfile): NativeDirectory {
-  if (!(profile instanceof ProfileHandle)) fail('invalid-receiver');
-  const native = handles.get(profile);
-  if (!native) fail('profile-closed');
-  return native;
-}
 function validateRecord(record: RecordKey): void {
   if (!record || typeof record !== 'object' || Object.keys(record).some(key => key !== 'namespace' && key !== 'key') ||
       typeof record.namespace !== 'string' || typeof record.key !== 'string') fail('invalid-argument');
@@ -126,7 +97,7 @@ export function createPlatformServices(native: NativeProfiles): PlatformServices
           const existing = directory.readDescriptor();
           if (existing.kind === 'busy') return existing;
           if (existing.kind === 'present') {
-            const profile = new ProfileHandle(constructionToken, directory, decode(existing.bytes, scope), scope);
+            const profile = createProfileHandle(directory, decode(existing.bytes, scope), scope);
             transferred = true;
             return { kind: 'opened', profile, descriptorRevision: existing.revision };
           }
@@ -139,12 +110,12 @@ export function createPlatformServices(native: NativeProfiles): PlatformServices
             const winner = directory.readDescriptor();
             if (winner.kind === 'busy') return winner;
             if (winner.kind === 'missing') return { kind: 'conflict' };
-            const profile = new ProfileHandle(constructionToken, directory, decode(winner.bytes, scope), scope);
+            const profile = createProfileHandle(directory, decode(winner.bytes, scope), scope);
             transferred = true;
             return { kind: 'opened', profile, descriptorRevision: winner.revision };
           }
           try {
-            const profile = new ProfileHandle(constructionToken, directory, candidate, directory.inspect());
+            const profile = createProfileHandle(directory, candidate, directory.inspect());
             transferred = true;
             return { kind: 'initialized', profile, descriptorRevision: created.revision };
           } catch {
