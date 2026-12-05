@@ -665,7 +665,11 @@ if (process.platform === 'darwin') {
     ]) {
       chmodAcl(['-N', parent]);
       for (const entry of entries) chmodAcl(['+a', entry, parent]);
-      code(() => services.files.replaceCAS(profile, key, first.revision, payload(2)), 'unsafe-profile');
+      const observed = spawnSync('/bin/ls', ['-ldne', parent], { encoding: 'utf8', timeout: 5000, maxBuffer: 8192 });
+      assert.equal(observed.error, undefined); assert.equal(observed.status, 0, observed.stderr);
+      t.diagnostic(JSON.stringify({ requestedEntries: entries, effectiveAcl: observed.stdout.trim() }));
+      assert.throws(() => services.files.replaceCAS(profile, key, first.revision, payload(2)),
+        error => error.code === 'unsafe-profile', `Unsupported ACL case ${JSON.stringify(entries)}`);
       assert.deepEqual(readFileSync(join(path, leaf)), before);
     }
   });
