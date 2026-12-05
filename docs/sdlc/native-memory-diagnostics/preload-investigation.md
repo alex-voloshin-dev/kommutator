@@ -141,3 +141,9 @@ does not explain or erase the previous actual Apple worker failure.
 
 Actual Apple qualification remains pending independent round-4 review and one authorized
 run. No hosted retry, merge or production action occurred during this implementation.
+
+Round-4 independent security/correctness review and external review approve the frozen
+CJS change. QA passed32 focused controls plus7 additional controls, including real quoted
+path invocation. External evidence is retained as `memory-require-external-round4.log`.
+This permits one exact-head hosted qualification attempt; successful source review alone
+is not native qualification. No retries or merge are authorized by this record.
