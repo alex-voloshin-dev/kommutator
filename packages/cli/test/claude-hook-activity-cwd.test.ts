@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { startDaemon, RpcError, type HubTransport } from "@kommutator/agentd";
+import { startDaemon, processStart, RpcError, type HubTransport } from "@kommutator/agentd";
 import { createConformanceHarness, RemoteRpcError } from "@kommutator/hub/testing";
 import { Methods, RegisteredSession, Results } from "@kommutator/protocol";
 import { z } from "zod";
@@ -11,12 +11,22 @@ import { activeClaudeRegistration, forgetClaudeRegistration } from "../src/plugi
 import { readHookObservations } from "../src/hook-observations.js";
 import { IpcClient, type Hello } from "../src/ipc-client.js";
 import { ClaudePluginClient } from "../src/claude.js";
+import type { HelloObserver } from "@kommutator/agentd/hello-observer";
+import { FixtureHelloTrace, instrumentHelloFixture, COLD_HELLO_COVERAGE } from "./fixture-hello-trace.js";
 import { FixtureRpcTrace } from "./fixture-rpc-trace.js";
 import { tracedHookFixture } from "./fixture-hook-trace.js";
 import { pluginConflicts } from "../src/plugin-conflicts.js";
 
 // Keep this synthetic fixture away from the operator's installed vendor settings.
-const sandbox = vi.hoisted(() => ({ home: "" }));
+const sandbox = vi.hoisted(() => ({ home: "", helloObserver: undefined as HelloObserver | undefined }));
+vi.mock("../src/ipc-client.js", async importOriginal => {
+  const actual = await importOriginal<typeof import("../src/ipc-client.js")>();
+  return { ...actual, IpcClient: class extends actual.IpcClient {
+    constructor(options: ConstructorParameters<typeof actual.IpcClient>[0]) {
+      super({ ...options, ...(sandbox.helloObserver ? { helloObserver: sandbox.helloObserver } : {}) });
+    }
+  } };
+});
 vi.mock("node:os", async importOriginal => {
   const actual = await importOriginal<typeof import("node:os")>();
   return { ...actual, homedir: () => sandbox.home || actual.tmpdir() };
@@ -26,10 +36,16 @@ vi.mock("../src/plugin-conflicts.js", async importOriginal => ({
 }));
 const cleanup: Array<() => Promise<void>> = [];
 let trace: FixtureRpcTrace;
+let helloTrace: FixtureHelloTrace;
 let observationHome: string | undefined;
 function diagnosticTest<Args extends unknown[]>(body: (...args: Args) => Promise<void>) {
   return async (...args: Args) => {
-    trace = new FixtureRpcTrace();
+    // Both traces describe this process and use the same monotonic zero.
+    const now = () => performance.now();
+    const origin = now();
+    trace = new FixtureRpcTrace(now, origin);
+    helloTrace = new FixtureHelloTrace(now, 256, origin);
+    sandbox.helloObserver = helloTrace.observer;
     observationHome = undefined;
     const call = IpcClient.prototype.call;
     // Wrap directly: a spy would retain every argument/result outside the bounded trace.
@@ -41,9 +57,10 @@ function diagnosticTest<Args extends unknown[]>(body: (...args: Args) => Promise
         for (const close of cleanup.splice(0).reverse()) await close();
       } finally {
         IpcClient.prototype.call = call;
+        sandbox.helloObserver = undefined;
         vi.restoreAllMocks(); vi.unstubAllEnvs();
       }
-    });
+    }, undefined, () => helloTrace.snapshot());
   };
 }
 
@@ -80,12 +97,16 @@ async function fixture() {
       catch (error) { if (error instanceof RemoteRpcError) throw new RpcError(error.code, error.message); throw error; }
     },
   };
-  const daemon = await startDaemon({ home, transport, project: "fixture-project",
+  const daemon = await startDaemon({ home, transport, helloObserver: helloTrace.observer,
+    processStart: pid => helloTrace.async("process-birth", () => processStart(pid)), project: "fixture-project",
     config: { host: "fixture-host", hub: "http://localhost:8787", key: "synthetic-hook-cwd-key" } });
   cleanup.push(() => daemon.close());
+  const restorePhases = instrumentHelloFixture(daemon.core, helloTrace);
+  cleanup.push(async () => restorePhases());
   const requests = vi.spyOn(daemon.core, "request");
   await runHook("SessionStart", [], { payload: { session_id: "fixture-conversation", cwd: repoA } });
   expect(await readHookObservations("fixture-conversation", home)).toMatchObject([{ event: "SessionStart", outcome: "success" }]);
+  expect(helloTrace.snapshot(COLD_HELLO_COVERAGE).coverage).toMatchObject({ complete: true, mismatched: [] });
   const active = await activeClaudeRegistration(process.ppid, "fixture-conversation");
   expect(active.hello.cwd).toBe(repoA);
   const rpc = (hello: Hello) => {

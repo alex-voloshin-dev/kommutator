@@ -1,15 +1,22 @@
 // Result shapes for the methods whose answers clients depend on (DESIGN.md §7).
 import * as z from "zod";
 import { MessageHeader } from "./headers.js";
-import { BoardEntry, LIMITS, Notifications, RESYNC_PAGE_COUNT, MessageId, ReceiptState, Session, SessionId, StoredMessage, TopicName } from "./schemas.js";
+import { BoardEntry, LIMITS, Notifications, RESYNC_PAGE_COUNT, MessageId, ReceiptState, SharedSourceSession, Session, SessionId, StoredMessage, TopicName } from "./schemas.js";
 import { Ident } from "./ident.js";
 
-export const RegisteredSession = Session.extend({ id: SessionId, handle: z.string().min(3).max(127) });
+export const RegisteredSharedSession = SharedSourceSession.extend({ vendor_session_id: z.never().optional(), cwd: z.never().optional(), id: SessionId, handle: z.string().min(3).max(127) })
+  .refine(value => value.handle === `${value.name}@${value.host}`, "handle does not match identity");
+export const RegisteredOrdinarySession = Session.extend({ id: SessionId, handle: z.string().min(3).max(127), identity_scope: z.literal("session").default("session"), source_kind: z.never().optional() });
+export const RegisteredSession = z.union([
+  RegisteredOrdinarySession,
+  RegisteredSharedSession,
+]);
 const Ok = z.object({ ok: z.literal(true) });
 
 export const Results = {
   "hello": z.object({ host: Ident, protocol_version: z.number().int(), capabilities: z.array(z.string().min(1).max(64)).max(32).optional() }),
-  "session.upsert": z.object({ session: RegisteredSession, replayed: z.boolean() }),
+  "session.shared.upsert": z.object({ session: RegisteredSharedSession, replayed: z.boolean() }),
+  "session.upsert": z.object({ session: RegisteredOrdinarySession, replayed: z.boolean() }),
   "session.heartbeat": Ok,
   "session.gone": Ok,
   "session.list": z.object({ sessions: z.array(RegisteredSession) }),

@@ -1,6 +1,6 @@
 -- kommutator hub schema (DESIGN.md §11). SQLite, WAL mode.
 -- Applied only to an empty database; db.ts stamps PRAGMA user_version = SCHEMA_VERSION after
--- this file runs; db.ts separately handles the supported additive schema 5 to 6 migration.
+-- this file runs; db.ts separately handles supported additive upgrades from schemas 5–8.
 
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   next_seq          INTEGER NOT NULL DEFAULT 1,       -- per-recipient delivery counter; survives prune
   started_at        TEXT NOT NULL,
   last_seen_at      TEXT NOT NULL,
-  ended_at          TEXT
+  ended_at          TEXT,
+  identity_scope TEXT NOT NULL DEFAULT 'session' CHECK (identity_scope IN ('session', 'shared-source')),
+  source_kind TEXT CHECK ((identity_scope = 'session' AND source_kind IS NULL) OR (identity_scope = 'shared-source' AND source_kind IS 'claude-desktop'))
 );
 -- One live session per handle: a registration whose name is taken on the same host gets
 -- a "-<n>" suffix from the hub (DESIGN.md §3).
@@ -129,3 +131,21 @@ INSERT OR IGNORE INTO topics (name, kind) VALUES ('global', 'global');
 
 CREATE INDEX deliveries_unread_session_seq ON deliveries(session_id, seq) WHERE state = 'unread';
 CREATE INDEX message_targets_message_id ON message_targets(message_id);
+
+CREATE TRIGGER sessions_shared_insert BEFORE INSERT ON sessions
+WHEN NEW.identity_scope = 'shared-source' AND (
+  NEW.source_kind IS NOT 'claude-desktop' OR NEW.vendor != 'other' OR
+  substr(NEW.name, 1, 7) != 'shared-' OR length(NEW.name) <= 7 OR
+  NEW.handle != NEW.name || '@' || NEW.host OR
+  NEW.project_key IS NULL OR length(NEW.project_key) = 0 OR
+  NEW.cwd IS NOT NULL OR NEW.vendor_session_id IS NOT NULL OR
+  NEW.wake != 'off' OR NEW.capability != 'none')
+BEGIN SELECT RAISE(ABORT, 'invalid shared session'); END;
+CREATE TRIGGER sessions_scope_update BEFORE UPDATE ON sessions
+WHEN NEW.identity_scope != OLD.identity_scope OR NEW.source_kind IS NOT OLD.source_kind OR
+  (OLD.identity_scope = 'shared-source' AND (
+    NEW.vendor != OLD.vendor OR NEW.project_key IS NOT OLD.project_key OR NEW.host != OLD.host OR
+    substr(NEW.name, 1, 7) != 'shared-' OR length(NEW.name) <= 7 OR
+    NEW.handle != NEW.name || '@' || NEW.host OR
+    NEW.cwd IS NOT NULL OR NEW.vendor_session_id IS NOT NULL OR NEW.wake != 'off' OR NEW.capability != 'none'))
+BEGIN SELECT RAISE(ABORT, 'immutable shared identity'); END;

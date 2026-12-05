@@ -3,7 +3,7 @@ import * as z from "zod";
 import { MAX_FRAME_BYTES, Methods, PROTOCOL_VERSION, type MethodName } from "@kommutator/protocol";
 import { defaultId, RpcFault, type HubContext, type HubPeer } from "./context.js";
 import { HubEvents } from "./events.js";
-import { hello, upsertSession, heartbeatSession, goneSession, listSessions } from "./sessions.js";
+import { hello, upsertSession, upsertSharedSession, heartbeatSession, goneSession, listSessions } from "./sessions.js";
 import { joinTopic, leaveTopic, listTopics } from "./topics.js";
 import { getBoard, putBoard, boardHistory } from "./board.js";
 import { sendMessage } from "./routing.js";
@@ -45,6 +45,7 @@ export function createHubRuntime(opts: HubRuntimeOptions) {
   function call(peer: HubPeer, method: string, input: unknown): unknown {
     switch (method) {
       case "hello": return hello(ctx, peer, params(method, input));
+      case "session.shared.upsert": return upsertSharedSession(ctx, peer, params(method, input));
       case "session.upsert": return upsertSession(ctx, peer, params(method, input));
       case "session.heartbeat": return heartbeatSession(ctx, peer, params(method, input));
       case "session.gone": return goneSession(ctx, peer, params(method, input));

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import * as z from "zod";
 import type { MethodName } from "@kommutator/protocol";
 
-export const PHASE_METHODS = ["unknown", "hello", "session.upsert", "session.heartbeat", "session.gone", "session.list", "message.send", "watch.poll", "inbox.list", "message.read", "receipt.mark", "deliveries.resync.page", "deliveries.resync", "topic.join", "topic.leave", "topic.list", "board.get", "board.put", "board.history", "status"] as const satisfies readonly (MethodName | "unknown")[];
+export const PHASE_METHODS = ["unknown", "hello", "session.upsert", "session.shared.upsert", "session.heartbeat", "session.gone", "session.list", "message.send", "watch.poll", "inbox.list", "message.read", "receipt.mark", "deliveries.resync.page", "deliveries.resync", "topic.join", "topic.leave", "topic.list", "board.get", "board.put", "board.history", "status"] as const satisfies readonly (MethodName | "unknown")[];
 export const PHASES = ["dispatch", "decode", "invoke", "encode", "tx", "begin", "body", "commit", "rollback", "reply-submit"] as const;
 const EDGES = ["enter", "exit", "finally"] as const;
 const OUTCOMES = ["ok", "throw"] as const;

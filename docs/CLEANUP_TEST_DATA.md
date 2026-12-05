@@ -5,8 +5,14 @@ backup and an explicit list of reviewed records. It is not automatic retention o
 Do not select everything that is old, ended, or happens to contain the word “test”.
 
 Use Node 26.13.0 and the checkout matching the deployed hub. The hub must already have upgraded
-its database to schema 6. Earlier schemas are refused by this command; dry runs never migrate
+its database to a supported schema (6, 7, 8 or 9). Earlier schemas are refused; dry runs never migrate
 or modify a database. Build before running the test suite with `pnpm test:data-cleanup`.
+
+Schema 9 permits ordinary-session cleanup only. Shared sources, including ended sources,
+their authored or received messages and their authored board history cannot be selected.
+Missing message/board author provenance also blocks cleanup. Renaming a source does not
+change these restrictions: checks use stable session IDs. Shared-source cleanup requires a
+separate reviewed catalog/replay lifecycle; no name or prefix makes data safe to remove.
 
 1. Identify exact synthetic session/message IDs, topic IDs, host names and board keys from
    recorded test evidence. Retain any uncertain real work. Confirm independent observer or

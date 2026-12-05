@@ -127,7 +127,8 @@ registration and rename. One live session per handle; a clashing name gets a `-<
 | Method | Params | Direction | Shim tool |
 |---|---|---|---|
 | `ipc.hello` | see "Caller identity" | shim / hook / CLI → agentd | — |
-| `hello` | `host, agentd_version, protocol_version` | agentd → hub | — |
+| `hello` | `host, agentd_version, protocol_version, capabilities?` — bounded optional feature offer; shared-owner operations require protocol 1 and `shared-desktop-source-v1` | agentd → hub | — |
+| `session.shared.upsert` | Strict shared-source register/update/reincarnate; requires negotiated `shared-desktop-source-v1`; shared replay namespace with ordinary registration | agentd → hub | Future grant-bound shared source only; current daemon does not offer this feature |
 | `session.upsert` | `op: register` (`session` without id, `reg_id`) · `op: update` (`session.id` + name/role/status_line/wake/capability) · `op: reincarnate` (`session.id`, fresh `reg_id`) — see DESIGN §3; replays by `reg_id` return the same identity/incarnation | agentd → hub | `whoami` (first call → register), `set_status` (→ update, excluding capability); hook `SessionStart`; daemon restart (→ reincarnate) |
 | `session.gone` | `session_id, incarnation` — ignored when older than the current incarnation | agentd → hub | hook `SessionEnd` |
 | `deliveries.resync` | `acked: { session_id → highest seq acted on }` — hub re-emits `deliver` for unread rows above each mark; sent after every (re)connect | agentd → hub | — |
@@ -461,11 +462,29 @@ This is error guidance, not a new RPC or authority-recovery path; see DESIGN §1
 
 ## Reserved native-client contracts
 
-The experimental `@kommutator/protocol/experimental-native` entrypoint defines reviewed
-candidate shapes only. It is deliberately absent from the active root method table and
-hello entrypoint. Current protocol version 1 / runtime contract 4 and daemon schema 6 / hub schema 8 remain
-active; candidate runtime 5 / daemon schema 7 / hub schema 9 are reservations, not migrations or advertised
-capabilities. Current `ipc.hello` rejects `client: shared-source`. See
+The [N10 hub wire amendment](sdlc/shared-source-hub/tech-design.md) defines active
+`session.shared.upsert` and optional hello `capabilities` (up to 32 strings, 1–64 characters).
+The hub advertises `shared-desktop-source-v1`; a connection must offer it with protocol 1
+before acting as a shared owner. Feature support is compatibility, not grant authorization.
+The authenticated daemon host remains the authority. Shared recipient notifications require
+negotiation; unread deliveries remain recoverable. Ordinary callers can list and address
+shared handles and read their own deliveries from shared senders.
+
+The dedicated method has strict register/update/reincarnate objects. Register requires
+host, `shared-` name, vendor other, scope shared-source, kind claude-desktop, explicit project,
+wake off and capability none; it forbids client id/incarnation/handle/cwd/vendor_session_id.
+Update accepts only id/name/role/status_line. Reincarnate accepts id/host/scope/kind and a
+fresh reg_id, retaining stored project and settings. Both registration methods share the
+existing global replay namespace; cross-branch reuse and adoption fail. Registered shared
+results retain scope/kind and assigned handle; ordinary historical snapshots default to
+session scope. Schema 9 migrates supported 5/6/7/8 without rewriting replay or receipt history.
+See the amendment for exact fields, errors, migration and owner-method coverage.
+
+The experimental `@kommutator/protocol/experimental-native` entrypoint retains reviewed
+local candidate shapes; its public shared fields reuse active hub definitions. Protocol
+version 1 / runtime contract 4 and daemon schema 6 remain active; runtime 5 / daemon schema 7
+remain reservations. The current daemon does not offer the shared capability.
+Current `ipc.hello` rejects `client: shared-source`. See
 [DESIGN §19](DESIGN.md#reserved-native-client-and-shared-desktop-contracts-2026-12-04).
 
 | Candidate schema | Shape and rejection boundary |
@@ -512,10 +531,11 @@ credit with at least 30 ordered pongs and gaps at most 40,000 ms, then half-open
 once per 3,600,000 ms. These constants describe the reserved DESIGN §19 recovery policy;
 they do not replace the current reconnect implementation or change any RPC/hook timer.
 
-Candidate public scope is not permission to add fields to generic registration. Future
-handlers must require native proof and hub feature `shared-desktop-source-v1`, persist
-immutable scope/kind, reject mixed/generic adoption, and retain server-derived authorship.
+Public scope is not permission to add fields to generic registration. The hub persists
+immutable scope/kind and rejects mixed/generic adoption. Future local handlers must require
+native proof and hub feature `shared-desktop-source-v1`, retaining server-derived authorship.
 The unchanged vendor enum allows legacy Session parsing to retain `shared-...` handles;
-actual old-client/new-hub interoperability still needs testing. Reserved activation requires
+Pinned baseline parser tests cover new-hub list/address compatibility; actual installed
+old-client and native Desktop qualification remain separate gates. Reserved activation requires
 coordinated wrapper/daemon migration and the feature-capable hub before enabling shared
 work. No automatic downgrade or post-admission database rollback is permitted.

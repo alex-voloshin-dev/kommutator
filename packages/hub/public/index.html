@@ -153,6 +153,7 @@ function unavailable(summary, label) { summary.textContent = snapshotFailed ? la
 function sessionCard(row) {
   const card = node('article', '', 'card');
   const title = field('h3', 'name', row.name || row.handle);
+  if (row.identity_scope === 'shared-source' && row.source_kind === 'claude-desktop') title.appendChild(node('span', ' — Shared Claude Desktop source — all chats'));
   append(card, append(node('div','','card-head'), title, badge(row.state || 'unknown')));
   const identity = node('p','','identity'); append(identity, field('span','role',row.role || 'No role set'), node('span',' · '), field('span','host',row.host || 'Unknown host'));
   append(card, identity, append(node('p','','project'), node('span','Project · ','project-label'), field('span','project',row.project_key || 'No project')));

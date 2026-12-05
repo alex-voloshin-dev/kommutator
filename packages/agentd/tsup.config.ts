@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/paths.ts", "src/process.ts"],
+  entry: ["src/index.ts", "src/paths.ts", "src/process.ts", "src/hello-observer.ts"],
   format: ["esm"],
   target: "node26",
   dts: true,
