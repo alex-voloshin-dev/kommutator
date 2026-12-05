@@ -1,0 +1,10 @@
+{
+  "name": "@kommutator/platform-foundation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": { ".": { "types": "./index.d.ts", "import": "./index.mjs" } },
+  "scripts": { "build": "node build.mjs", "test": "node --test test/foundation.test.mjs" },
+  "engines": { "node": "26.13.0" }
+}
