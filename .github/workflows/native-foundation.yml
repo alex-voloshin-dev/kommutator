@@ -42,6 +42,8 @@ jobs:
           architecture: ${{ matrix.arch }}
       - name: Verify actual runtime target
         run: node -e "if(process.platform !== '${{ matrix.platform }}' || process.arch !== '${{ matrix.arch }}' || process.versions.node !== '26.13.0') process.exit(1)"
+      - name: Retain generated-file checkout byte evidence
+        run: node native/platform-foundation/test/checkout-evidence.mjs
       - name: Provision pinned package manager in runner temporary storage
         shell: bash
         run: |

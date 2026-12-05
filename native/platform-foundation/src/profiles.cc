@@ -49,7 +49,9 @@ napi_value str(napi_env env, const std::string& input) {
   napi_value value; check(napi_create_string_utf8(env, input.data(), input.size(), &value)); return value;
 }
 void set(napi_env env, napi_value object, const char* name, napi_value value) {
-  check(napi_set_named_property(env, object, name, value));
+  // Define an own data property: ordinary assignment can invoke a prototype setter.
+  napi_property_descriptor property{name, nullptr, nullptr, nullptr, nullptr, value, napi_default_jsproperty, nullptr};
+  check(napi_define_properties(env, object, 1, &property));
 }
 napi_value result(napi_env env, const char* kind) {
   napi_value out; check(napi_create_object(env, &out)); set(env, out, "kind", str(env, kind)); return out;
@@ -234,18 +236,28 @@ void point(const char*) {}
 #ifdef _WIN32
 using Handle = HANDLE;
 const Handle invalid = INVALID_HANDLE_VALUE;
-void release(Handle h) { if (h != invalid) CloseHandle(h); }
+bool release_status(Handle h) noexcept { return h == invalid || CloseHandle(h) != 0; }
 #else
 using Handle = int;
 constexpr Handle invalid = -1;
-void release(Handle h) { if (h != invalid) ::close(h); }
+bool release_status(Handle h) noexcept { return h == invalid || ::close(h) == 0; }
 #endif
 struct Owned {
   Handle h = invalid;
   explicit Owned(Handle value = invalid) : h(value) {}
   Owned(const Owned&) = delete; Owned& operator=(const Owned&) = delete;
   Owned(Owned&& other) noexcept : h(other.h) { other.h = invalid; }
-  ~Owned() { release(h); }
+  bool close_status() noexcept {
+    const Handle previous = h; h = invalid;
+    // Never retry close after EINTR: descriptor ownership may already be consumed.
+    return release_status(previous);
+  }
+  void close_checked(const char* fault = nullptr) {
+    const bool good = close_status();
+    if (fault) point(fault);
+    if (!good) reject("io-unavailable");
+  }
+  ~Owned() { (void)close_status(); }
 };
 struct Directory {
   std::string path, principal, platform, environment, identity;
@@ -254,6 +266,12 @@ struct Directory {
   std::vector<Owned> chain;
   std::vector<std::string> identities;
   Handle leaf() const { return chain.back().h; }
+  bool close_status() noexcept {
+    bool good = true;
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) if (!it->close_status()) good = false;
+    return good;
+  }
+  void close_checked() { if (!close_status()) reject("io-unavailable"); }
 };
 
 #ifdef _WIN32
@@ -282,7 +300,9 @@ std::string current_principal() {
   if (!size || size > 65536) reject("unsafe-profile");
   std::vector<unsigned char> data(size);
   if (!GetTokenInformation(token, TokenUser, data.data(), size, &size)) reject("unsafe-profile");
-  return sid_text(reinterpret_cast<TOKEN_USER*>(data.data())->User.Sid);
+  auto principal = sid_text(reinterpret_cast<TOKEN_USER*>(data.data())->User.Sid);
+  owner.close_checked();
+  return principal;
 }
 bool trusted(const std::string& sid, const std::string& principal) {
   return sid == principal || sid == "S-1-5-18" || sid == "S-1-5-32-544" ||
@@ -398,8 +418,14 @@ void acl(Handle h, bool directory) {
 #ifdef __APPLE__
   acl_t value = acl_get_fd_np(h, ACL_TYPE_EXTENDED);
   if (!value) reject("unsafe-profile");
-  acl_entry_t entry; int count = acl_get_entry(value, ACL_FIRST_ENTRY, &entry); acl_free(value);
-  if (count != 0) reject("unsafe-profile");
+  // Darwin returns 0 for an entry, unlike Linux's 1. EINVAL denotes exhaustion
+  // only after validating this ACL and using the valid ACL_FIRST_ENTRY selector.
+  if (acl_valid(value) != 0) { acl_free(value); reject("unsafe-profile"); }
+  acl_entry_t entry = nullptr; errno = 0;
+  const int status = acl_get_entry(value, ACL_FIRST_ENTRY, &entry);
+  const int error = errno;
+  const int freed = acl_free(value);
+  if (status != -1 || error != EINVAL || freed != 0) reject("unsafe-profile");
   (void)directory;
 #else
   const char* names[] = {"system.posix_acl_access", "system.posix_acl_default"};
@@ -488,6 +514,7 @@ std::shared_ptr<Directory> open_directory(const std::string& path) {
 void revalidate(const Directory& dir) {
   auto current = open_directory(dir.path);
   if (current->identities != dir.identities || current->principal != dir.principal || current->environment != dir.environment) reject("unsafe-profile");
+  current->close_checked();
 }
 void descriptor(const Directory& dir, const std::vector<unsigned char>& payload, bool fresh = false) {
   auto fields = DescriptorParser(payload).parse();
@@ -499,14 +526,29 @@ void descriptor(const Directory& dir, const std::vector<unsigned char>& payload,
 struct Profile {
   std::shared_ptr<Directory> dir;
   explicit Profile(std::shared_ptr<Directory> value) : dir(std::move(value)) {}
-  void close() { if (dir) { dir.reset(); --profiles; } }
-  ~Profile() { close(); }
+  bool close_status() noexcept {
+    if (!dir) return true;
+    const bool good = dir.use_count() != 1 || dir->close_status();
+    dir.reset(); --profiles; return good;
+  }
+  void close_checked() { if (!close_status()) reject("io-unavailable"); }
+  ~Profile() { (void)close_status(); }
 };
 struct Lease {
   std::shared_ptr<Directory> dir; Owned file; bool counted = false;
   Lease(std::shared_ptr<Directory> value, Owned handle) : dir(std::move(value)), file(std::move(handle)), counted(true) {}
-  void close() { if (file.h != invalid) { release(file.h); file.h = invalid; dir.reset(); if (counted) { --leases; counted = false; } } }
-  ~Lease() { close(); }
+  bool close_status() noexcept {
+    bool good = file.close_status();
+    if (dir && dir.use_count() == 1 && !dir->close_status()) good = false;
+    dir.reset();
+    if (counted) { --leases; counted = false; }
+    return good;
+  }
+  void close_checked() {
+    const bool good = close_status(); point("lease-close");
+    if (!good) reject("io-unavailable");
+  }
+  ~Lease() { (void)close_status(); }
 };
 std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std::string& purpose) {
   if (leases.fetch_add(1) >= 64) { --leases; reject("resource-limit"); }
@@ -518,12 +560,12 @@ std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std:
 #ifdef _WIN32
   OVERLAPPED overlap{};
   if (!LockFileEx(file.h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlap)) {
-    if (GetLastError() == ERROR_LOCK_VIOLATION) return nullptr;
+    if (GetLastError() == ERROR_LOCK_VIOLATION) { file.close_checked(); return nullptr; }
     reject("io-unavailable");
   }
 #else
   if (flock(file.h, LOCK_EX | LOCK_NB) != 0) {
-    if (errno == EWOULDBLOCK || errno == EAGAIN) return nullptr;
+    if (errno == EWOULDBLOCK || errno == EAGAIN) { file.close_checked(); return nullptr; }
     reject("io-unavailable");
   }
 #endif
@@ -533,7 +575,7 @@ std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std:
   return lease;
 }
 struct Record { bool present = false; std::string revision; std::vector<unsigned char> payload; };
-Record read(const Directory& dir, const std::string& name) {
+Record read(const Directory& dir, const std::string& name, const char* close_fault = "record-close") {
   Owned file = open_file(dir, name, false);
   if (file.h == invalid) { revalidate(dir); return {}; }
   private_file(file.h, dir); const auto before = identity(file.h); const auto before_metadata = metadata(file.h);
@@ -573,7 +615,9 @@ Record read(const Directory& dir, const std::string& name) {
       bc.tv_sec != ac.tv_sec || bc.tv_nsec != ac.tv_nsec) reject("unsafe-record");
 #endif
   revalidate(dir);
-  return {true, encode_hex(data.data() + 8, 16), {data.begin() + header_size, data.begin() + count}};
+  Record out{true, encode_hex(data.data() + 8, 16), {data.begin() + header_size, data.begin() + count}};
+  file.close_checked(close_fault);
+  return out;
 }
 void bind_descriptor(Directory& dir, const Record& record) {
   if (!record.present) reject("invalid-record");
@@ -589,23 +633,27 @@ void empty_profile(const Directory& dir) {
 #ifdef _WIN32
   WIN32_FIND_DATAW entry{}; HANDLE search = FindFirstFileW(full(dir, "*").c_str(), &entry);
   if (search == INVALID_HANDLE_VALUE) reject("io-unavailable");
-  struct Search { HANDLE h; ~Search() { FindClose(h); } } owner{search};
+  struct Search { HANDLE h; ~Search() { if (h != INVALID_HANDLE_VALUE) FindClose(h); } } owner{search};
   for (;;) {
     std::string name = narrow(entry.cFileName);
     if (name != "." && name != ".." && name != "bootstrap.lock" && name != "writer.lock") reject("unsafe-profile");
     if (!FindNextFileW(search, &entry)) { if (GetLastError() != ERROR_NO_MORE_FILES) reject("io-unavailable"); break; }
   }
+  const bool closed = FindClose(search) != 0; owner.h = INVALID_HANDLE_VALUE;
+  if (!closed) reject("io-unavailable");
 #else
   int copy = openat(dir.leaf(), ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   if (copy < 0) reject("io-unavailable");
   DIR* stream = fdopendir(copy); if (!stream) { ::close(copy); reject("io-unavailable"); }
-  struct Stream { DIR* p; ~Stream() { closedir(p); } } owner{stream};
+  struct Stream { DIR* p; ~Stream() { if (p) closedir(p); } } owner{stream};
   for (;;) {
     errno = 0; dirent* entry = readdir(stream);
     if (!entry) { if (errno) reject("io-unavailable"); break; }
     std::string name(entry->d_name);
     if (name != "." && name != ".." && name != "bootstrap.lock" && name != "writer.lock") reject("unsafe-profile");
   }
+  const bool closed = closedir(stream) == 0; owner.p = nullptr;
+  if (!closed) reject("io-unavailable");
 #endif
   // Both allowed leaves are held and verified by the caller's bootstrap/writer leases.
 }
@@ -618,12 +666,40 @@ void flush(Handle h) {
   if (fsync(h) != 0) reject("io-unavailable");
 #endif
 }
-struct Publication { const char* kind; std::string revision; };
+enum class Publication { published, conflict, conflict_after_attempt, uncertain };
+struct PreparedPublication {
+  std::array<unsigned char, 16> entropy = random_revision();
+  std::string token = encode_hex(entropy.data(), entropy.size());
+  napi_value published, conflict, uncertain;
+  explicit PreparedPublication(napi_env env) {
+    point("result-prepare");
+    published = result(env, "published");
+    conflict = result(env, "conflict");
+    uncertain = result(env, "uncertain");
+    const napi_value value = str(env, token);
+    point("result-property");
+    set(env, published, "revision", value);
+    set(env, uncertain, "attemptedRevision", value);
+  }
+  napi_value select(Publication outcome) const noexcept {
+    return outcome == Publication::published ? published :
+      (outcome == Publication::conflict || outcome == Publication::conflict_after_attempt) ? conflict : uncertain;
+  }
+};
+Publication finish(Publication outcome, Lease* writer, Lease* bootstrap = nullptr) {
+  bool good = true;
+  try { if (writer) writer->close_checked(); } catch (...) { good = false; }
+  try { if (bootstrap) bootstrap->close_checked(); } catch (...) { good = false; }
+  if (good) return outcome;
+  if (outcome == Publication::conflict) reject("io-unavailable");
+  return Publication::uncertain;
+}
 Publication publish(const Directory& dir, const std::string& name, const std::string& expected,
-                    const std::vector<unsigned char>& payload) {
+                    const std::vector<unsigned char>& payload, const PreparedPublication& prepared) {
   Record before = read(dir, name);
-  if ((expected.empty() && before.present) || (!expected.empty() && (!before.present || before.revision != expected))) return {"conflict", {}};
-  auto random = random_revision(); std::string token = encode_hex(random.data(), random.size());
+  if ((expected.empty() && before.present) || (!expected.empty() && (!before.present || before.revision != expected))) return Publication::conflict;
+  const auto& random = prepared.entropy;
+  const auto& token = prepared.token;
   if (token == expected) reject("io-unavailable");
   std::vector<unsigned char> data{'K','O','M','R','E','C','0','1'};
   data.insert(data.end(), random.begin(), random.end());
@@ -640,6 +716,8 @@ Publication publish(const Directory& dir, const std::string& name, const std::st
 #else
     if (unlinkat(dir.leaf(), temporary.c_str(), 0) != 0) reject("io-unavailable");
 #endif
+    created = false;
+    check_file.close_checked();
   };
   try {
     {
@@ -659,18 +737,19 @@ Publication publish(const Directory& dir, const std::string& name, const std::st
         done += static_cast<size_t>(n);
       }
       point("preflush"); flush(temp.h);
+      temp.close_checked("temp-close");
     }
     Record staged = read(dir, temporary);
     if (staged.revision != token || staged.payload != payload) reject("unsafe-record");
     Record current = read(dir, name);
-    if (current.present != before.present || current.revision != before.revision) { cleanup(); return {"conflict", {}}; }
+    if (current.present != before.present || current.revision != before.revision) { cleanup(); return Publication::conflict; }
     revalidate(dir); point("prepublish"); attempted = true;
 #ifdef _WIN32
     BOOL moved = before.present ? ReplaceFileW(full(dir, name).c_str(), full(dir, temporary).c_str(), nullptr, 0, nullptr, nullptr)
                                 : MoveFileExW(full(dir, temporary).c_str(), full(dir, name).c_str(), MOVEFILE_WRITE_THROUGH);
     if (!moved) {
-      if (!before.present && (GetLastError() == ERROR_ALREADY_EXISTS || GetLastError() == ERROR_FILE_EXISTS)) { attempted = false; cleanup(); return {"conflict", {}}; }
-      return {"uncertain", token};
+      if (!before.present && (GetLastError() == ERROR_ALREADY_EXISTS || GetLastError() == ERROR_FILE_EXISTS)) { cleanup(); return Publication::conflict_after_attempt; }
+      return Publication::uncertain;
     }
 #else
     int moved;
@@ -681,8 +760,8 @@ Publication publish(const Directory& dir, const std::string& name, const std::st
     else moved = renameat2(dir.leaf(), temporary.c_str(), dir.leaf(), name.c_str(), RENAME_NOREPLACE);
 #endif
     if (moved != 0) {
-      if (!before.present && errno == EEXIST) { attempted = false; cleanup(); return {"conflict", {}}; }
-      return {"uncertain", token};
+      if (!before.present && errno == EEXIST) { cleanup(); return Publication::conflict_after_attempt; }
+      return Publication::uncertain;
     }
 #endif
     point("postpublish");
@@ -691,15 +770,16 @@ Publication publish(const Directory& dir, const std::string& name, const std::st
       Owned target = open_file(dir, name, false, true);
       if (target.h == invalid) reject("io-unavailable");
       private_file(target.h, dir); flush(target.h);
+      target.close_checked("target-close");
     }
 #else
     if (fsync(dir.leaf()) != 0) reject("io-unavailable");
 #endif
-    Record after = read(dir, name);
+    Record after = read(dir, name, "postrecord-close");
     if (!after.present || after.revision != token || after.payload != payload) reject("unsafe-record");
-    revalidate(dir); return {"published", token};
+    revalidate(dir); return Publication::published;
   } catch (...) {
-    if (attempted) return {"uncertain", token};
+    if (attempted) return Publication::uncertain;
     if (created) cleanup();
     throw;
   }
@@ -719,11 +799,6 @@ napi_value observation(napi_env env, const Record& record) {
   check(napi_create_typedarray(env, napi_uint8_array, record.payload.size(), buffer, 0, &array));
   set(env, out, "bytes", array); return out;
 }
-napi_value publication(napi_env env, const Publication& value) {
-  napi_value out = result(env, value.kind);
-  if (!value.revision.empty()) set(env, out, std::strcmp(value.kind, "uncertain") == 0 ? "attemptedRevision" : "revision", str(env, value.revision));
-  return out;
-}
 napi_value inspect(napi_env env, napi_callback_info info) {
   args(env, info, 0); auto dir = profile(env, info); revalidate(*dir);
   napi_value out; check(napi_create_object(env, &out));
@@ -732,10 +807,10 @@ napi_value inspect(napi_env env, napi_callback_info info) {
   set(env, out, "canonicalDirectory", str(env, dir->path)); return out;
 }
 napi_value close_profile(napi_env env, napi_callback_info info) {
-  args(env, info, 0); receiver<Profile>(env, info, profile_tag)->close(); napi_value out; check(napi_get_undefined(env, &out)); return out;
+  args(env, info, 0); receiver<Profile>(env, info, profile_tag)->close_checked(); napi_value out; check(napi_get_undefined(env, &out)); return out;
 }
 napi_value close_lease(napi_env env, napi_callback_info info) {
-  args(env, info, 0); receiver<Lease>(env, info, lease_tag)->close(); napi_value out; check(napi_get_undefined(env, &out)); return out;
+  args(env, info, 0); receiver<Lease>(env, info, lease_tag)->close_checked(); napi_value out; check(napi_get_undefined(env, &out)); return out;
 }
 napi_value try_acquire(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 1); auto dir = profile(env, info); std::string purpose = string(env, values[0], 16); lock_name(purpose);
@@ -755,7 +830,9 @@ napi_value read_record(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 2); auto dir = profile(env, info);
   auto name = record_name(string(env, values[0], 32), string(env, values[1], 64));
   auto lease = acquire(dir, "writer"); if (!lease) return result(env, "busy");
-  require_descriptor(*dir); return observation(env, read(*dir, name));
+  require_descriptor(*dir);
+  auto value = read(*dir, name); lease->close_checked();
+  return observation(env, value);
 }
 napi_value read_descriptor(napi_env env, napi_callback_info info) {
   args(env, info, 0); auto dir = profile(env, info); auto lease = acquire(dir, "writer");
@@ -763,6 +840,7 @@ napi_value read_descriptor(napi_env env, napi_callback_info info) {
   auto value = read(*dir, descriptor_name);
   if (value.present) bind_descriptor(*dir, value);
   else if (!dir->bound_revision.empty()) reject("invalid-record");
+  lease->close_checked();
   return observation(env, value);
 }
 napi_value replace_record(napi_env env, napi_callback_info info) {
@@ -773,22 +851,32 @@ napi_value replace_record(napi_env env, napi_callback_info info) {
   auto payload = bytes(env, values[3]); auto lease = acquire(dir, "writer");
   if (!lease) return result(env, "busy");
   require_descriptor(*dir);
-  return publication(env, publish(*dir, name, expected, payload));
+  PreparedPublication prepared(env);
+  const auto outcome = publish(*dir, name, expected, payload, prepared);
+  return prepared.select(finish(outcome, lease.get()));
 }
 napi_value initialize_descriptor(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 1); auto dir = profile(env, info); auto payload = bytes(env, values[0]);
   descriptor(*dir, payload, true);
   auto bootstrap = acquire(dir, "bootstrap"); if (!bootstrap) return result(env, "busy");
-  auto writer = acquire(dir, "writer"); if (!writer) return result(env, "busy");
+  auto writer = acquire(dir, "writer");
+  if (!writer) { bootstrap->close_checked(); return result(env, "busy"); }
   auto existing = read(*dir, descriptor_name);
-  if (existing.present) { bind_descriptor(*dir, existing); return result(env, "conflict"); }
-  point("preempty"); empty_profile(*dir);
-  const auto value = publish(*dir, descriptor_name, {}, payload);
-  if (std::strcmp(value.kind, "published") == 0) {
-    try { dir->bound_revision = value.revision; dir->bound_payload = payload; }
-    catch (...) { return publication(env, {"uncertain", value.revision}); }
+  if (existing.present) {
+    bind_descriptor(*dir, existing);
+    finish(Publication::conflict, writer.get(), bootstrap.get());
+    return result(env, "conflict");
   }
-  return publication(env, value);
+  point("preempty"); empty_profile(*dir);
+  PreparedPublication prepared(env);
+  // Allocate immutable binding storage before publication too. Swap is nonthrowing.
+  auto bound_revision = prepared.token;
+  auto bound_payload = payload;
+  const auto outcome = publish(*dir, descriptor_name, {}, payload, prepared);
+  if (outcome == Publication::published) {
+    dir->bound_revision.swap(bound_revision); dir->bound_payload.swap(bound_payload);
+  }
+  return prepared.select(finish(outcome, writer.get(), bootstrap.get()));
 }
 napi_value open(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 1); auto path = string(env, values[0]);
@@ -811,9 +899,21 @@ napi_value open(napi_env env, napi_callback_info info) {
   check(napi_wrap(env, out, value.get(), [](napi_env, void* p, void*) { delete static_cast<Profile*>(p); }, nullptr, nullptr)); value.release(); return out;
 }
 #ifdef KOM_PROFILE_TESTING
+#ifdef __APPLE__
+napi_value inspect_test_acl(napi_env env, napi_callback_info info) {
+  auto values = args(env, info, 1); const auto path = string(env, values[0]);
+  if (path[0] != '/') reject("invalid-argument");
+  Owned file(::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
+  if (file.h == invalid) reject("io-unavailable");
+  acl(file.h, S_ISDIR(metadata(file.h).st_mode)); file.close_checked();
+  return result(env, "accepted");
+}
+#endif
 napi_value configure_test(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 2); std::string name = string(env, values[0], 32), action = string(env, values[1], 8);
-  if (name != "prewrite" && name != "preflush" && name != "prepublish" && name != "postpublish" && name != "reader-open" && name != "preempty") reject("invalid-argument");
+  if (name != "prewrite" && name != "preflush" && name != "prepublish" && name != "postpublish" && name != "reader-open" && name != "preempty" &&
+      name != "result-prepare" && name != "result-property" && name != "temp-close" &&
+      name != "record-close" && name != "postrecord-close" && name != "target-close" && name != "lease-close") reject("invalid-argument");
   if (action != "fail" && action != "pause") reject("invalid-argument");
   test_point = name; test_action = action;
   napi_value out; check(napi_get_undefined(env, &out)); return out;
@@ -827,6 +927,9 @@ void initialize_profiles(napi_env env, napi_value exports) {
     {"openDirectory", nullptr, n03::guard<n03::open>, nullptr, nullptr, nullptr, napi_default, nullptr},
 #ifdef KOM_PROFILE_TESTING
     {"configureTest", nullptr, n03::guard<n03::configure_test>, nullptr, nullptr, nullptr, napi_default, nullptr},
+#ifdef __APPLE__
+    {"inspectTestAcl", nullptr, n03::guard<n03::inspect_test_acl>, nullptr, nullptr, nullptr, napi_default, nullptr},
+#endif
 #endif
   };
   n03::check(napi_define_properties(env, object, sizeof(methods) / sizeof(methods[0]), methods));

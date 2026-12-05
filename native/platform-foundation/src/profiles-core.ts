@@ -120,6 +120,7 @@ export function createPlatformServices(native: NativeProfiles): PlatformServices
         validateOptions(options);
         const directory = native.openDirectory(options.directory);
         let transferred = false;
+        let uncertainRevision: Revision | undefined;
         try {
           const scope = directory.inspect();
           const existing = directory.readDescriptor();
@@ -132,7 +133,8 @@ export function createPlatformServices(native: NativeProfiles): PlatformServices
           if (options.mode === 'existing') fail('invalid-record');
           const candidate = freshDescriptor(scope, options.hostPrefix ?? 'kommutator');
           const created = directory.initializeDescriptor(new TextEncoder().encode(JSON.stringify(candidate)));
-          if (created.kind === 'busy' || created.kind === 'uncertain') return created;
+          if (created.kind === 'uncertain') { uncertainRevision = created.attemptedRevision; return created; }
+          if (created.kind === 'busy') return created;
           if (created.kind === 'conflict') {
             const winner = directory.readDescriptor();
             if (winner.kind === 'busy') return winner;
@@ -146,9 +148,15 @@ export function createPlatformServices(native: NativeProfiles): PlatformServices
             transferred = true;
             return { kind: 'initialized', profile, descriptorRevision: created.revision };
           } catch {
+            uncertainRevision = created.revision;
             return { kind: 'uncertain', attemptedRevision: created.revision };
           }
-        } finally { if (!transferred) directory.close(); }
+        } finally {
+          if (!transferred) {
+            try { directory.close(); }
+            catch (error) { if (uncertainRevision === undefined) throw error; }
+          }
+        }
       },
       inspectInitialization(directoryPath: string, attemptedRevision: Revision): InitializationObservation {
         if (typeof attemptedRevision !== 'string' || !/^[a-f0-9]{32}$/.test(attemptedRevision)) fail('invalid-argument');

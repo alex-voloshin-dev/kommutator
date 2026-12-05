@@ -5,7 +5,7 @@ import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, 
   realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir, homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -265,6 +265,86 @@ test('initialization uncertainty releases both locks and explicit inspection nev
   assert.equal(next.kind, 'opened'); next.profile.close();
 });
 
+test('publication replies bypass prototype setters and are completely allocated before mutation', t => {
+  const path = directory(t), raw = testing.openDirectory(path); cleanup(t, () => raw.close());
+  const descriptor = Buffer.from(JSON.stringify(rawDescriptor(raw)));
+  for (const point of ['result-prepare', 'result-property']) {
+    testing.configureTest(point, 'fail');
+    code(() => raw.initializeDescriptor(descriptor), 'io-unavailable');
+    assert.equal(raw.readDescriptor().kind, 'missing');
+  }
+  let calls = 0, initialized, replaced;
+  const names = ['kind', 'revision', 'attemptedRevision'];
+  const saved = names.map(name => Object.getOwnPropertyDescriptor(Object.prototype, name));
+  try {
+    for (const name of names) Object.defineProperty(Object.prototype, name, {
+      configurable: true, set() { ++calls; throw new Error('prototype setter must not execute'); },
+    });
+    initialized = raw.initializeDescriptor(descriptor);
+    replaced = raw.replaceRecord(key.namespace, key.key, null, payload(1));
+  } finally {
+    for (let i = 0; i < names.length; ++i) {
+      if (saved[i]) Object.defineProperty(Object.prototype, names[i], saved[i]);
+      else delete Object.prototype[names[i]];
+    }
+  }
+  assert.equal(calls, 0); assert.equal(initialized.kind, 'published'); assert.equal(replaced.kind, 'published');
+  assert.equal(Object.hasOwn(replaced, 'revision'), true);
+  for (const point of ['result-prepare', 'result-property']) {
+    testing.configureTest(point, 'fail');
+    code(() => raw.replaceRecord(key.namespace, key.key, replaced.revision, payload(2)), 'io-unavailable');
+    assert.equal(raw.readRecord(key.namespace, key.key).revision, replaced.revision);
+  }
+});
+
+test('checked close failures preserve prepublication state or return the preallocated uncertain revision', t => {
+  const path = directory(t), raw = testing.openDirectory(path); cleanup(t, () => raw.close());
+  const candidate = Buffer.from(JSON.stringify(rawDescriptor(raw)));
+  testing.configureTest('temp-close', 'fail');
+  code(() => raw.initializeDescriptor(candidate), 'io-unavailable');
+  assert.equal(raw.readDescriptor().kind, 'missing');
+  testing.configureTest('lease-close', 'fail');
+  const initialized = raw.initializeDescriptor(candidate);
+  assert.equal(initialized.kind, 'uncertain'); assert.equal(raw.readDescriptor().revision, initialized.attemptedRevision);
+  const retained = readFileSync(join(path, descriptorLeaf));
+  assert.equal(raw.initializeDescriptor(Buffer.from(JSON.stringify(rawDescriptor(raw)))).kind, 'conflict');
+  testing.configureTest('lease-close', 'fail');
+  code(() => raw.initializeDescriptor(candidate), 'io-unavailable');
+  assert.deepEqual(readFileSync(join(path, descriptorLeaf)), retained);
+  for (const purpose of ['bootstrap', 'writer']) {
+    const held = raw.tryAcquire(purpose); assert.equal(held.kind, 'held'); held.lease.close();
+  }
+  let current = raw.replaceRecord(key.namespace, key.key, null, payload(1)).revision;
+  testing.configureTest('temp-close', 'fail');
+  code(() => raw.replaceRecord(key.namespace, key.key, current, payload(2)), 'io-unavailable');
+  assert.equal(raw.readRecord(key.namespace, key.key).revision, current);
+  const points = ['postrecord-close', 'lease-close', ...(process.platform === 'win32' ? ['target-close'] : [])];
+  for (const point of points) {
+    testing.configureTest(point, 'fail');
+    const uncertain = raw.replaceRecord(key.namespace, key.key, current, payload(2));
+    assert.equal(uncertain.kind, 'uncertain');
+    const observed = raw.readRecord(key.namespace, key.key);
+    assert.equal(observed.revision, uncertain.attemptedRevision); current = observed.revision;
+    const lease = raw.tryAcquire('writer'); assert.equal(lease.kind, 'held'); lease.lease.close();
+  }
+});
+
+test('facade cleanup failure cannot replace an already uncertain initialization outcome', t => {
+  const path = directory(t);
+  const wrapped = createPlatformServices({ openDirectory(input) {
+    const raw = testing.openDirectory(input);
+    return {
+      inspect: () => raw.inspect(), readDescriptor: () => raw.readDescriptor(),
+      initializeDescriptor: value => { testing.configureTest('postpublish', 'fail'); return raw.initializeDescriptor(value); },
+      close: () => { raw.close(); throw Object.assign(new Error('io-unavailable'), { code: 'io-unavailable' }); },
+    };
+  } });
+  const outcome = wrapped.profile.openVerified({ directory: path, mode: 'fresh' });
+  assert.equal(outcome.kind, 'uncertain');
+  const observed = services.profile.inspectInitialization(path, outcome.attemptedRevision);
+  assert.equal(observed.kind, 'observed-same'); assert.equal(observed.durability, 'unknown');
+});
+
 test('reader-open and postpublish barriers exclude concurrent operations without relaxing link checks', { timeout: 15000 }, async t => {
   const { path, profile } = opened(t);
   const first = services.files.replaceCAS(profile, key, null, payload(1));
@@ -371,7 +451,22 @@ test('actual default home ancestor chain is exercised without adopting existing 
   // This intentionally fails on an unsupported real default chain. A prepared /tmp success
   // must not conceal deny-only macOS ACLs or permissive Windows default ancestors.
   const path = directory(t, realpathSync(homedir()));
-  const out = services.profile.openVerified({ directory: path, mode: 'fresh' });
+  let out;
+  try { out = services.profile.openVerified({ directory: path, mode: 'fresh' }); }
+  catch (error) {
+    if (process.platform !== 'win32') {
+      for (let component = path;; component = dirname(component)) {
+        const info = statSync(component);
+        const tool = process.platform === 'darwin' ? 'ls' : 'getfacl';
+        const arguments_ = process.platform === 'darwin' ? ['-lde', component] : ['-cp', '--', component];
+        const acl = spawnSync(tool, arguments_, { encoding: 'utf8', timeout: 3000, maxBuffer: 8192 });
+        t.diagnostic(JSON.stringify({ component, uid: info.uid, gid: info.gid, mode: (info.mode & 0o7777).toString(8),
+          acl: acl.status === 0 ? acl.stdout : 'query-unavailable' }));
+        if (dirname(component) === component) break;
+      }
+    }
+    throw error;
+  }
   assert.equal(out.kind, 'initialized'); out.profile.close();
 });
 
@@ -412,6 +507,21 @@ if (process.platform === 'win32') {
 }
 
 if (process.platform === 'darwin') {
+  test('Darwin ACL probe accepts a real empty ACL and rejects explicit allow and deny entries', t => {
+    const path = directory(t);
+    const chmod = args => {
+      const value = spawnSync('chmod', args, { encoding: 'utf8', timeout: 5000 });
+      assert.equal(value.error, undefined); assert.equal(value.status, 0, value.stderr);
+    };
+    cleanup(t, () => chmod(['-N', path]));
+    chmod(['-N', path]);
+    assert.deepEqual(testing.inspectTestAcl(path), { kind: 'accepted' });
+    for (const ace of ['everyone allow read', 'everyone deny delete']) {
+      chmod(['+a', ace, path]); code(() => testing.inspectTestAcl(path), 'unsafe-profile');
+      chmod(['-N', path]); assert.equal(testing.inspectTestAcl(path).kind, 'accepted');
+    }
+    code(() => testing.inspectTestAcl(join(path, 'absent')), 'io-unavailable');
+  });
   test('a new macOS extended deny ACL on a retained ancestor triggers conservative refusal', t => {
     const parent = directory(t), path = join(parent, 'profile'); mkdirSync(path, { mode: 0o700 });
     const { profile } = opened(t, path);
