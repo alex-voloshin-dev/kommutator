@@ -149,6 +149,19 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime("2026-10-25T12:00:00.000
 afterEach(() => vi.useRealTimers());
 
 describe("minimal dashboard", () => {
+  it("labels shared scope independently of editable role/status and ordinary shared-looking names", async () => {
+    const page = dashboard();
+    await vi.advanceTimersByTimeAsync(1);
+    page.respond(0, { sessions: [
+      { handle: "shared-desktop@mac", identity_scope: "shared-source", source_kind: "claude-desktop", role: "private", status_line: "one chat" },
+      { handle: "shared-ordinary@mac", identity_scope: "session" },
+    ], deliveries: [] });
+    await vi.advanceTimersByTimeAsync(1);
+    const labels = page.sessions.textContent.match(/Shared Claude Desktop source — all chats/g);
+    expect(labels).toHaveLength(1);
+    expect(page.sessions.textContent).toContain("shared-ordinary@mac");
+  });
+
   it("renders session and delivery snapshots as text, replaces old rows and labels marked-read receipts", async () => {
     const page = dashboard();
     await vi.advanceTimersByTimeAsync(1);

@@ -1,11 +1,11 @@
-/** Reserved native-client contracts. No active method table or handler imports this entrypoint. */
+/** Reserved native-client contracts. Local contracts remain reserved; public shared fields reuse the active hub schema. */
 import * as z from "zod";
 import { IpcHello, PROTOCOL_VERSION } from "./hello.js";
 import { Ident } from "./ident.js";
-import { Session, SessionId } from "./schemas.js";
+import { Session, SessionId, SharedSourceSession, ExplicitProject } from "./schemas.js";
 
 export const NATIVE_CANDIDATE = Object.freeze({ runtimeContract: 5, daemonSchema: 7, hubSchema: 9 });
-export const SHARED_SOURCE_FEATURE = "shared-desktop-source-v1";
+export { SHARED_SOURCE_FEATURE } from "./schemas.js";
 export const NATIVE_LIMITS = Object.freeze({
   challengeTtlMs: 5_000,
   connections: 256,
@@ -28,8 +28,7 @@ const Uuid = z.uuid().regex(/^[a-f0-9-]+$/);
 const Digest = z.string().regex(/^[a-f0-9]{64}$/);
 const ProcessBirth = z.string().min(1).max(NATIVE_LIMITS.processBirthCharacters)
   .refine(value => !/[\u0000-\u001f\u007f]/u.test(value), "invalid process birth");
-const ExplicitProject = z.string().min(1).max(300)
-  .refine(value => value.trim() === value && !/[\u0000-\u001f\u007f]/u.test(value), "invalid explicit project");
+
 
 /** Fresh initialization only. Migrated descriptors preserve their existing configured host. */
 export const FreshNativeHostId = Ident.refine(value => /^[a-z0-9][a-z0-9_-]{0,29}-[a-f0-9]{32}$/.test(value),
@@ -104,19 +103,9 @@ export const NativeOperationOwner = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("shared-source-v1"), profile_id: Uuid, source_id: Uuid, session_id: SessionId }).strict(),
 ]);
 
-const SharedName = Ident.refine(value => value.startsWith("shared-") && value.length > "shared-".length,
-  "shared source name requires shared- prefix");
 export const NativePublicSession = z.union([
   Session.extend({ identity_scope: z.literal("session"), source_kind: z.never().optional() }).strict(),
-  Session.omit({ vendor_session_id: true, cwd: true }).extend({
-    vendor: z.literal("other"),
-    name: SharedName,
-    identity_scope: z.literal("shared-source"),
-    source_kind: z.literal("claude-desktop"),
-    project_key: ExplicitProject,
-    wake: z.literal("off"),
-    capability: z.literal("none"),
-  }).strict(),
+  SharedSourceSession,
 ]);
 
 export const NativeFailureCategory = z.enum([

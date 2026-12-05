@@ -1,3 +1,4 @@
+import type { HelloObserver } from "./hello-observer.js";
 import { RELEASE_VERSION } from "@kommutator/protocol";
 import { appendFileSync, existsSync, renameSync, statSync } from "node:fs";
 import { chmod, mkdir, unlink, writeFile } from "node:fs/promises";
@@ -9,6 +10,7 @@ import { pathsFor } from "./paths.js";
 import { loadProjectContexts } from "./project-contexts.js";
 
 export interface DaemonOptions extends Omit<CoreOptions, "config" | "dbPath" | "transport" | "onShutdown"> {
+  helloObserver?: HelloObserver;
   home?: string;
   config?: DaemonConfig;
   transport?: HubTransport;
@@ -32,6 +34,7 @@ export async function startDaemon(options: DaemonOptions = {}) {
   let core: DaemonCore | undefined;
   const ipc = await startIpc({
     path: paths.ipc,
+    ...(options.helloObserver ? { helloObserver: options.helloObserver } : {}),
     peer: () => { if (!core) throw new Error("daemon is starting"); return core.peer(); },
     disconnect: (peer) => core?.disconnect(peer),
     request: (peer, method, params) => { if (!core) throw new Error("daemon is starting"); return core.request(peer, method, params); },

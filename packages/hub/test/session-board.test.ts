@@ -69,7 +69,7 @@ describe("host and registration", () => {
     now = "2026-10-25T12:01:00.000Z";
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(hello(ctx, peer, { host: "laptop", agentd_version: "next", protocol_version: 99 }))
-      .toEqual({ host: "laptop", protocol_version: PROTOCOL_VERSION, capabilities: ["resync-page-v1"] });
+      .toEqual({ host: "laptop", protocol_version: PROTOCOL_VERSION, capabilities: ["resync-page-v1", "shared-desktop-source-v1"] });
     expect(warning).toHaveBeenCalledOnce();
     expect(ctx.db.prepare("SELECT * FROM hosts").all())
       .toEqual([{ name: "laptop", agentd_version: "next", last_seen_at: now }]);
@@ -81,7 +81,7 @@ describe("host and registration", () => {
   it("assigns an identity, normalizes fields, and auto-joins global and the project", () => {
     const session = register({ name: " AUTHOR ", role: " REVIEWER " });
     expect(session).toEqual({
-      id: "session-1", host: "laptop", name: "author", handle: "author@laptop", role: "reviewer",
+      identity_scope: "session", id: "session-1", host: "laptop", name: "author", handle: "author@laptop", role: "reviewer",
       vendor: "claude-code", project_key: "one", state: "active", incarnation: 0, wake: "on", capability: "none",
     });
     expect(Session.safeParse(session).success).toBe(true);

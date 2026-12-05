@@ -163,7 +163,7 @@ describe("runtime RPC errors and committed events", () => {
     });
 
     expect(runtime.dispatch(frame, peer)).toBeUndefined();
-    expect(peer).toEqual({ host: "laptop" });
+    expect(peer).toEqual({ host: "laptop", sharedSource: false });
     expect(db.prepare("SELECT name, agentd_version, last_seen_at FROM hosts").all())
       .toEqual([{ name: "laptop", agentd_version: "test", last_seen_at: NOW }]);
   });

@@ -52,7 +52,8 @@ function primarySelection(rows, manifest) {
 }
 export function inspectCleanup(db, input) {
   const manifest = validateManifest(input);
-  assert([6, 7, 8].includes(db.prepare('PRAGMA user_version').get().user_version), 'cleanup requires hub schema 6, 7 or 8');
+  const version = db.prepare('PRAGMA user_version').get().user_version;
+  assert([6, 7, 8, 9].includes(version), 'cleanup requires hub schema 6, 7, 8 or 9');
   assert(db.prepare('PRAGMA foreign_key_check').all().length === 0, 'database has foreign-key violations');
   const rows = readRows(db), selected = primarySelection(rows, manifest);
   if (manifest.expected_sha256 && db.prepare("SELECT 1 FROM retired_operations WHERE kind='cleanup' AND operation_key=?").get(receiptKey(manifest))) {
@@ -63,6 +64,16 @@ export function inspectCleanup(db, input) {
     assert(selected[table].length === manifest[key].length, `selected ${key} missing; review manifest again`);
   }
   const sessionIds = new Set(manifest.sessions), messageIds = new Set(manifest.messages), topicIds = new Set(manifest.topics), hostNames = new Set(manifest.hosts), boardKeys = new Set(manifest.boards.map(boardId));
+  if (version === 9) {
+    const byId = new Map(rows.sessions.map(row => [row.id, row]));
+    const ordinary = id => byId.get(id)?.identity_scope === 'session';
+    assert(selected.sessions.every(row => ordinary(row.id)), 'shared-source cleanup is not supported');
+    assert(selected.messages.every(row => ordinary(row.from_session)), 'selected message has shared or unknown author');
+    assert(rows.deliveries.every(row => !messageIds.has(row.message_id) || ordinary(row.session_id)), 'selected message has shared or unknown recipient');
+    const history = rows.board_versions.filter(row => boardKeys.has(boardId(row)));
+    assert(history.every(row => ordinary(row.author_session)), 'selected board has shared or unknown author history');
+    assert(selected.board_entries.every(row => history.some(version => boardId(version) === boardId(row) && version.version === row.version)), 'selected board lacks current author provenance');
+  }
   const handles = new Set(selected.sessions.map(row => row.handle));
   const topicNames = new Set(selected.topics.map(row => row.name));
   assert(selected.sessions.every(row => row.ended_at !== null && row.state === 'gone'), 'active or uncertain session selected');

@@ -1,3 +1,4 @@
+import { beginHelloPhase, type HelloObserver } from "./hello-observer.js";
 import { createServer, connect, type Server, type Socket } from "node:net";
 import { chmod, lstat, open, readFile, unlink } from "node:fs/promises";
 import * as z from "zod";
@@ -58,6 +59,7 @@ async function recoveryLock(path: string): Promise<() => Promise<void>> {
 
 export async function startIpc(options: {
   path: string;
+  helloObserver?: HelloObserver;
   peer(): IpcPeer;
   disconnect(peer: IpcPeer): void;
   request(peer: IpcPeer, method: string, params: unknown): Promise<unknown>;
@@ -74,16 +76,20 @@ export async function startIpc(options: {
     let helloCompleted = false;
     socket.on("error", () => { socket.destroy(); });
     socket.once("close", () => { sockets.delete(socket); options.disconnect(peer); });
-    const reply = (value: Response) => {
+    const reply = (value: Response, hello = false) => {
       if (socket.destroyed) return;
       if (socket.writableLength > MAX_FRAME_BYTES) { socket.destroy(); return; }
-      let frame = JSON.stringify(value);
-      if (Buffer.byteLength(frame) > MAX_FRAME_BYTES) {
-        frame = JSON.stringify({ jsonrpc: "2.0", id: value.id, error: {
-          code: -32011, message: "result exceeds frame limit; narrow query or reduce page size",
-        } });
-      }
-      socket.write(frame + "\n");
+      const observed = hello ? beginHelloPhase(options.helloObserver, "server-hello-reply") : undefined;
+      try {
+        let frame = JSON.stringify(value);
+        if (Buffer.byteLength(frame) > MAX_FRAME_BYTES) {
+          frame = JSON.stringify({ jsonrpc: "2.0", id: value.id, error: {
+            code: -32011, message: "result exceeds frame limit; narrow query or reduce page size",
+          } });
+        }
+        socket.write(frame + "\n");
+        observed?.("end");
+      } catch (error) { observed?.("failure"); throw error; }
     };
     socket.on("data", (data: Buffer) => {
       buffer = Buffer.concat([buffer, data]);
@@ -103,15 +109,19 @@ export async function startIpc(options: {
         const notification = id === undefined || id === null;
         const dispatch = async () => {
           if (socket.destroyed) return;
+          const hello = parsed.method === "ipc.hello";
+          const observed = hello ? beginHelloPhase(options.helloObserver, "server-hello-dispatch") : undefined;
           try {
             const result = await options.request(peer, parsed.method, parsed.params ?? {});
+            observed?.("end");
             if (parsed.method === "ipc.hello") helloCompleted = true;
-            if (!notification) reply({ jsonrpc: "2.0", id, result });
+            if (!notification) reply({ jsonrpc: "2.0", id, result }, hello);
           } catch (error) {
+            observed?.("failure");
             if (!notification) reply({ jsonrpc: "2.0", id, error: {
               code: error instanceof RpcError ? error.code : error instanceof OfflineError ? -32030 : error instanceof z.ZodError ? -32602 : -32000,
               message: error instanceof RpcError ? error.message : error instanceof OfflineError ? "Hub unavailable or request timed out; inspect status before retrying a mutation." : error instanceof z.ZodError ? "invalid method parameters" : "daemon request failed",
-            } });
+            } }, hello);
           }
         };
         if (helloCompleted && parsed.method === "operation.status") {

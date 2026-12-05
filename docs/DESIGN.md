@@ -870,14 +870,15 @@ not declared done on the strength of a working inbox.
 
 ### Reserved native-client and shared Desktop contracts (2026-12-04)
 
-**Not active runtime behavior.** The approved native-client design in
+**Native local runtime remains reserved.** The approved native-client design in
 [PR 59](https://github.com/alex-voloshin-dev/kommutator/pull/59) is recorded here before
 its handlers, migration and platform integration. The separate
 [experimental native schema entrypoint](../packages/protocol/src/experimental-native.ts)
 and [wire specification](PROTOCOL.md#reserved-native-client-contracts) reserve runtime
-contract **5**, daemon schema **7**, hub schema **9** against active **4/6/8**. These
-reservations do not bump current constants, migrate state, advertise a feature or enable
-new IPC methods. Recheck allocations before activation. Active `ipc.hello` continues
+contract **5** and daemon schema **7** against active **4/6**. N10 implements the hub
+portion independently: hub schema **9**, `session.shared.upsert` and negotiated
+`shared-desktop-source-v1`. Local reservations do not enable new IPC methods or local
+shared-source admission; the current daemon does not offer the shared feature. Active `ipc.hello` continues
 rejecting `client: shared-source`. Parsing a candidate object grants no authority.
 
 **Environment and ownership.** One state-writing daemon owns each verified native
@@ -1004,6 +1005,14 @@ handle while ignoring new fields; actual old-client interoperability is a qualif
 Shared read/ack changes common receipt state, not proof all chats read it. No shared hook or
 idle wake is installed. Schema changes, signed native artifacts, cross-user/privacy, lifetime,
 crash/activation and actual CLI/Desktop acceptance remain required before support/release.
+
+The [N10 hub amendment](sdlc/shared-source-hub/tech-design.md) defines the exact
+`session.shared.upsert` register/update/reincarnate wire contract, common registration replay
+namespace, connection capability checks and schema-9 projection/migration rules. Feature
+negotiation is compatibility, not grant
+authorization; the hub retains authenticated daemon-host authority. Ordinary peers continue
+listing/addressing shared handles and reading their own deliveries from shared senders.
+No new local IPC admission or runtime-contract bump is part of this hub increment.
 
 
 ### Bounded hub phase observations (2026-12-02)
@@ -1979,6 +1988,18 @@ is never adopted by a different mode. Both backup contents and their directory e
 synced before the durable marker is written.
 
 ### Dashboard readability, membership and explicit test cleanup (2026-11-03)
+
+Schema 9 cleanup compatibility is limited to explicitly selected ordinary data. Shared
+sources, including gone rows, and their authored messages, recipient deliveries and authored
+board history remain blocked until a reviewed local catalog/replay lifecycle supports removal.
+Inspection uses stable session IDs (`messages.from_session`, `deliveries.session_id`,
+`board_versions.author_session`), never editable or historical handles to infer scope.
+Selected message authors and every selected board version must resolve to ordinary sessions;
+missing provenance or a missing current board version fails closed. Unrelated ordinary
+closures remain eligible in mixed databases. Existing host/project/membership reference
+checks, exact fingerprints, backup-before-apply, locked reinspection and replay-key retirement
+remain unchanged. Inspection never upgrades a database. These checks do not authorize a
+production cleanup; shared cleanup needs a separate reviewed contract.
 
 The authenticated dashboard remains read-only. It separates overview, current sessions,
 topics/subscribers, recipient deliveries and live activity. Current sessions are not a claim
