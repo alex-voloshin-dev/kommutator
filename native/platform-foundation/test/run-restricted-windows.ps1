@@ -94,7 +94,7 @@ public static class RestrictedNativeTests {
   }
 }
 '@
-$node = (Get-Command node -CommandType Application).Source
+$node = @(Get-Command node -CommandType Application)[0].Source
 if ((& $node -p 'process.versions.node') -ne '26.13.0') { throw 'Unexpected Node runtime' }
 $bootstrap = Join-Path $PSScriptRoot 'restricted-runner.mjs'
 $log = Join-Path ([IO.Path]::GetTempPath()) ('kom-native-restricted-'+[Guid]::NewGuid()+'.log')
