@@ -416,8 +416,26 @@ std::shared_ptr<Directory> open_directory(const std::string& input) {
 #else
 void acl(Handle h, bool directory) {
 #ifdef __APPLE__
+  errno = 0;
   acl_t value = acl_get_fd_np(h, ACL_TYPE_EXTENDED);
-  if (!value) reject("unsafe-profile");
+  if (!value) {
+    if (errno != ENOENT) reject("unsafe-profile");
+    // Darwin represents an absent ACL as ENOENT. Require independent absence
+    // metadata from the same held descriptor; ENOENT alone grants no authority.
+    struct Security {
+      filesec_t value = filesec_init();
+      ~Security() { if (value) filesec_free(value); }
+    } security;
+    if (!security.value) reject("unsafe-profile");
+    struct stat info{};
+    point("acl-stat-query");
+    if (fstatx_np(h, &info, security.value) != 0) reject("unsafe-profile");
+    int present = -1;
+    point("acl-property-query");
+    if (filesec_query_property(security.value, FILESEC_ACL, &present) != 0 || present != 0)
+      reject("unsafe-profile");
+    return;
+  }
   // Darwin returns 0 for an entry, unlike Linux's 1. EINVAL denotes exhaustion
   // only after validating this ACL and using the valid ACL_FIRST_ENTRY selector.
   if (acl_valid(value) != 0) { acl_free(value); reject("unsafe-profile"); }
@@ -913,7 +931,7 @@ napi_value configure_test(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 2); std::string name = string(env, values[0], 32), action = string(env, values[1], 8);
   if (name != "prewrite" && name != "preflush" && name != "prepublish" && name != "postpublish" && name != "reader-open" && name != "preempty" &&
       name != "result-prepare" && name != "result-property" && name != "temp-close" &&
-      name != "record-close" && name != "postrecord-close" && name != "target-close" && name != "lease-close") reject("invalid-argument");
+      name != "record-close" && name != "postrecord-close" && name != "target-close" && name != "lease-close" && name != "acl-stat-query" && name != "acl-property-query") reject("invalid-argument");
   if (action != "fail" && action != "pause") reject("invalid-argument");
   test_point = name; test_action = action;
   napi_value out; check(napi_get_undefined(env, &out)); return out;

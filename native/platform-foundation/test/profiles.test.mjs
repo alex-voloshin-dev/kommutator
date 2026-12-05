@@ -516,6 +516,11 @@ if (process.platform === 'darwin') {
     cleanup(t, () => chmod(['-N', path]));
     chmod(['-N', path]);
     assert.deepEqual(testing.inspectTestAcl(path), { kind: 'accepted' });
+    for (const point of ['acl-stat-query', 'acl-property-query']) {
+      testing.configureTest(point, 'fail');
+      code(() => testing.inspectTestAcl(path), 'io-unavailable');
+      assert.deepEqual(testing.inspectTestAcl(path), { kind: 'accepted' });
+    }
     for (const ace of ['everyone allow read', 'everyone deny delete']) {
       chmod(['+a', ace, path]); code(() => testing.inspectTestAcl(path), 'unsafe-profile');
       chmod(['-N', path]); assert.equal(testing.inspectTestAcl(path).kind, 'accepted');
