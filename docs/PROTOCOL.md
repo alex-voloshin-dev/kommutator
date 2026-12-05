@@ -461,6 +461,12 @@ This is error guidance, not a new RPC or authority-recovery path; see DESIGN §1
 
 ## Reserved native-client contracts
 
+The draft [N10 hub wire amendment](sdlc/shared-source-hub/tech-design.md) specifies proposed
+`session.shared.upsert` and optional hello capabilities, strict shared registration fields,
+immutable update/reincarnation, shared-owner feature checks and registered result projections.
+It reuses global registration replay keys and rejects cross-branch adoption. This is awaiting
+independent design review; the active contracts below remain unchanged until implementation.
+
 The experimental `@kommutator/protocol/experimental-native` entrypoint defines reviewed
 candidate shapes only. It is deliberately absent from the active root method table and
 hello entrypoint. Current protocol version 1 / runtime contract 4 and daemon schema 6 / hub schema 8 remain

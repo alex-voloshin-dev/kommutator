@@ -1005,6 +1005,14 @@ Shared read/ack changes common receipt state, not proof all chats read it. No sh
 idle wake is installed. Schema changes, signed native artifacts, cross-user/privacy, lifetime,
 crash/activation and actual CLI/Desktop acceptance remain required before support/release.
 
+The [N10 hub amendment](sdlc/shared-source-hub/tech-design.md) proposes the exact
+`session.shared.upsert` register/update/reincarnate wire contract, common registration replay
+namespace, connection capability checks and schema-9 projection/migration rules. Its review
+must complete before behavior changes. Feature negotiation is compatibility, not grant
+authorization; the hub retains authenticated daemon-host authority. Ordinary peers continue
+listing/addressing shared handles and reading their own deliveries from shared senders.
+No new local IPC admission or runtime-contract bump is part of this hub increment.
+
 
 ### Bounded hub phase observations (2026-12-02)
 
