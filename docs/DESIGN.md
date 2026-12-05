@@ -1989,6 +1989,18 @@ synced before the durable marker is written.
 
 ### Dashboard readability, membership and explicit test cleanup (2026-11-03)
 
+Schema 9 cleanup compatibility is limited to explicitly selected ordinary data. Shared
+sources, including gone rows, and their authored messages, recipient deliveries and authored
+board history remain blocked until a reviewed local catalog/replay lifecycle supports removal.
+Inspection uses stable session IDs (`messages.from_session`, `deliveries.session_id`,
+`board_versions.author_session`), never editable or historical handles to infer scope.
+Selected message authors and every selected board version must resolve to ordinary sessions;
+missing provenance or a missing current board version fails closed. Unrelated ordinary
+closures remain eligible in mixed databases. Existing host/project/membership reference
+checks, exact fingerprints, backup-before-apply, locked reinspection and replay-key retirement
+remain unchanged. Inspection never upgrades a database. These checks do not authorize a
+production cleanup; shared cleanup needs a separate reviewed contract.
+
 The authenticated dashboard remains read-only. It separates overview, current sessions,
 topics/subscribers, recipient deliveries and live activity. Current sessions are not a claim
 of human presence; ended-session history remains bounded. Topic membership comes from the

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { Methods, RegisteredSession, Results, SHARED_SOURCE_FEATURE } from "@kommutator/protocol";
 import { Results as LegacyResults } from "./fixtures/legacy-protocol/results.js";
+import { canDeliver } from "../src/context.js";
 import { createConformanceHarness } from "../src/testing.js";
 
 // Legacy fixture files are exact copies from c794b72, not reconstructed schemas.
@@ -139,4 +140,40 @@ it("preserves project membership and board CAS for negotiated shared owners", ()
   expect(() => peer.request("board.put", { ...put, op_id: "shared-board-next", body: "second" })).toThrow();
   expect(peer.request("board.put", { ...put, op_id: "shared-board-next", body: "second", if_version: 1 })).toMatchObject({ entry: { version: 2 } });
   expect(() => peer.request("board.get", { session_id: source.id, topic: "project:two" })).toThrow();
+});
+
+it("fails notification eligibility closed for unbound peers, missing rows and wrong owners", () => {
+  const source = shared(); const cli = ordinary();
+  expect(canDeliver(hub.runtime.context, {}, "missing")).toBe(false);
+  expect(canDeliver(hub.runtime.context, {}, cli.id)).toBe(false);
+  expect(canDeliver(hub.runtime.context, { host: "desktop" }, "missing")).toBe(false);
+  expect(canDeliver(hub.runtime.context, { host: "other", sharedSource: true }, source.id)).toBe(false);
+  expect(canDeliver(hub.runtime.context, { host: "desktop" }, source.id)).toBe(false);
+  expect(canDeliver(hub.runtime.context, { host: "desktop", sharedSource: true }, source.id)).toBe(true);
+  expect(canDeliver(hub.runtime.context, { host: "desktop" }, cli.id)).toBe(true);
+});
+
+it("preserves independent receipts and ordinary notifications for mixed recipients across renegotiation", () => {
+  const source = shared(); const cli = ordinary();
+  const senderPeer = hub.connect("other"); const sender = ordinary(senderPeer);
+  negotiate(false);
+  const request = { session_id: sender.id, idempotency_key: "mixed-recipients", message: {
+    from: "", to: [source.handle, cli.handle], body: "shared and ordinary recipients",
+  } };
+  const sent = Results["message.send"].parse(senderPeer.request("message.send", request));
+  expect(peer.deliveries.map(delivery => delivery.session_id)).toEqual([cli.id]);
+  const states = () => hub.db.prepare("SELECT session_id, state FROM deliveries WHERE message_id = ? ORDER BY session_id").all(sent.id);
+  expect(states()).toEqual([source.id, cli.id].sort().map(session_id => ({ session_id, state: "unread" })));
+  negotiate();
+  peer.request("deliveries.resync", { acked: { [source.id]: 0 } });
+  expect(peer.deliveries.map(delivery => delivery.session_id)).toEqual([cli.id, source.id]);
+  // Notification and resync are not receipt evidence; explicit read affects only its owner.
+  expect(states().every(row => row.state === "unread")).toBe(true);
+  peer.request("message.read", { session_id: source.id, id: sent.id });
+  expect(states()).toEqual([source.id, cli.id].sort().map(session_id => ({ session_id, state: session_id === source.id ? "read" : "unread" })));
+  expect(senderPeer.request("message.send", request)).toEqual({
+    id: sent.id, replayed: true, deliveries: { [source.id]: "read", [cli.id]: "unread" },
+  });
+  expect(peer.deliveries).toHaveLength(2);
+  expect(states()).toHaveLength(2);
 });

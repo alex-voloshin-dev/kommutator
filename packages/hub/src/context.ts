@@ -79,7 +79,8 @@ export function requireSharedFeature(peer: HubPeer): void {
 /** Notification eligibility is recipient-scoped and never advances receipts. */
 export function canDeliver(ctx: HubContext, peer: HubPeer, sessionId: string): boolean {
   const row = ctx.db.prepare("SELECT host, identity_scope FROM sessions WHERE id = ?").get(sessionId);
-  return row?.host === peer.host && (row?.identity_scope !== "shared-source" || peer.sharedSource === true);
+  return peer.host !== undefined && row !== undefined && row.host === peer.host
+    && (row.identity_scope === "session" || (row.identity_scope === "shared-source" && peer.sharedSource === true));
 }
 
 export function requireMembership(ctx: HubContext, sessionId: string, topic: string): number {

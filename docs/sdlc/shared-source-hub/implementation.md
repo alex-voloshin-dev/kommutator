@@ -32,10 +32,10 @@ Changed areas:
   ARCHITECTURE now distinguish implemented hub support from reserved local runtime work.
 
 Validation uses Node 26.13.0 and pnpm 12.18.0 with an isolated frozen-lockfile installation.
-The focused shared registration/migration/dashboard run passed 52 tests. Final ordered
+The focused shared registration/migration/dashboard run passed 52 tests. Round-one ordered
 `pnpm -r build` and `pnpm -r typecheck` passed. `pnpm -r test` passed protocol 53, hub 302
 and agentd 359 tests, but CLI passed 405/408: three hook activity-cwd cases failed. Thus
-the final full gate is **not green** (1,119 passed, 3 failed). Earlier integration attempts exposed
+that round's full gate was **not green** (1,119 passed, 3 failed). Earlier integration attempts exposed
 registered-union property typing and expected scope/capability assertion changes; these were
 corrected. An added dashboard test initially responded before its scheduled fetch; advancing
 the fixture timer fixed that setup error without weakening the assertion. An earlier full
@@ -62,6 +62,27 @@ also exercised. These are synthetic protocol/process tests, not native vendor ev
 Remaining gates: independent source/security/QA review; release packaging; native catalog,
 grant and IPC integration; real installed old-client/native Desktop acceptance; day-long
 message delivery, physical subnet deny and unattended reboot. Optional cleanup tooling
-`scripts/lib/test-data-cleanup.mjs` currently rejects schema9 (allowlist 6/7/8); review that
-compatibility before release rather than assuming this increment enables operator cleanup.
+initially rejected schema9 (allowlist 6/7/8); the round-two compatibility fix below limits
+schema9 cleanup to ordinary data, without enabling shared-source cleanup.
 No database backup, migration or queue mutation was performed against a running installation.
+
+## Round-two review fixes
+
+`canDeliver` now fails closed for a missing row, an unbound or wrong host, and an unknown
+scope; helper tests cover the reachable ordinary/shared cases and negative boundaries.
+Schema9 cleanup uses stable sender/recipient/board-author session IDs and blocks shared or
+unknown provenance, including renamed/gone shared sources and earlier shared board versions
+whose current author is ordinary. Existing locked fingerprint, VACUUM backup, replay-key
+retirement and transaction rollback remain. Schema5–8 fixtures now actually remove new
+columns/triggers/registration labels and the version-appropriate indexes/retired table.
+The focused cleanup suite passed 17 tests, including mixed-scope preservation and refusal
+before any backup or mutation. Ordered build, typecheck and all 1,123 workspace tests passed
+(53 protocol, 303 hub, 359 agentd, 408 CLI). The exact twelve-file node:test suite invoked
+by `scripts/release-check.mjs` then passed all 166 tests. Logs are retained as `round2-*.log`
+in the same local evidence directory. No full exporter/smoke/E2E packaging run was performed
+by this implementation agent; updated independent security and exact-head hosted release
+qualification remain parent gates. The earlier hook timeout evidence remains unexplained.
+
+Hosted round-one source gates also exposed the cleanup schema guard and schema5 fixture's
+duplicate identity_scope column, as reported by the parent review. Their historical log is
+preserved as `n10-shared-hub/ci-first-failed.log`; those failures are not erased by this fix.
