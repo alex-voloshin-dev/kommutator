@@ -58,15 +58,30 @@ export function stageCapture() {
     finish() { return boundedUtf8(bytes.subarray(0, used), maxFileBytes); },
   };
 }
-export async function executeStage(command, args, { cwd, env, directory, timeout = 30_000 }) {
+export async function executeStage(command, args, { cwd, env, directory, timeout = 30_000, isolatedProcessGroup = false }) {
+  if (isolatedProcessGroup && !['darwin', 'linux'].includes(process.platform)) {
+    throw new Error('Diagnostic process groups require POSIX');
+  }
   mkdirSync(directory); // Exclusive stage directory; expected canaries never share it.
   if (/["\r\n]/.test(directory)) throw new Error('Unsupported ASan report path');
   const stageEnv = { ...env, ASAN_OPTIONS: `${env.ASAN_OPTIONS ?? ''}:log_path="${join(directory, 'report')}"` };
   const started = performance.now();
   let error = null;
   const outCapture = stageCapture(); const errCapture = stageCapture();
-  const child = spawn(command, args, { cwd, env: stageEnv, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
-  const stop = (reason) => { error ??= reason; child.kill('SIGKILL'); };
+  const child = spawn(command, args, { cwd, env: stageEnv, shell: false, detached: isolatedProcessGroup, stdio: ['ignore', 'pipe', 'pipe'] });
+  let groupSignalled = false;
+  const stop = (reason) => {
+    error ??= reason;
+    // Only signal the group while our direct child is retained and has not exited.
+    // Never reuse its numeric PID after exit/close or repeat a group kill.
+    if (isolatedProcessGroup && !groupSignalled && child.pid &&
+        child.exitCode === null && child.signalCode === null) {
+      groupSignalled = true;
+      try { process.kill(-child.pid, 'SIGKILL'); }
+      catch (failure) { if (failure.code !== 'ESRCH') error = 'GROUP_CLEANUP'; }
+    }
+    child.kill('SIGKILL');
+  };
   for (const [stream, capture] of [[child.stdout, outCapture], [child.stderr, errCapture]]) {
     stream.on('data', chunk => { if (!capture.append(chunk)) stop('ENOBUFS'); });
   }
@@ -75,7 +90,7 @@ export async function executeStage(command, args, { cwd, env, directory, timeout
     try { inspectReports(directory); } catch { stop('REPORT_LIMIT'); }
   }, 25);
   const result = await new Promise(resolve => {
-    child.on('error', failure => { error ??= failure.code ?? 'SPAWN_ERROR'; });
+    child.on('error', failure => { stop(failure.code ?? 'SPAWN_ERROR'); });
     child.on('close', (status, signal) => resolve({ status, signal }));
   });
   clearInterval(timer);

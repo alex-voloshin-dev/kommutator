@@ -112,3 +112,28 @@ Evidence directory: `native-memory-sdk-target/{macos,windows}` under the private
 root. Manifest SHA-256: macOS `3641f9af08676fe1242ed86d2514f03b144edd6d09fa86070883befc79cc389c`;
 Windows `a15bf635e5e6bd47364d941c3ce38a9615bb55a17ad83cb63650790e843d66e8`.
 A reviewed invocation correction and actual ASan execution remain separate next steps.
+
+## Fixed SDK invocation: run 47472458290
+
+Exact source e1a27dd254447b754789e552612b14a3b21af8c7, one dispatch and no rerun.
+The macOS selected SDK header control, resource discovery, foundation and canary
+builds all passed. Empty Node baseline passed without ASan reports. The direct addon
+canary produced the required heap-buffer-overflow WRITE of size 1 and SIGABRT.
+The descendant parent reached readiness and exited zero; its child aborted with
+SIGABRT, but its report said `Interceptors are not working` / ASan loaded too late.
+The strict canary gate correctly rejected that unrelated abort. Real-addon load/close
+and the foundation suite were not executed. macOS memory qualification remains open;
+the SDK compile failure is resolved for this invocation, not the descendant runtime issue.
+
+Windows passed again: 16/16 tests, zero skips, 12169.2514 ms. Both direct and
+ready-child canaries generated the expected error; the descendant parent deliberately
+exited zero. Baseline, real addon and suite had no sanitizer reports. This is N02
+foundation coverage only, not the pending N03 profile source integration.
+
+Retained manifest SHA-256:
+- macOS: 7a2344ea8c06d78464f4122f7b05210437d9b7bc1080d21a1a43ba12d73fc36a
+- Windows: ab8de0da2bdb6aaf4ed5bf692063b889f544c27fdfc578048617b87d60b2d108
+
+Separately, PR release check 47472456487 failed with hook outcome assertions in
+claude-hook-activity-cwd.test.ts (UserPromptSubmit and SessionStart); no cause is
+established by the native diagnostic. Native matrix and both secret scans passed.

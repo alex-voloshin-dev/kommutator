@@ -6,6 +6,7 @@ import { release, version } from 'node:os';
 import { execute, requireCanary, requireSuccess } from './control.mjs';
 import { executeStage, requireNoReports } from './stage.mjs';
 import { compilerIdentity, requireCompilerObservation, darwinCompilerInvocation, runDarwinCompiler } from './compiler.mjs';
+import { environmentEvidence } from './preload-probe.mjs';
 import { ordinaryDriver, compilerEnvironment, sdkSnapshot } from './sdk-snapshot.mjs';
 
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,10 +31,10 @@ function run(label, command, args, env = process.env, timeout = 30_000, expected
   if (!expectedFailure) requireSuccess(result);
   return result;
 }
-async function stage(label, args, env, timeout = 30_000, expectedCanary = false) {
+async function stage(label, args, env, timeout = 30_000, expectedCanary = false, isolatedProcessGroup = false) {
   const stem = `${String(++sequence).padStart(2, '0')}-${label}`;
   const result = await executeStage(process.execPath, args, {
-    cwd: output, env, directory: join(output, `asan-${stem}`), timeout,
+    cwd: output, env, directory: join(output, `asan-${stem}`), timeout, isolatedProcessGroup,
   });
   writeFileSync(join(output, `${stem}.log`), `${result.stdout}\n${result.stderr}`);
   writeFileSync(join(output, `${stem}-asan.log`), result.reports.map(r => `=== ${r.name} (${r.bytes} bytes) ===\n${r.text}`).join('\n'));
@@ -73,6 +74,7 @@ try {
   report.source['memory/sdk-snapshot.mjs'] = hash(join(sourceRoot, 'memory/sdk-snapshot.mjs'));
   report.source['memory/compiler.mjs'] = hash(join(sourceRoot, 'memory/compiler.mjs'));
   report.source['memory/stage.mjs'] = hash(join(sourceRoot, 'memory/stage.mjs'));
+  report.source['memory/preload-probe.mjs'] = hash(join(sourceRoot, 'memory/preload-probe.mjs'));
   report.source['memory/child-canary.mjs'] = hash(join(sourceRoot, 'memory/child-canary.mjs'));
   report.source['workflow'] = hash(join(repo, '.github/workflows/native-memory.yml'));
   const dist = join(root, 'dist');
@@ -177,6 +179,26 @@ try {
   const canary = await stage('addon-detection-canary',
     ['-e', 'require(process.argv[1]).fault()', join(dist, 'canary.node')], env, 30_000, true);
   requireCanary(detectionResult(canary));
+  if (process.platform === 'darwin') {
+    report.preloadInput = environmentEvidence(env);
+    report.preloadComparisons = [];
+    for (const mode of ['default', 'explicit']) {
+      const observation = await stage(`preload-${mode}`, [join(sourceRoot, 'memory/preload-probe.mjs'),
+        mode, join(dist, 'canary.node'), runtime, report.runtime.sha256], env, 30_000, true, true);
+      requireSuccess(observation);
+      const outcome = JSON.parse(observation.stdout);
+      if (outcome.mode !== mode || outcome.ready !== true) throw new Error('Invalid preload observation');
+      report.preloadComparisons.push(outcome);
+      if (mode === 'default') {
+        const diagnostic = detectionResult(observation);
+        if (!diagnostic.stderr.includes('ERROR: Interceptors are not working.')) {
+          requireCanary({ ...diagnostic, status: outcome.childStatus, signal: outcome.childSignal });
+        }
+      }
+      if (mode === 'explicit') requireCanary({ ...detectionResult(observation),
+        status: outcome.childStatus, signal: outcome.childSignal });
+    }
+  }
   const descendant = await stage('descendant-detection-canary',
     [join(sourceRoot, 'memory/child-canary.mjs'), join(dist, 'canary.node')], env, 30_000, true);
   requireSuccess(descendant); // Parent intentionally exits zero despite its child's failure.

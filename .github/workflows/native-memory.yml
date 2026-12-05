@@ -22,7 +22,7 @@ jobs:
           node-version: '26.13.0'
           architecture: ${{ matrix.arch }}
       - name: Verify diagnostic gates
-        run: node --test native/platform-foundation/memory/control.test.mjs native/platform-foundation/memory/stage.test.mjs native/platform-foundation/memory/compiler.test.mjs native/platform-foundation/memory/sdk-snapshot.test.mjs
+        run: node --test native/platform-foundation/memory/control.test.mjs native/platform-foundation/memory/stage.test.mjs native/platform-foundation/memory/compiler.test.mjs native/platform-foundation/memory/sdk-snapshot.test.mjs native/platform-foundation/memory/preload-probe.test.mjs
       - name: Prepare verified Windows compiler inputs
         if: runner.os == 'Windows'
         run: node native/platform-foundation/prepare-windows-build.mjs
