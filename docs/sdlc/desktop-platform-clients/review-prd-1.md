@@ -2,19 +2,27 @@
 type: review
 feature: desktop-platform-clients
 status: complete
+target: docs/sdlc/desktop-platform-clients/prd.md
+iteration: 1
 verdict: approve
 review_decision: proceed
-date: 2026-12-02
+date: 2026-12-04
+findings: []
 ---
 
-# Product requirements review
+# Native CLI and shared Desktop PRD amendment
 
-The independent skeptic approved goals/acceptance traceability, measurable qualification,
-identity/project fail-closed gates, environment independence and retained-operation safety.
-The external product lens approved with two minor findings, both incorporated:
-- R7 now explicitly tests two independent WSL distributions as well as Windows coexistence.
-- R6 requires a reviewed numeric launch deadline before qualification and measured completion.
+The latest user instruction authorizes native Windows/macOS Claude CLI and Codex CLI,
+and Windows Claude Desktop as an explicitly shared source across chats. This supersedes
+the previous no-shared-source requirement, without weakening CLI conversation authority.
 
-Handoff validation passes. This review establishes requirements quality, not native support,
-implementation or live-test approval. The external verdict precedes these minor corrections;
-it is not a claim of native testing. Detailed design is explicitly authorized by the user.
+Independent amendment review approved with no blocking findings. The external product
+lens returned approve with no findings. Handoff schema and whitespace checks pass.
+R12–R16 make opt-in, source/project scope, common receipts/operation history, visible
+labeling and revocation testable. Windows/WSL isolation remains mandatory.
+
+Assumptions: initial engineering architectures remain Windows x64/macOS ARM64; additional
+architectures require their own qualification. All chats/modes with access to the shared
+extension share its authority. Real native evidence gates support/release claims, not
+authorization to implement. Architecture must specify admission/recovery/epochs before
+behavior changes. No native support, production rollout or service change is claimed.
