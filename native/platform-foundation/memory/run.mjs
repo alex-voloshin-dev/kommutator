@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { release, version } from 'node:os';
 import { execute, requireCanary, requireSuccess } from './control.mjs';
 import { executeStage, requireNoReports } from './stage.mjs';
+import { compilerIdentity, requireCompilerObservation } from './compiler.mjs';
 
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(sourceRoot, '../..');
@@ -68,6 +69,7 @@ try {
   collect(root);
   report.source['memory/run.mjs'] = hash(fileURLToPath(import.meta.url));
   report.source['memory/control.mjs'] = hash(join(sourceRoot, 'memory/control.mjs'));
+  report.source['memory/compiler.mjs'] = hash(join(sourceRoot, 'memory/compiler.mjs'));
   report.source['memory/stage.mjs'] = hash(join(sourceRoot, 'memory/stage.mjs'));
   report.source['memory/child-canary.mjs'] = hash(join(sourceRoot, 'memory/child-canary.mjs'));
   report.source['workflow'] = hash(join(repo, '.github/workflows/native-memory.yml'));
@@ -86,10 +88,12 @@ try {
   delete env.LSAN_OPTIONS;
   delete env.ASAN_SYMBOLIZER_PATH;
   report.asanOptions = env.ASAN_OPTIONS;
-  let compiler; let flags; let runtime;
+  let compiler; let compilerInfo; let flags; let runtime;
   if (process.platform === 'win32') {
     const located = run('compiler-path', 'where.exe', ['cl.exe']).stdout.trim().split(/\r?\n/)[0];
-    compiler = realpathSync(located);
+    compilerInfo = compilerIdentity(located);
+    compiler = compilerInfo.path;
+    report.compiler = { ...compilerInfo };
     // cl /Bv without an input reports its full version and exits nonzero by design.
     const info = run('compiler-version', compiler, ['/Bv'], process.env, 30_000, true);
     if (info.error || !/Microsoft.*C\/C\+\+|Compiler Version/.test(info.stdout + info.stderr)) throw new Error('Compiler version unavailable');
@@ -104,7 +108,7 @@ try {
     report.nodeLibrarySha256 = hash(library);
     flags = ['/nologo', '/std:c++17', '/EHsc', '/W4', '/WX', '/MD', '/Zi', '/fsanitize=address',
       '/DNAPI_VERSION=8', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX', `/I${headers}`];
-    report.compiler = { path: compiler, sha256: hash(compiler), flags };
+    report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
     for (const [name, source, addon] of [['foundation', 'src/foundation.cc', true], ['canary', 'canary.cc', true], ['denial-harness', 'test/denial-harness.cc', false]]) {
       run(`build-${name}`, compiler, [...flags, ...(addon ? ['/LD'] : []), join(root, source),
@@ -112,8 +116,19 @@ try {
         `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib'], process.env, 120_000);
     }
   } else {
-    compiler = realpathSync(run('compiler-path', 'xcrun', ['--find', 'clang++']).stdout.trim());
+    compilerInfo = compilerIdentity(run('compiler-path', 'xcrun', ['--find', 'clang++']).stdout.trim());
+    compiler = compilerInfo.path;
+    report.compiler = { ...compilerInfo };
     run('compiler-version', compiler, ['--version']);
+    // Controlled observation of the first target's alias-loss hypothesis. The selected
+    // C++ driver must succeed; the resolved-name comparison never authorizes a fallback.
+    const probe = join(root, 'compiler-header-control.cc');
+    writeFileSync(probe, '#include <atomic>\nstd::atomic<int> value{0};\n');
+    report.source['compiler-header-control.cc'] = hash(probe);
+    const comparison = run('resolved-driver-header-control', compilerInfo.resolvedPath,
+      ['-std=c++17', '-fsyntax-only', probe], process.env, 30_000, true);
+    requireCompilerObservation(comparison);
+    run('selected-driver-header-control', compiler, ['-std=c++17', '-fsyntax-only', probe]);
     const resources = run('compiler-resources', compiler, ['-print-resource-dir']).stdout.trim();
     runtime = join(resources, 'lib/darwin/libclang_rt.asan_osx_dynamic.dylib');
     const architectures = run('runtime-architecture', 'lipo', ['-archs', runtime]).stdout.trim().split(/\s+/);
@@ -122,13 +137,13 @@ try {
     env.DYLD_INSERT_LIBRARIES = runtime;
     flags = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-g', '-O1', '-fno-omit-frame-pointer',
       '-fsanitize=address', '-fPIC', '-DNAPI_VERSION=8', '-I', headers, '-bundle', '-undefined', 'dynamic_lookup'];
-    report.compiler = { path: compiler, sha256: hash(compiler), flags };
+    report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
     for (const [name, source] of [['foundation', 'src/foundation.cc'], ['canary', 'canary.cc']]) {
       run(`build-${name}`, compiler, [...flags, join(root, source), '-o', join(dist, `${name}.node`)], process.env, 120_000);
     }
   }
-  report.compiler = { path: compiler, sha256: hash(compiler), flags };
+  report.compiler = { ...compilerInfo, flags };
   report.runtime = { path: runtime, sha256: hash(runtime) };
   for (const name of readdirSync(dist).filter((name) => /\.(node|exe)$/.test(name))) report.binaries[name] = hash(join(dist, name));
   await stage('empty-node-baseline', ['-e', 'process.exit(0)'], env);

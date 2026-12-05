@@ -54,6 +54,10 @@ commit/dirty state, runtime and compiler paths/hashes/versions, actual OS/archit
 pinned Node hash and instrumented binary hashes. Full environments, keys and user state
 are not collected. CI uploads only top-level logs/manifest, not faulty binaries.
 
-No hosted results exist for this increment yet. This is a diagnostic proposal awaiting
-independent source review and actual target execution. Existing native qualifications and
-retained failures are neither replaced nor explained by this lane.
+The [first hosted run](../../../docs/sdlc/native-memory-diagnostics/first-target-run.md)
+passed the Windows address-error gate but failed macOS compilation before its controls.
+The driver correction remains a source candidate pending review and target execution.
+Existing native qualifications and retained failures are neither replaced nor explained
+by this lane. Compiler discovery preserves the selected driver spelling for execution;
+the resolved binary path and hash are recorded separately because alias names can select
+different compiler modes.
