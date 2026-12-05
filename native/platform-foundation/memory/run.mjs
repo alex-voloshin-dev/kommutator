@@ -1,0 +1,159 @@
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve, delimiter } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { release, version } from 'node:os';
+import { execute, requireCanary, requireSuccess } from './control.mjs';
+import { executeStage, requireNoReports } from './stage.mjs';
+
+const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const repo = resolve(sourceRoot, '../..');
+const output = process.argv[2];
+if (process.argv.length !== 3 || !output || !/^(?:\/|[A-Za-z]:[\\/])/.test(output)) {
+  throw new Error('Provide one absolute, nonexistent diagnostic output directory');
+}
+// Exclusive directory prevents overwriting another run or normal dist.
+mkdirSync(output, { recursive: false });
+const report = { result: 'failed', platform: process.platform, arch: process.arch,
+  osRelease: release(), osVersion: version(), node: process.version, nodePath: process.execPath,
+  source: {}, binaries: {}, commands: [], limits: 'ASan access diagnostics only; not leaks, races, OS handle leaks, Node/V8 instrumentation, isolation or vendor qualification' };
+const hash = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+let sequence = 0;
+function run(label, command, args, env = process.env, timeout = 30_000, expectedFailure = false) {
+  const result = execute(command, args, { cwd: output, env, timeout });
+  const stem = `${String(++sequence).padStart(2, '0')}-${label}`;
+  writeFileSync(join(output, `${stem}.log`), `${result.stdout}\n${result.stderr}`);
+  report.commands.push({ label, command, args, timeout, expectedFailure,
+    status: result.status, signal: result.signal, error: result.error, log: `${stem}.log` });
+  if (!expectedFailure) requireSuccess(result);
+  return result;
+}
+async function stage(label, args, env, timeout = 30_000, expectedCanary = false) {
+  const stem = `${String(++sequence).padStart(2, '0')}-${label}`;
+  const result = await executeStage(process.execPath, args, {
+    cwd: output, env, directory: join(output, `asan-${stem}`), timeout,
+  });
+  writeFileSync(join(output, `${stem}.log`), `${result.stdout}\n${result.stderr}`);
+  writeFileSync(join(output, `${stem}-asan.log`), result.reports.map(r => `=== ${r.name} (${r.bytes} bytes) ===\n${r.text}`).join('\n'));
+  report.commands.push({ label, command: process.execPath, args, timeout, expectedCanary,
+    status: result.status, signal: result.signal, error: result.error, log: `${stem}.log`,
+    asanLog: `${stem}-asan.log`, reports: result.reports.map(({ name, bytes }) => ({ name, bytes })) });
+  if (!expectedCanary) { requireSuccess(result); requireNoReports(result.reports); }
+  return result;
+}
+function detectionResult(result) {
+  if (result.reports.length !== 1) throw new Error('Expected one canary ASan report');
+  return { ...result, stderr: result.reports[0].text };
+}
+function collect(directory, prefix = '') {
+  for (const item of readdirSync(directory, { withFileTypes: true })) {
+    const name = prefix ? `${prefix}/${item.name}` : item.name;
+    if (item.isDirectory()) collect(join(directory, item.name), name);
+    else if (item.isFile()) report.source[name] = hash(join(directory, item.name));
+    else throw new Error('Unexpected nonregular diagnostic source');
+  }
+}
+try {
+  if (process.versions.node !== '26.13.0' ||
+      !(process.platform === 'win32' && process.arch === 'x64' || process.platform === 'darwin' && process.arch === 'arm64')) {
+    throw new Error('Requires pinned Windows x64 or macOS ARM64 Node 26.13.0');
+  }
+  report.nodeSha256 = hash(process.execPath);
+  report.commit = run('commit', 'git', ['-C', repo, 'rev-parse', 'HEAD']).stdout.trim();
+  report.dirty = run('status', 'git', ['-C', repo, 'status', '--porcelain', '--untracked-files=normal']).stdout.trim().length > 0;
+  const root = join(output, 'isolated-foundation');
+  mkdirSync(root);
+  for (const entry of ['src', 'test', 'index.mjs', 'package.json']) cpSync(join(sourceRoot, entry), join(root, entry), { recursive: true });
+  cpSync(join(sourceRoot, 'memory/canary.cc'), join(root, 'canary.cc'));
+  collect(root);
+  report.source['memory/run.mjs'] = hash(fileURLToPath(import.meta.url));
+  report.source['memory/control.mjs'] = hash(join(sourceRoot, 'memory/control.mjs'));
+  report.source['memory/stage.mjs'] = hash(join(sourceRoot, 'memory/stage.mjs'));
+  report.source['memory/child-canary.mjs'] = hash(join(sourceRoot, 'memory/child-canary.mjs'));
+  report.source['workflow'] = hash(join(repo, '.github/workflows/native-memory.yml'));
+  const dist = join(root, 'dist');
+  mkdirSync(dist);
+  const headers = process.env.KOM_NODE_HEADERS ?? resolve(dirname(process.execPath), '../include/node');
+  const headerVersion = readFileSync(join(headers, 'node_version.h'), 'utf8');
+  for (const [name, value] of [['MAJOR', '26'], ['MINOR', '13'], ['PATCH', '0']]) {
+    if (!new RegExp(`^#define NODE_${name}_VERSION ${value}\\s*$`, 'm').test(headerVersion)) throw new Error('Incorrect Node headers');
+  }
+  report.headers = { path: realpathSync(headers), nodeVersionSha256: hash(join(headers, 'node_version.h')), nodeApiSha256: hash(join(headers, 'node_api.h')) };
+  const env = { ...process.env };
+  // This lane deliberately checks address errors only. Leak qualification is a separate gate.
+  // No suppression files, interceptor bypasses or recover-on-error mode are used.
+  env.ASAN_OPTIONS = 'detect_leaks=0:halt_on_error=1:abort_on_error=1';
+  delete env.LSAN_OPTIONS;
+  delete env.ASAN_SYMBOLIZER_PATH;
+  report.asanOptions = env.ASAN_OPTIONS;
+  let compiler; let flags; let runtime;
+  if (process.platform === 'win32') {
+    const located = run('compiler-path', 'where.exe', ['cl.exe']).stdout.trim().split(/\r?\n/)[0];
+    compiler = realpathSync(located);
+    // cl /Bv without an input reports its full version and exits nonzero by design.
+    const info = run('compiler-version', compiler, ['/Bv'], process.env, 30_000, true);
+    if (info.error || !/Microsoft.*C\/C\+\+|Compiler Version/.test(info.stdout + info.stderr)) throw new Error('Compiler version unavailable');
+    runtime = join(dirname(compiler), 'clang_rt.asan_dynamic-x86_64.dll');
+    if (!existsSync(runtime)) throw new Error('Matching MSVC ASan runtime unavailable');
+    const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path');
+    const inheritedPath = pathKey ? env[pathKey] : '';
+    for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
+    env.PATH = `${dirname(runtime)}${delimiter}${inheritedPath ?? ''}`;
+    const library = process.env.KOM_NODE_LIBRARY;
+    if (!library) throw new Error('Missing verified Node import library');
+    report.nodeLibrarySha256 = hash(library);
+    flags = ['/nologo', '/std:c++17', '/EHsc', '/W4', '/WX', '/MD', '/Zi', '/fsanitize=address',
+      '/DNAPI_VERSION=8', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX', `/I${headers}`];
+    report.compiler = { path: compiler, sha256: hash(compiler), flags };
+    report.runtime = { path: runtime, sha256: hash(runtime) };
+    for (const [name, source, addon] of [['foundation', 'src/foundation.cc', true], ['canary', 'canary.cc', true], ['denial-harness', 'test/denial-harness.cc', false]]) {
+      run(`build-${name}`, compiler, [...flags, ...(addon ? ['/LD'] : []), join(root, source),
+        `/Fo${join(dist, `${name}.obj`)}`, `/Fd${join(dist, `${name}-compiler.pdb`)}`, '/link', '/INCREMENTAL:NO', `/PDB:${join(dist, `${name}-link.pdb`)}`,
+        `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib'], process.env, 120_000);
+    }
+  } else {
+    compiler = realpathSync(run('compiler-path', 'xcrun', ['--find', 'clang++']).stdout.trim());
+    run('compiler-version', compiler, ['--version']);
+    const resources = run('compiler-resources', compiler, ['-print-resource-dir']).stdout.trim();
+    runtime = join(resources, 'lib/darwin/libclang_rt.asan_osx_dynamic.dylib');
+    const architectures = run('runtime-architecture', 'lipo', ['-archs', runtime]).stdout.trim().split(/\s+/);
+    if (!architectures.includes('arm64')) throw new Error('ASan runtime lacks ARM64');
+    // Child environment only; no signing, SIP or system environment changes.
+    env.DYLD_INSERT_LIBRARIES = runtime;
+    flags = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-g', '-O1', '-fno-omit-frame-pointer',
+      '-fsanitize=address', '-fPIC', '-DNAPI_VERSION=8', '-I', headers, '-bundle', '-undefined', 'dynamic_lookup'];
+    report.compiler = { path: compiler, sha256: hash(compiler), flags };
+    report.runtime = { path: runtime, sha256: hash(runtime) };
+    for (const [name, source] of [['foundation', 'src/foundation.cc'], ['canary', 'canary.cc']]) {
+      run(`build-${name}`, compiler, [...flags, join(root, source), '-o', join(dist, `${name}.node`)], process.env, 120_000);
+    }
+  }
+  report.compiler = { path: compiler, sha256: hash(compiler), flags };
+  report.runtime = { path: runtime, sha256: hash(runtime) };
+  for (const name of readdirSync(dist).filter((name) => /\.(node|exe)$/.test(name))) report.binaries[name] = hash(join(dist, name));
+  await stage('empty-node-baseline', ['-e', 'process.exit(0)'], env);
+  const canary = await stage('addon-detection-canary',
+    ['-e', 'require(process.argv[1]).fault()', join(dist, 'canary.node')], env, 30_000, true);
+  requireCanary(detectionResult(canary));
+  const descendant = await stage('descendant-detection-canary',
+    [join(sourceRoot, 'memory/child-canary.mjs'), join(dist, 'canary.node')], env, 30_000, true);
+  requireSuccess(descendant); // Parent intentionally exits zero despite its child's failure.
+  const childOutcome = JSON.parse(descendant.stdout);
+  if (childOutcome.ready !== true) throw new Error('Descendant did not reach readiness');
+  // Validate the diagnostic, while separately proving the ordinary stage gate rejects it.
+  requireCanary({ ...detectionResult(descendant), status: childOutcome.childStatus, signal: childOutcome.childSignal });
+  let rejected = false;
+  try { requireNoReports(descendant.reports); } catch { rejected = true; }
+  if (!rejected) throw new Error('Descendant sanitizer failure escaped stage gate');
+  await stage('real-addon-load-close', ['--input-type=module', '-e',
+    'const {openProcess}=await import(process.argv[1]);const p=openProcess(process.pid);if(p.snapshot().state!=="alive")throw Error("witness");p.close();',
+    pathToFileURL(join(root, 'index.mjs')).href], env);
+  await stage('foundation-suite', ['--test', join(root, 'test/foundation.test.mjs')], env, 240_000);
+  report.result = 'passed';
+} catch (error) {
+  report.failure = error instanceof Error ? error.message : 'Unknown diagnostic failure';
+  process.exitCode = 1;
+} finally {
+  writeFileSync(join(output, 'manifest.json'), `${JSON.stringify(report, null, 2)}\n`);
+  console.log(JSON.stringify({ result: report.result, evidence: output, failure: report.failure }));
+}
