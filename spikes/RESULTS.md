@@ -1902,3 +1902,20 @@ was established. The generated explanation naming remote-devices is not attribut
 The documented Code-owned stdio/hook route remains a distinct untested alternative.
 See [normalized evidence](evidence/2026-12-04-claude-desktop-authority.json) and
 [research](../docs/sdlc/desktop-platform-clients/research-brief.md).
+
+## 2026-12-04 — Dormant native process and lease foundation
+
+Source `4b7727a6ce84a8c6d97598620e519a2f7ad261c1` passed actual hosted Node 26.13.0
+native builds/tests on Windows x64 (16), macOS ARM64 (14) and Linux x64 (15), zero skips,
+in runs 47463703687 and 47463709807. Independent review/security, external review and
+Linux QA approved the process witness and persistent lease foundation. Full hosted
+release gates 47463703582/47463709831 passed. This package is dormant and outside the
+production workspace; it neither installs nor starts a native daemon.
+
+Windows denial is exercised using the exact shared native process implementation inside
+a separate console fixture with a restricted thread token; it does not exercise the
+exported Node-API denial wrapper or establish standard-user isolation. Original privileged
+fixture/alternate-token launcher failures and local workspace timeouts remain recorded in
+[QA](../docs/sdlc/native-platform-foundation/qa.md). macOS access-denial and further native
+memory/account gates remain open. Native clients, shared Desktop admission, day-long
+messaging, subnet and reboot acceptance are not established by these results.

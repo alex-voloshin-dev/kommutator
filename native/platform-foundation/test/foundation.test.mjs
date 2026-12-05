@@ -219,14 +219,19 @@ if (process.platform !== 'win32') {
     ]);
     const pid = Number(line);
     assert.equal(pid, holder.pid, 'fixture must report its own live process');
-    const denied = openProcess(pid);
-    try {
-      assert.deepEqual(denied.snapshot(), { state: 'unknown', birth: null });
-      assert.deepEqual(denied.snapshot(), { state: 'unknown', birth: null });
-      holder.stdin.end('exit\n');
-      const [code] = await exited;
-      assert.equal(code, 0, stderr);
-    } finally { denied.close(); }
+    const harness = fileURLToPath(new URL('../dist/denial-harness.exe', import.meta.url));
+    const observed = spawnSync(harness, [String(pid)], { encoding: 'utf8', timeout: 5000, maxBuffer: 8192 });
+    assert.equal(observed.error, undefined);
+    assert.equal(observed.status, 0, observed.stderr);
+    assert.deepEqual(JSON.parse(observed.stdout), {
+      fresh_open_error: 5,
+      snapshots: [{ state: 'unknown', birth: null }, { state: 'unknown', birth: null }],
+      primary_unchanged: true,
+      thread_restored: true,
+    });
+    holder.stdin.end('exit\n');
+    const [code] = await exited;
+    assert.equal(code, 0, stderr);
   });
   test('Windows rejects a junction parent and denies lock file replacement while held', t => {
     const directory = privateDirectory(t);

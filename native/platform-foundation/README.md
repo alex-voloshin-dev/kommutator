@@ -64,6 +64,15 @@ and only their own child processes; Windows fixture ACL setup does not change ex
 policy. Real vendor CLI/desktop integration, cross-user denial, native job/app-exit survival,
 production runtime update and installed-client acceptance still need independent evidence.
 
+Windows builds also produce `dist/denial-harness.exe`, a test-only console executable.
+It shares the addon's unchanged private OS process implementation and tests access denial
+against an owned separate fixture process. Only synchronous native operations execute with
+a restricted effective thread token; the original thread context is restored and verified
+before JSON output. The complete ordinary addon suite still runs. This does not establish
+standard-user deployment support, and the executable is not an addon export or runtime
+client dependency. Earlier alternate-token launcher failures remain recorded in the QA
+report; the replacement does not claim to explain those launch failures.
+
 Primary references:
 [GetProcessTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes),
 [LockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex),

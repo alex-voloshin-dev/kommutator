@@ -27,3 +27,14 @@ if (process.platform === 'win32') {
 const result = spawnSync(command, args, { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
 if (result.error) throw result.error;
 if (result.status !== 0) throw new Error(`Native compiler exited ${result.status}`);
+
+// Build this test executable separately: no test exports or token APIs enter the addon.
+if (process.platform === 'win32') {
+  const harness = spawnSync('cl.exe', [
+    '/nologo', '/std:c++17', '/EHsc', '/W4', '/WX', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX',
+    join(root, 'test/denial-harness.cc'), `/Fo${join(out, 'denial-harness.obj')}`,
+    '/link', `/OUT:${join(out, 'denial-harness.exe')}`, 'advapi32.lib',
+  ], { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
+  if (harness.error) throw harness.error;
+  if (harness.status !== 0) throw new Error(`Native test compiler exited ${harness.status}`);
+}
