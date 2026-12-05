@@ -1,0 +1,86 @@
+# Native platform foundation — independent QA
+
+Date: 2026-12-04. Scope: standalone process witnesses and lifetime leases only.
+Verdict: Linux control qualification passes; native Windows/macOS execution remains a gate.
+This is not approval of production native integration or a support announcement.
+
+## Source and method
+
+Reviewed the implementation, Node-API wrapper/build inputs, fixtures and native CI matrix
+in the isolated `kommutator-native-foundation` worktree. Base HEAD:
+`9711c9460fe6af8f6888cfeaaa34d6e9a381a837`; native changes were uncommitted.
+Tested C++ source SHA-256:
+`e3903fda5b05756cdd23500938eb145c9763f78d4e3465ea7f5d1fe6f5b00201`.
+Final test file SHA-256:
+`c7ec3a522f4ed80635f4312857933cbc43915883af83a8a5ff457c74c5268f35`.
+
+Read the Agentic Forge QA role, engineering standards and detected JavaScript stack pack.
+Used the pinned toolchain PATH ending in `bin-node26-pnpm12` (Node 26.13.0).
+No production implementation, service, configuration or queue was changed by QA.
+
+## Executed checks
+
+Commands, from the worktree root, in order:
+
+```sh
+node native/platform-foundation/build.mjs
+node --test native/platform-foundation/test/foundation.test.mjs
+# After adding three behavioral tests:
+node --test native/platform-foundation/test/foundation.test.mjs
+```
+
+| Check | Observed result |
+|---|---|
+| Linux C++17 build, warnings as errors | Passed |
+| Original focused tests | 12 passed, 0 failed |
+| Extended focused tests | 15 passed, 0 failed; 488.46751 ms reported total |
+| Full workspace build/typecheck/test and packaging | Not run by QA; owned by maintainer |
+| Windows x64/MSVC and macOS ARM64 | Not run locally; required hosted matrix pending |
+
+No failing run occurred during this independent QA pass. This does not erase the
+engineer's earlier fixture failure or findings from earlier reviews. The supplied handoff
+records an initial 9/10 result caused by `rmSync` against an empty directory (fixture later
+corrected), and the repaired Windows volume-root validation, Linux zombie classification
+and native resource/error-handling issues. QA did not execute those earlier revisions.
+
+## Tests added
+
+1. One hundred rejected same-profile contenders must continue returning `lease-busy`,
+   preserve the live owner's lock and leave capacity available after explicit release.
+   This catches resource/counter leaks on failed acquisition, without depending on internals.
+2. A separate runtime with `--expose-gc` abandons a lease and process witnesses, runs bounded
+   forced collections, and proves subsequent acquisition and process observation work.
+   Recovered lease identity must match the original file. This tests finalizers as backup
+   cleanup, not a timing guarantee for normal garbage collection.
+3. POSIX acquisition of 64 different private profiles reaches the declared lease limit.
+   The next attempt must fail before creating a lock file; explicit close restores a slot.
+
+Existing checks cover exact/stable birth observations, idempotent close, invalid receiver
+and argument rejection, missing process non-adoption, observed child termination,
+same-process and child contention, crash release retaining file identity, read-only identity,
+256-witness capacity, private Unicode/space paths, unsafe file/directory/hardlink rejection,
+POSIX symlink/permission rejection and an established unreaped Linux zombie.
+
+## Platform review and remaining gates
+
+- Windows build uses C++17, `/EHsc`, `/W4 /WX`, explicit Node-API version and verified
+  pinned headers/import library. Native execution must still prove MSVC compilation,
+  ACL construction and denial behavior, reparse rejection, retained handle exclusion,
+  exact FILETIME birth and inaccessible-process `unknown`. Source inspection is not
+  evidence these calls succeed on the target OS.
+- Windows PID 4 denial is a host-dependent integration assumption: a CI failure must retain
+  its actual result and token/environment context, not be converted silently into success.
+- Windows lease-limit coverage is still missing: the new 64-profile test is POSIX-only.
+  A native fixture should batch protected ACL creation rather than start 64 PowerShell
+  processes. The common repeated-failure and GC tests do run on Windows.
+- macOS compilation and `proc_pidinfo`/boot UUID behavior remain pending. POSIX locking,
+  finalizer and capacity tests are enabled there; Linux results do not establish macOS
+  process access-denial or PID-reuse behavior.
+- Tests do not force real PID reuse, OS handle allocation failure, Node-API allocation
+  failure, concurrent cross-user path attacks, Windows leaf reparse variants, or macOS
+  permission-denied process observation. These are explicit coverage limits.
+- The child fixture's startup race reports an early exit without including captured stderr;
+  hosted failures may require collecting that stream for attribution. No failure was observed.
+- Full profile filesystem protection, private IPC, vendor owner binding, daemon singleton
+  integration, packaging and real CLI/Desktop conversations are outside this slice.
+  Native CI cannot replace those acceptance checks.
