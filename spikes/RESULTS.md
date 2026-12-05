@@ -1919,3 +1919,15 @@ fixture/alternate-token launcher failures and local workspace timeouts remain re
 [QA](../docs/sdlc/native-platform-foundation/qa.md). macOS access-denial and further native
 memory/account gates remain open. Native clients, shared Desktop admission, day-long
 messaging, subnet and reboot acceptance are not established by these results.
+
+## 2026-12-04 — Controlled macOS native process denial
+
+Source `51081e2` passed actual macOS ARM64/Darwin24.6.0/Node26.13.0 diagnostic runs
+47465376516 and 47465401433. A live owned target produced normal proc_pidinfo output before
+a test-only sandbox policy, then EPERM and two unknown/null native observations inside it;
+the original target birth remained live afterward. The ordinary addon suite and deadline
+negative controls passed before the diagnostic. Full hosted release gates also passed.
+
+See [QA](../docs/sdlc/macos-process-denial/qa.md). This uses deprecated SBPL only as an
+isolated test mechanism, not a production dependency or a claim of complete native/vendor
+qualification. Other platform/account/memory and end-to-end acceptance gates remain open.
