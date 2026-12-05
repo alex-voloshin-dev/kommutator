@@ -7,10 +7,14 @@ export type RpcId = number | string;
 export interface RpcRequest { jsonrpc: '2.0'; id?: RpcId | null; method: string; params?: unknown }
 export type RpcResponse = { jsonrpc: '2.0'; id: RpcId | null; result: unknown } |
   { jsonrpc: '2.0'; id: RpcId | null; error: { code: number; message: string } };
+export type OutboundRequest = Omit<RpcRequest, 'id'> & { id?: number | null };
+// Outgoing ID-bearing requests use strictly increasing positive safe integers,
+// shared by send/request, and burn their ID on admission even after failure.
+// Replies to inbound string IDs and omitted/null-ID notifications are unchanged.
 export interface FramedConnection {
-  send(envelope: RpcRequest | RpcResponse, options: OperationOptions): Promise<void>;
+  send(envelope: OutboundRequest | RpcResponse, options: OperationOptions): Promise<void>;
   next(options: OperationOptions): Promise<RpcRequest>;
-  request(envelope: RpcRequest & { id: RpcId }, options: OperationOptions): Promise<RpcResponse>;
+  request(envelope: RpcRequest & { id: number }, options: OperationOptions): Promise<RpcResponse>;
   close(): Promise<'closed' | 'cleanup-pending'>;
 }
 const FRAME = 1048576, CHUNK = 16384;
@@ -123,17 +127,21 @@ function create(access: FramingAccess): FramedConnection {
   const queue: QueuedFrame[] = [];
   let partial: ByteFrame = { buffer: new Uint8Array(0), used: 0, capacity: 0 };
   let incoming: { bytes: Uint8Array; offset: number } | undefined;
+  let complete: ByteFrame | undefined;
+  let queuedBytes = 0, lastIssuedRequestId = 0;
   let reading = false, scheduled = false, pumping = false, ended = false, writing = false;
   let ready = false, readEnd = false, localFrames = 0;
   let waiter: { resolve(value: RpcRequest): void; reject(error: Error): void; clear(): void } | undefined;
   const state = () => access.state;
   const release = (direction: 'in' | 'out', bytes: number) => { if (bytes) access.releaseBytes(direction, bytes); };
-  const dropFrame = (bytes: number) => { release('in', bytes); localFrames--; frames--; wakeCapacity(); };
+  const dropFrame = (bytes: number) => { queuedBytes -= bytes; release('in', bytes); localFrames--; frames--; wakeCapacity(); };
   const dropQueue = () => { while (queue.length) { const value = queue.shift(); if (value) dropFrame(value.bytes); } };
   const terminate = (reason: CloseReason) => {
     if (ended) return; ended = true;
     access.setReadable(null); access.onEof(null); capacityWaiters.delete(schedule);
-    dropQueue(); release('in', partial.capacity); partial = { buffer: new Uint8Array(0), used: 0, capacity: 0 };
+    dropQueue();
+    if (complete) { release('in', complete.capacity); complete = undefined; }
+    release('in', partial.capacity); partial = { buffer: new Uint8Array(0), used: 0, capacity: 0 };
     if (incoming) { release('in', incoming.bytes.byteLength); incoming = undefined; }
     if (waiter) { const waiting = waiter; waiter = undefined; waiting.clear(); waiting.reject(ipcError(reason)); }
     for (const value of [...pending.values()]) value.fail(reason);
@@ -158,10 +166,13 @@ function create(access: FramingAccess): FramedConnection {
     scheduled = true;
     setImmediate(() => { scheduled = false; void pump().catch(() => fail('io-unavailable')); });
   }
-  function grow(required: number): void {
+  function capacityFor(required: number): number {
     if (required > FRAME) throw ipcError('resource-limit');
-    if (required <= partial.capacity) return;
-    const capacity = Math.min(FRAME, Math.max(256, partial.capacity * 2, required));
+    return required <= partial.capacity ? partial.capacity : Math.min(FRAME, Math.max(256, partial.capacity * 2, required));
+  }
+  function grow(required: number): void {
+    const capacity = capacityFor(required);
+    if (capacity === partial.capacity) return;
     access.reserveBytes('in', capacity);
     let buffer: Uint8Array;
     try { buffer = new Uint8Array(capacity); buffer.set(partial.buffer.subarray(0, partial.used)); }
@@ -188,7 +199,7 @@ function create(access: FramingAccess): FramedConnection {
       }
       if (!requestEnvelope(parsed)) throw ipcError('invalid-argument');
       if (state() !== 'open') return;
-      queue.push({ value: parsed, bytes: used }); localFrames++; frames++; retained = true;
+      queue.push({ value: parsed, bytes: used }); queuedBytes += used; localFrames++; frames++; retained = true;
       fulfill();
     } finally {
       release('in', frame.capacity);
@@ -200,17 +211,29 @@ function create(access: FramingAccess): FramedConnection {
     if (pumping || ended) return;
     pumping = true;
     try {
-      let processed = 0;
+      let processed = 0, waitingForQueue = false;
       if (state() === 'closed') { terminate('closed'); return; }
       if (state() === 'eof-draining') { dropQueue(); ready = true; }
       while (!ended && processed < 16) {
         if (state() === 'closed') { terminate('closed'); return; }
         if (state() === 'eof-draining') { dropQueue(); ready = true; }
+        if (complete) {
+          if (state() === 'open' && (localFrames >= 16 || frames >= 64)) { waitingForQueue = true; break; }
+          // Keep one complete frame charged, without reading ahead, until earlier
+          // request consumers release enough local storage for conversion. The
+          // native global ledger still independently accepts/refuses every copy.
+          const peak = queuedBytes + (incoming?.bytes.byteLength ?? 0) + complete.capacity + complete.used;
+          if (peak > FRAME * 2 && queue.length) { waitingForQueue = true; break; }
+          const frame = complete; complete = undefined;
+          parse(frame); processed++;
+          continue;
+        }
         if (!incoming) {
           if (readEnd || !ready || reading || localFrames >= 16 || frames >= 64) break;
           reading = true; ready = false;
           let bytes: Uint8Array | null;
-          try { bytes = await runTicket({ timeoutMs: 5000 }, () => access.read(CHUNK, 5000)); }
+          const maxBytes = Math.min(CHUNK, FRAME + 1 - partial.used);
+          try { bytes = await runTicket({ timeoutMs: 5000 }, () => access.read(maxBytes, 5000)); }
           finally { reading = false; }
           if (bytes === null) { readEnd = true; break; }
           if (ended || state() === 'closed') { release('in', bytes.byteLength); break; }
@@ -221,20 +244,45 @@ function create(access: FramingAccess): FramedConnection {
         const newline = current.bytes.indexOf(10, current.offset);
         const end = newline < 0 ? current.bytes.byteLength : newline;
         const size = end - current.offset;
+        const capacity = capacityFor(partial.used + size);
+        const carrySize = newline >= 0 ? current.bytes.byteLength - end - 1 : 0;
+        const growthPeak = queuedBytes + partial.capacity + current.bytes.byteLength +
+          (capacity === partial.capacity ? 0 : capacity);
+        const carryPeak = queuedBytes + capacity + current.bytes.byteLength + carrySize;
+        if (queue.length && Math.max(growthPeak, carryPeak) > FRAME * 2) {
+          waitingForQueue = true; break;
+        }
         grow(partial.used + size);
         partial.buffer.set(current.bytes.subarray(current.offset, end), partial.used); partial.used += size;
         current.offset = end + (newline >= 0 ? 1 : 0);
-        if (current.offset === current.bytes.byteLength) { release('in', current.bytes.byteLength); incoming = undefined; }
+        if (current.offset === current.bytes.byteLength) {
+          const charge = current.bytes.byteLength;
+          current.bytes = new Uint8Array(0); incoming = undefined;
+          release('in', charge);
+        } else if (newline >= 0) {
+          // The returned read owns its whole backing, including consumed prefix.
+          // Reserve/copy only the carry before dropping that entire old backing.
+          const carrySize = current.bytes.byteLength - current.offset;
+          access.reserveBytes('in', carrySize);
+          let carry: Uint8Array;
+          try { carry = new Uint8Array(carrySize); carry.set(current.bytes.subarray(current.offset)); }
+          catch (error) { release('in', carrySize); throw error; }
+          const charge = current.bytes.byteLength;
+          current.bytes = new Uint8Array(0);
+          incoming = { bytes: carry, offset: 0 };
+          release('in', charge);
+        }
         if (newline >= 0) {
-          const frame = partial; partial = { buffer: new Uint8Array(0), used: 0, capacity: 0 };
-          parse(frame); processed++;
+          complete = partial; partial = { buffer: new Uint8Array(0), used: 0, capacity: 0 };
         }
       }
-      if (readEnd && !incoming && !ended) {
+      if (readEnd && !incoming && !complete && !ended) {
         const reason = partial.used ? 'truncated-frame' : 'eof';
         release('in', partial.capacity); partial = { buffer: new Uint8Array(0), used: 0, capacity: 0 };
         access.acknowledgeEof(reason);
-      } else if (!ended && (incoming || ready) && localFrames < 16 && frames < 64) schedule();
+      } else if (!ended && !waitingForQueue && !complete && (incoming || ready) && localFrames < 16 && frames < 64) schedule();
+      else if (!ended && complete && (state() === 'eof-draining' || localFrames < 16 && frames < 64) &&
+        queuedBytes + (incoming?.bytes.byteLength ?? 0) + complete.capacity + complete.used <= FRAME * 2) schedule();
     } catch (error) {
       const code = error instanceof Error && 'code' in error ? error.code : undefined;
       fail(code === 'resource-limit' ? 'resource-limit' : code === 'timeout' ? 'timeout' : 'invalid-argument');
@@ -246,7 +294,14 @@ function create(access: FramingAccess): FramedConnection {
   access.setReadable(() => { ready = true; schedule(); });
   capacityWaiters.add(schedule);
 
-  async function send(envelope: RpcRequest | RpcResponse, options: OperationOptions, originalDeadline?: number): Promise<void> {
+  function issueId(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= lastIssuedRequestId || value < 1) throw ipcError('invalid-argument');
+    // One constant-size high-water mark covers send() and request(). Admission
+    // burns the ID even if serialization/submission later fails; no retry/reset.
+    lastIssuedRequestId = value;
+    return value;
+  }
+  async function send(envelope: OutboundRequest | RpcResponse, options: OperationOptions, originalDeadline?: number, reservedId = false): Promise<void> {
     const checked = checkedOptions(options);
     if (ended || state() !== 'open') throw ipcError('closed');
     if (writing) throw ipcError('resource-limit');
@@ -263,6 +318,7 @@ function create(access: FramingAccess): FramedConnection {
     };
     try {
       const shape = outboundShape(envelope);
+      if (requestEnvelope(shape) && shape.id !== undefined && shape.id !== null && !reservedId) issueId(shape.id);
       // Reserve the bounded serializer's pieces and joined string together before
       // allocating either. After join, only the final string remains owned.
       access.reserveBytes('out', FRAME * 2); charged = FRAME * 2;
@@ -294,7 +350,7 @@ function create(access: FramingAccess): FramedConnection {
     } finally { release('out', charged); writing = false; }
   }
   const result: FramedConnection = Object.freeze({
-    send(this: FramedConnection, envelope: RpcRequest | RpcResponse, options: OperationOptions) {
+    send(this: FramedConnection, envelope: OutboundRequest | RpcResponse, options: OperationOptions) {
       if (this !== result) return Promise.reject(ipcError('invalid-receiver'));
       return send(envelope, options);
     },
@@ -317,15 +373,17 @@ function create(access: FramingAccess): FramedConnection {
         if (signalAborted(checked.signal)) abort(); else schedule();
       });
     },
-    request(this: FramedConnection, envelope: RpcRequest & { id: RpcId }, options: OperationOptions) {
+    request(this: FramedConnection, envelope: RpcRequest & { id: number }, options: OperationOptions) {
       if (this !== result) return Promise.reject(ipcError('invalid-receiver'));
       let checked: OperationOptions, shape: Record<string, unknown>;
       try { checked = checkedOptions(options); shape = exactObject(envelope, ['jsonrpc', 'id', 'method'], ['params']); }
       catch (error) { return Promise.reject(error); }
-      if (!requestEnvelope(shape) || !id(shape.id)) return Promise.reject(ipcError('invalid-argument'));
+      if (!requestEnvelope(shape)) return Promise.reject(ipcError('invalid-argument'));
       if (ended || state() !== 'open') return Promise.reject(ipcError('closed'));
-      if (responses >= 64 || pending.has(shape.id)) return Promise.reject(ipcError('resource-limit'));
-      const key = shape.id; responses++;
+      if (responses >= 64 || id(shape.id) && pending.has(shape.id)) return Promise.reject(ipcError('resource-limit'));
+      let key: number;
+      try { key = issueId(shape.id); } catch (error) { return Promise.reject(error); }
+      responses++;
       const deadline = performance.now() + checked.timeoutMs;
       return new Promise<RpcResponse>((resolve, reject) => {
         let done = false;
@@ -345,7 +403,11 @@ function create(access: FramingAccess): FramedConnection {
         });
         addAbort(checked.signal, abort);
         if (signalAborted(checked.signal)) { abort(); return; }
-        void send(envelope, checked, deadline).catch(error => {
+        const outgoing: OutboundRequest = {
+          jsonrpc: '2.0', id: key, method: shape.method,
+          ...(Object.hasOwn(shape, 'params') ? { params: shape.params } : {}),
+        };
+        void send(outgoing, checked, deadline, true).catch(error => {
           // EOF may follow a complete response even when final write observation
           // failed. Retain the original pending call only for that bounded drain.
           if (state() !== 'eof-draining') {

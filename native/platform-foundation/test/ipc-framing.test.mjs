@@ -118,7 +118,7 @@ test('response from EOF survives incomplete outgoing frame observation', async (
 });
 test('64 process-wide pending IDs refuse the 65th before submission and release on close', async () => {
   const f = await setup(); const pending = [];
-  for (let i = 0; i < 64; i++) { pending.push(f.framed.request(req(i), { timeoutMs: 5000 }).catch(error => error.code)); await tick(); }
+  for (let i = 0; i < 64; i++) { pending.push(f.framed.request(req(i + 1), { timeoutMs: 5000 }).catch(error => error.code)); await tick(); }
   const writes = f.raw.writeCalls;
   await assert.rejects(f.framed.request(req(65), options), { code: 'resource-limit' }); assert.equal(f.raw.writeCalls, writes);
   await clean(f); assert.ok((await Promise.all(pending)).every(code => code === 'closed'));
@@ -139,9 +139,9 @@ test('JSON complexity limits are checked at and above depth and node boundaries'
   const f = await setup();
   // Envelope is container depth 1; 63 array levels reach container depth 64.
   await f.framed.send(req(1, nested(63)), options);
-  await assert.rejects(f.framed.send(req(1, nested(64)), options), { code: 'resource-limit' });
-  await f.framed.send(req(2, Array(65527).fill(null)), { timeoutMs: 5000 });
-  await assert.rejects(f.framed.send(req(2, Array(65528).fill(null)), { timeoutMs: 5000 }), { code: 'resource-limit' });
+  await assert.rejects(f.framed.send(req(2, nested(64)), options), { code: 'resource-limit' });
+  await f.framed.send(req(3, Array(65527).fill(null)), { timeoutMs: 5000 });
+  await assert.rejects(f.framed.send(req(4, Array(65528).fill(null)), { timeoutMs: 5000 }), { code: 'resource-limit' });
   await clean(f);
   for (const value of [req(1, nested(64)), req(1, Array(65528).fill(null))]) {
     const bad = await setup(); const bytes = Buffer.from(frame(value));
@@ -186,4 +186,137 @@ test('many tiny frames yield without exceeding sixteen admissions per drain', as
   const f = await setup(); f.raw.push(Array.from({ length: 100 }, (_, i) => frame(req(i))).join(''));
   for (let i = 0; i < 100; i++) assert.equal((await f.framed.next(options)).id, i);
   assert.equal(f.raw.claims, 100); await clean(f);
+});
+
+test('maximum inbound frame admits coalesced next-frame bytes without extra direction budget', async () => {
+  const f = await setup();
+  try {
+    const overhead = Buffer.byteLength(JSON.stringify(req(1, '')));
+    const first = req(1, 'x'.repeat(1048576 - overhead));
+    const bytes = Buffer.from(JSON.stringify(first));
+    const next = f.framed.next({ timeoutMs: 5000 });
+    for (let i = 0; i < bytes.length; i += 16384) { f.raw.push(bytes.subarray(i, i + 16384)); await tick(); }
+    f.raw.push('\n' + frame(req(2)));
+    assert.deepEqual(await next, first);
+    assert.deepEqual(await f.framed.next(options), req(2));
+    assert.ok(f.raw.peak.in <= 2097152);
+  } finally { await clean(f); }
+});
+test('request helper never reuses IDs after timeout or success', async () => {
+  const f = await setup();
+  try {
+    await assert.rejects(f.framed.request(req(1), { timeoutMs: 20 }), { code: 'timeout' });
+    const reused = f.framed.request({ ...req(1), method: 'different' }, { timeoutMs: 50 });
+    f.raw.push(frame({ jsonrpc: '2.0', id: 1, result: 'old timed-out reply' }));
+    await assert.rejects(reused, { code: 'invalid-argument' });
+    const next = f.framed.request(req(2), options); await tick();
+    f.raw.push(frame({ jsonrpc: '2.0', id: 1, result: 'old duplicate' }));
+    await tick(); f.raw.push(frame({ jsonrpc: '2.0', id: 2, result: 'new reply' }));
+    assert.equal((await next).result, 'new reply');
+    const duplicateReuse = f.framed.request({ ...req(2), method: 'third' }, { timeoutMs: 50 });
+    f.raw.push(frame({ jsonrpc: '2.0', id: 2, result: 'duplicate successful reply' }));
+    await assert.rejects(duplicateReuse, { code: 'invalid-argument' });
+  } finally { await clean(f); }
+});
+
+test('carry compaction honors unchanged byte cap across near-limit frame alignments', async () => {
+  for (const length of [1048575, 1048526, 1032193, 1032192, 524289]) {
+    const f = await setup();
+    try {
+      const overhead = Buffer.byteLength(JSON.stringify(req(1, '')));
+      const value = req(1, 'x'.repeat(length - overhead));
+      const bytes = Buffer.from(frame(value) + frame(req(2)));
+      const next = f.framed.next({ timeoutMs: 5000 });
+      for (let i = 0; i < bytes.length; i += 16384) { f.raw.push(bytes.subarray(i, i + 16384)); await tick(); }
+      assert.deepEqual(await next, value); assert.deepEqual(await f.framed.next(options), req(2));
+      assert.ok(f.raw.peak.in <= 2097152);
+    } finally { await clean(f); }
+  }
+});
+test('one complete maximum frame waits for earlier paused request storage to be released', async () => {
+  const f = await setup();
+  try {
+    f.raw.push(frame(req(7))); await tick();
+    const overhead = Buffer.byteLength(JSON.stringify(req(8, '')));
+    const value = req(8, 'x'.repeat(1048576 - overhead));
+    const bytes = Buffer.from(frame(value) + frame(req(9)));
+    for (let i = 0; i < bytes.length; i += 16384) { f.raw.push(bytes.subarray(i, i + 16384)); await tick(); }
+    assert.equal(f.raw.state, 'open'); assert.equal(f.raw.claims, 0);
+    assert.deepEqual(await f.framed.next(options), req(7));
+    assert.deepEqual(await f.framed.next({ timeoutMs: 5000 }), value);
+    assert.deepEqual(await f.framed.next(options), req(9));
+    assert.ok(f.raw.peak.in <= 2097152);
+  } finally { await clean(f); }
+});
+test('EOF frees paused requests then decodes held maximum response and coalesced tail', async () => {
+  const f = await setup();
+  try {
+    const result = f.framed.request(req(1), { timeoutMs: 5000 }); await tick();
+    f.raw.push(frame(req(99))); await tick();
+    const base = { jsonrpc: '2.0', id: 1, result: '' };
+    const value = { ...base, result: 'x'.repeat(1048576 - Buffer.byteLength(JSON.stringify(base))) };
+    const bytes = Buffer.from(frame(value) + frame({ jsonrpc: '2.0', id: 999, result: 'ignored' }));
+    for (let i = 0; i < bytes.length; i += 16384) { f.raw.push(bytes.subarray(i, i + 16384)); await tick(); }
+    assert.equal(f.raw.state, 'open'); assert.equal(f.raw.claims, 0);
+    f.raw.eof(); assert.deepEqual(await result, value); assert.equal(await f.connection.closed, 'eof');
+    assert.equal(f.raw.claims, 0); assert.ok(f.raw.peak.in <= 2097152);
+  } finally { await clean(f); }
+});
+test('send cannot bypass monotonic IDs; old reply cannot settle the next higher request', async () => {
+  const f = await setup();
+  try {
+    await f.framed.send(req(10), options);
+    await assert.rejects(f.framed.request(req(10), options), { code: 'invalid-argument' });
+    let settled = false;
+    const next = f.framed.request(req(11), options).then(value => { settled = true; return value; });
+    await tick(); f.raw.push(frame({ jsonrpc: '2.0', id: 10, result: 'old send reply' })); await tick();
+    assert.equal(settled, false);
+    f.raw.push(frame({ jsonrpc: '2.0', id: 11, result: 'current' })); assert.equal((await next).result, 'current');
+    await assert.rejects(f.framed.send(req(11), options), { code: 'invalid-argument' });
+    const cyclic = {}; cyclic.self = cyclic;
+    await assert.rejects(f.framed.send(req(12, cyclic), options), { code: 'invalid-argument' });
+    await assert.rejects(f.framed.request(req(12), options), { code: 'invalid-argument' });
+  } finally { await clean(f); }
+});
+test('ID exhaustion requires a new connection, while inbound strings and notifications remain valid', async () => {
+  const f = await setup();
+  try {
+    f.raw.push(frame(req('peer-string')));
+    assert.equal((await f.framed.next(options)).id, 'peer-string');
+    await f.framed.send({ jsonrpc: '2.0', id: 'peer-string', result: true }, options);
+    await f.framed.send({ jsonrpc: '2.0', method: 'notify' }, options);
+    await f.framed.send({ jsonrpc: '2.0', id: null, method: 'notify' }, options);
+    for (const key of [0, -1, '1', NaN, Number.MAX_SAFE_INTEGER + 1]) await assert.rejects(f.framed.request(req(key), options), { code: 'invalid-argument' });
+    await f.framed.send(req(Number.MAX_SAFE_INTEGER), options);
+    await assert.rejects(f.framed.request(req(1), options), { code: 'invalid-argument' });
+    await assert.rejects(f.framed.request(req(Number.MAX_SAFE_INTEGER), options), { code: 'invalid-argument' });
+  } finally { await clean(f); }
+  const fresh = await setup();
+  try { await fresh.framed.send(req(1), options); }
+  finally { await clean(fresh); }
+});
+
+test('partial buffer growth pauses before copy when an earlier large request owns headroom', async () => {
+  const f = await setup();
+  try {
+    const overhead = Buffer.byteLength(JSON.stringify(req(1, '')));
+    const first = req(1, 'a'.repeat(900000 - overhead));
+    const second = req(2, 'b'.repeat(1048576 - overhead));
+    const bytes = Buffer.from(frame(first) + frame(second));
+    for (let i = 0; i < bytes.length; i += 16384) { f.raw.push(bytes.subarray(i, i + 16384)); await tick(); }
+    assert.equal(f.raw.state, 'open'); assert.equal(f.raw.claims, 0);
+    assert.deepEqual(await f.framed.next({ timeoutMs: 5000 }), first);
+    assert.deepEqual(await f.framed.next({ timeoutMs: 5000 }), second);
+    assert.ok(f.raw.peak.in <= 2097152);
+  } finally { await clean(f); }
+});
+test('hard close frees one held complete frame and carry exactly once', async () => {
+  const f = await setup();
+  f.raw.push(frame(req(7))); await tick();
+  const overhead = Buffer.byteLength(JSON.stringify(req(8, '')));
+  const bytes = Buffer.from(frame(req(8, 'x'.repeat(1048576 - overhead))) + frame(req(9)));
+  for (let i = 0; i < bytes.length; i += 16384) { f.raw.push(bytes.subarray(i, i + 16384)); await tick(); }
+  assert.ok(f.raw.credits.in >= 1048576);
+  f.raw.fail('profile-closed'); await tick();
+  await clean(f); await clean(f);
 });

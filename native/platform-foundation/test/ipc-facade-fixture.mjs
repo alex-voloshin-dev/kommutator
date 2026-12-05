@@ -26,15 +26,20 @@ export class FakeConnection {
   flush() {
     if (!this.pendingRead || !this.queue.length && this.state === 'open') return;
     const pending = this.pendingRead; this.pendingRead = undefined;
-    const bytes = this.queue.shift() ?? null;
+    let bytes = this.queue.shift() ?? null;
+    if (bytes && bytes.byteLength > pending.maxBytes) {
+      this.queue.unshift(bytes.subarray(pending.maxBytes)); bytes = bytes.subarray(0, pending.maxBytes);
+    }
+    if (bytes) bytes = new Uint8Array(bytes);
     if (bytes && this.adopted) this.reserveBytes('in', bytes.byteLength);
     pending.resolve(bytes);
+    if (this.queue.length) queueMicrotask(() => this.readable?.());
   }
   read(maxBytes, timeout) {
     if (this.pendingRead) throw error('resource-limit');
     if (this.state === 'closed') return { promise: Promise.reject(error('closed')), cancel() {} };
     let reject;
-    const promise = new Promise((resolve, no) => { reject = no; this.pendingRead = { resolve, reject: no }; });
+    const promise = new Promise((resolve, no) => { reject = no; this.pendingRead = { resolve, reject: no, maxBytes }; });
     this.flush();
     return { promise, cancel: () => { if (this.pendingRead?.reject === reject) this.pendingRead = undefined; reject(error('cancelled')); } };
   }
