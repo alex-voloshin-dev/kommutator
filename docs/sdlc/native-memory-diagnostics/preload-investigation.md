@@ -102,3 +102,15 @@ and test-worker subprocesses verify per-process import execution with PID marker
 fake dylib loading. Unit controls verify policy preservation, wrong-runtime/hash rejection,
 unsupported platforms and option conflicts. Actual Apple qualification remains pending
 independent review/QA and one authorized target run. This is not N03 profile coverage.
+
+## Integrated round-3 review gate
+
+Local candidate 78cefb8 integrates origin/main8ddde3b while preserving N03 profiles.cc
+linkage, Windows bcrypt and Unix hidden visibility. The source includes N03 but the
+memory lane exercises foundation behavior only; no profile-memory qualification is claimed.
+Independent internal and external reviews approve; private records are
+`preloader-review-round3.md` and `memory-preloader-external-round3.log`.
+QA passed the31 focused controls plus7 additional controls. Integrated local31/31,
+syntax and diff checks passed. This authorizes one exact-head hosted experiment;
+all original canary/report gates remain mandatory. No merge or production action is
+implied by source approval. Earlier target and ordinary-CI failures remain recorded.
