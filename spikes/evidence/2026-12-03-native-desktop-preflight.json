@@ -1,0 +1,187 @@
+{
+  "observed_at": "2026-12-03T00:19:46.320398+00:00",
+  "baseline": "2eb1852c509fde182636e1cd880845affd0eaaad",
+  "scope": "Read-only inventory and prepared installer; no native GUI MCP or daemon execution",
+  "inventory": {
+    "observed_at": "2026-12-03T00:19:46.320398+00:00",
+    "execution_context": "WSL2 Linux x86_64; native Windows inventory via PowerShell interop",
+    "method": "Current-user Get-AppxPackage; matching uninstall display metadata in three registry roots; matching running process product versions; known standard executable paths; Get-Command node.exe and native --version",
+    "exit_code": 0,
+    "limits": [
+      "No GUI applications launched or configured",
+      "No chat content, history, credentials, command lines or installed app configuration read",
+      "No Mac inventory or remote host access attempted",
+      "Node availability means current Windows PowerShell PATH and one standard install path, not exhaustive disk search",
+      "Package presence does not prove MCP transport, chat authority or native daemon support"
+    ],
+    "windows": {
+      "os": {
+        "caption": "Microsoft Windows 11 Pro",
+        "version": "10.0.26300",
+        "build": "26300",
+        "architecture": "64-bit",
+        "displayVersion": "26H2",
+        "ubr": 10075
+      },
+      "packages": [],
+      "uninstallEntries": [],
+      "runningDesktopProcesses": [],
+      "nativeNode": {
+        "commandFound": false
+      },
+      "standardFiles": [
+        {
+          "location": "LOCALAPPDATA/Claude/claude.exe",
+          "exists": false,
+          "productVersion": null
+        },
+        {
+          "location": "LOCALAPPDATA/Programs/Claude/Claude.exe",
+          "exists": false,
+          "productVersion": null
+        },
+        {
+          "location": "ProgramFiles/nodejs/node.exe",
+          "exists": false,
+          "productVersion": null
+        }
+      ]
+    },
+    "inventory_sanity": {
+      "currentUserAppxCount": 137,
+      "uninstallEntryCount": 21,
+      "processCount": 221,
+      "processArchitecture": "AMD64",
+      "osArchitecture": "X64",
+      "targetPackageNameMatches": [],
+      "targetUninstallMatches": []
+    },
+    "sanity_observed_at": "2026-12-03T00:20:07.053321+00:00",
+    "wsl_control": {
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "architecture": "x86_64",
+      "os": "Linux / WSL2",
+      "not_native_windows_evidence": true,
+      "node": {
+        "found": true,
+        "version_stdout": "v26.13.0",
+        "exit_code": 0
+      },
+      "pnpm": {
+        "found": true,
+        "version_stdout": "12.18.0",
+        "exit_code": 0
+      },
+      "codex": {
+        "found": true,
+        "version_stdout": "codex-cli 0.172.0",
+        "exit_code": 0
+      },
+      "claude": {
+        "found": true,
+        "version_stdout": "2.1.333 (Claude Code)",
+        "exit_code": 0
+      }
+    }
+  },
+  "installer": {
+    "version": "6.28899.6",
+    "architecture": "x64",
+    "source": "https://downloads.claude.ai/releases/win32/x64/6.28899.6/Claude-2f5fc59b2d1c672dd9dced86720c50f48cca0cf9.exe",
+    "manifest": "https://github.com/microsoft/winget-pkgs/blob/master/manifests/a/Anthropic/Claude/6.28899.6/Anthropic.Claude.installer.yaml",
+    "sha256": "8dc26a3418d84959a831255ebbfb0fbb5ddaf2d908021a9433ae46f1222a6057",
+    "authenticode_status": "Valid",
+    "publisher": "Anthropic, PBC",
+    "file_version": "6.28899.6",
+    "executed": false,
+    "latest_version_claim": false
+  },
+  "preserved_failure": {
+    "source": "https://claude.ai/api/desktop/win32/x64/setup/latest/redirect",
+    "http_status": 403,
+    "fallback": "Versioned vendor download referenced by WinGet manifest; hash and Authenticode independently checked"
+  },
+  "qualification": {
+    "native_windows_mcp": "not_run",
+    "two_chat_authority": "not_run",
+    "native_singleton": "not_run",
+    "macos": "not_run"
+  },
+  "post_install": {
+    "observed_at": "2026-12-03T00:25:38.382403+00:00",
+    "user_report": "Installed and signed in; sign-in not independently inspected",
+    "running_binary_version": [
+      "6.28899.6"
+    ],
+    "running_process_count": 8,
+    "native_install_location": "LOCALAPPDATA/AnthropicClaude/app-6.28899.6/claude.exe",
+    "uninstall_display_version": "18.19841.1",
+    "version_discrepancy": "Registry display version differs; running binary version used for first cell, app UI version still to record",
+    "authenticode_status": "Valid",
+    "native_node": "Not found in bounded inventory; extension-provided runtime still unmeasured"
+  },
+  "openai_inventory": {
+    "observed_at": "2026-12-03T00:33:59Z",
+    "package": "OpenAI.Codex",
+    "package_version": "26.1123.12889.0",
+    "runtime_package": "OpenAI.CodexPrimaryRuntime.v26-1201-1055-0",
+    "runtime_package_version": "26.1201.1055.0",
+    "architecture": "X64",
+    "gui_executable": "ChatGPT.exe",
+    "gui_pe_version": "158.0.8127.89",
+    "native_backend_observed": [
+      "codex.exe child of ChatGPT.exe",
+      "codex-code-mode-host.exe child of codex.exe"
+    ],
+    "publisher": "OpenAI OpCo, LLC",
+    "signature_status": "Valid for five accessible matching executables",
+    "selected_conversation_mode": "not established by ancestry"
+  },
+  "probe": {
+    "version": "0.1.0",
+    "archive_sha256": "a8585fa56339a9466e75f01131cad5eb42f47cff1ca8f7aad2af654de8b3a833",
+    "archive_bytes": 15498,
+    "mcpb_validator": "@anthropic-ai/mcpb 2.1.2: manifest passes",
+    "linux_node_process_tests": {
+      "passed": 16,
+      "failed": 0
+    },
+    "windows_node_process_tests": {
+      "passed": 16,
+      "failed": 0,
+      "node": "26.13.0",
+      "scope": "Synthetic stdio requests, not desktop-generated tool calls"
+    },
+    "prior_probe_failure": {
+      "passed": 11,
+      "cancelled": 1,
+      "case": "same-process A B A",
+      "timeout_ms": 5000,
+      "cause": "not established"
+    },
+    "runtime_archive_sha256": "dcc60d59a0746999f99064a01c020445d54d84228c691cdbf25b49ac3b59150a",
+    "native_node_authenticode": "Valid, OpenJS Foundation",
+    "global_node_install": false,
+    "manual_app_tests": "Deferred by user until Friday 2026-12-04; no scheduled task created"
+  },
+  "workspace_gates": {
+    "first": {
+      "build": 0,
+      "typecheck": 0,
+      "protocol_pass": 41,
+      "hub_pass": 270,
+      "hub_fail": 6,
+      "later_packages": "not run"
+    },
+    "final_before_lossless_hmac_amendment": {
+      "build": 0,
+      "typecheck": 0,
+      "protocol_pass": 41,
+      "hub_pass": 274,
+      "hub_fail": 2,
+      "later_packages": "not run"
+    },
+    "cause": "not established; unchanged hub source; no claim of green full qualification",
+    "repeats": "No further full retry after two failures; final HMAC delta covered by focused process suites"
+  }
+}
