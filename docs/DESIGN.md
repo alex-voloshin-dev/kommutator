@@ -868,6 +868,144 @@ not declared done on the strength of a working inbox.
 
 ## 19. Implementation decisions and open questions
 
+### Reserved native-client and shared Desktop contracts (2026-12-04)
+
+**Not active runtime behavior.** The approved native-client design in
+[PR 59](https://github.com/alex-voloshin-dev/kommutator/pull/59) is recorded here before
+its handlers, migration and platform integration. The separate
+[experimental native schema entrypoint](../packages/protocol/src/experimental-native.ts)
+and [wire specification](PROTOCOL.md#reserved-native-client-contracts) reserve runtime
+contract **5**, daemon schema **7**, hub schema **9** against active **4/6/8**. These
+reservations do not bump current constants, migrate state, advertise a feature or enable
+new IPC methods. Recheck allocations before activation. Active `ipc.hello` continues
+rejecting `client: shared-source`. Parsing a candidate object grants no authority.
+
+**Environment and ownership.** One state-writing daemon owns each verified native
+OS/principal/profile scope. Native Windows and every WSL distribution remain independent,
+with private state, IPC, immutable runtime selection and distinct persisted random host IDs.
+Existing POSIX homes do not silently migrate. Windows profiles reject WSL UNC/shared mounts;
+WSL profiles reject Windows/DrvFs/shared state. The descriptor binds a random profile UUID,
+platform/environment, native principal and directory identity. A fixed private bootstrap
+lease serializes create-if-absent descriptor/host initialization before a UUID exists.
+Fresh host IDs retain a normalized prefix of at most 30 characters plus `-` and 128 random
+bits in lowercase hex. Authenticated snapshot preflight detects known collisions; it is not
+atomic reservation, and absent hub access leaves first setup pending. Never silently change
+host identity or rebind pending operations to resolve a collision. Persisted profile
+validation preserves an existing normalized `Config.host` under `Ident`; only fresh
+initialization uses `FreshNativeHostId`. A migrated POSIX host without the random suffix
+remains representable. A confirmed conflicting existing host requires explicit operator
+reassignment with reviewed session consequences, not automatic schema-driven renaming.
+
+The native boundary verifies the complete private parent chain, owner/ACL or mode, file
+identity and supported local filesystem. Persistent OS-held lifetime locks are never unlinked
+for takeover. Exact process birth and alive/dead/unknown evidence replace PID-only authority;
+denied observation is not proof of exit. Windows keeps process handles and FILETIME; macOS
+uses boot UUID plus start seconds/microseconds. Private IPC owns its native handles and
+verifies peer principal/PID/birth without private Node internals. Windows pipes reject remote
+clients, protect the DACL, reserve the first instance exclusively and support multiple later
+instances; client rights do not allow server-instance creation. Native streams retain bounded
+framing/backpressure, 256 connections and 64 pending native operations. Linux's existing
+transport is not silently replaced. CLI conversation identity remains mandatory; shared mode
+is never a fallback for absent, stale or ambiguous Claude/Codex facts.
+
+**Provisioning and activation.** Stage verified immutable payloads outside vendor caches.
+Integrity hashes require a pinned trusted manifest or reviewed publisher identity; another
+publisher's valid signature is insufficient. Ordinary hooks/reconnect never download or
+compile. For an existing profile, wrapper installation stages only; explicit local activation
+names the exact runtime/profile using full revision/CAS and a durable source/target digest,
+contract/schema, epoch and phase journal. Phases are staged, prepared, quiescing, selected,
+starting, verified or blocked. Activation ownership precedes lifetime acquisition; a running
+daemon never reacquires activation while holding lifetime ownership. Updaters never open
+SQLite to take an offline backup. The target holds lifetime and exclusive endpoint ownership
+before non-migrating source inspection, checked `VACUUM INTO` backup and migration, retaining
+both through database close. Quiesce all legacy writers, launch producers and paused stale-path
+contenders persistently before startup; new locks do not fence legacy unlink algorithms.
+Unknown or uncontrollable producers block migration, including after pre-schema-bump crash.
+
+First setup requires positively absent source state and a fresh starting epoch; ordinary
+restart requires an already verified exact selection/schema and performs no migration.
+Incomplete activation never masquerades as restart. Starting targets serve diagnostics only,
+without admission, hub flush or delivery side effects. An external coordinator independently
+checks target runtime/birth, selection revision, backup/schema/readiness and CAS-publishes the
+matching verified epoch. Admission waits for that exact epoch. Interrupted/uncertain activation
+is blocked for explicit evidence-based reconciliation, not retry/rollback. Retain queued and
+blocked work. Never restore an old database after new admission. Uninstall removes only the
+wrapper integration; runtime/state garbage collection remains deferred.
+
+**Bounded reconnect.** The lifetime owner reserves each attempt durably before opening a
+socket. One attempt and retry timer exist per profile. Six fast attempts include the first,
+with delay ranges in seconds `0; 5–10; 15–30; 45–90; 120–240; 300–600`. Exhaustion allows
+at most one automatic half-open attempt per hour, measured from terminal failure; it never
+kills a healthy sixth connection. Ten uninterrupted minutes of current-socket hello plus
+completed synchronization and at least 30 ordered distinct pongs, with no gap above 40 seconds,
+can replenish fast credit once. Sleep/restart/wall-clock changes do not invent observations.
+On restart retain reservations and consumed counts; do not refund uncertain attempts.
+The versioned private retry record binds profile UUID, endpoint fingerprint and exact host,
+episode/revision, consumed slots, phase, last attempt/kind, suspension/cooldown and recovery CAS.
+Missing/invalid state in an initialized profile fails offline, never reseeds the budget.
+
+Each callback is fenced by socket, attempt UUID and daemon boot epoch. Retire each failure
+once. Only current, non-local-shutdown code 1000 with exact reason `host reconnected`
+selects `host-replacement-reported` and suspends until explicit local recovery. Reasonless
+closure is not proof of collision. Other failures use fixed categories. RPCs/status/hooks
+cannot reset credit or start independent reconnects. Transport readiness after hello is
+separate from synchronization readiness, so synchronization can use that transport.
+Existing 5,000 ms RPC budgets and 140/90 ms hook timers remain unchanged. This limits churn;
+it does not establish the cause of historical outages or guarantee storage availability.
+
+**Explicit Windows Claude Desktop source.** A private operator setup opts into one common
+name, role, project, topics, inbox, receipts and retained operation history for every chat or
+Code surface exposed to the extension. No per-chat privacy, attribution or targeted delivery
+is promised. Source/project selection comes from protected configuration, never model arguments,
+clientInfo, cwd or missing CLI metadata. At most 128 retained catalog rows and one non-retired
+source per profile are allowed; exhaustion refuses creation rather than pruning. The catalog
+owns immutable random source/profile/project identity, monotonic revision/epoch, state,
+protected 256-bit key and persisted registration/reincarnation facts. Client credential files
+are private, outside caches and bounded to 4 KiB. Setup is prepared-row → atomic credential
+publication → enable exact revision/epoch. A crash remains disabled. Files alone cannot enable
+or revive a source; reconciliation is explicit and revision-bound.
+
+After verified native peer evidence, the dedicated candidate hello starts one single-use,
+32-byte random challenge per connection, expiring against server monotonic time after 5 seconds.
+The exact HMAC-SHA256 UTF-8 input is specified in PROTOCOL and executable serialization. It binds
+nonce, connection, daemon boot, profile/source, grant epoch, source revision and observed peer
+PID/birth. A strict proof is compared in constant time and consumed once; key bytes never cross
+IPC or appear in tool arguments/results/logs. Before pinning/every operation and after awaits,
+recheck enabled catalog state, revision/epoch and live peer birth. Invalid proof closes only
+that connection. Same-account malicious code able to read private credentials is outside this
+OS-account boundary; the grant is not executable attestation.
+
+Operation owners discriminate unchanged conversation facts from stable
+`(shared-source-v1, profile_id, source_id, pinned hub session ID)`. Shared ownership excludes
+transient PID, connection, boot and grant epoch, allowing authorized same-source outcome lookup
+after restart/rotation. It cannot adopt another source/profile/retired project or CLI history.
+Fresh UUID and atomic observation/outbox admission remain required; absent observations do not
+permit resend. Chat/transport exit does not retire a source. Project change retires it and
+creates a new UUID without moving old work/history.
+
+Revocation is access revocation, not cancellation. Preview/CAS/request UUID identifies the
+source and discloses retained queued/in-flight work. Durable revocation fences new admission
+and old peers first; already admitted work may commit/replay under its original identity/key.
+The admission transaction is the linearization point; late replies cannot authorize new work.
+Disposition remains a separate exact-row operator decision. Replayable `session.gone` stops
+live notifications/direct addressing but retains topic capture: revoked backlog is visible on
+explicit same-project re-enable, and retired rows may still accumulate deliveries. Re-enable
+rotates key/epoch and reconciles the existing hub incarnation; retired IDs are never reused.
+Revoked/retired history remains operator-visible only. No automatic unsubscribe/prune occurs.
+
+The public source uses immutable `identity_scope: shared-source`, `source_kind: claude-desktop`,
+wire `vendor: other`, mandatory `shared-` name/handle prefix, explicit project, wake off and
+capability none. This is only the dedicated authenticated path, never generic `other` admission.
+Existing rows remain scope session. Generic registration cannot create/adopt a shared row;
+update/reincarnation cannot change scope/kind. Negotiate `shared-desktop-source-v1` before shared
+registration/work; an old hub leaves the source pending without dropping labels. Upgrade and
+verify the existing hub before enabling clients. Legacy parsers can retain the recognizable
+handle while ignoring new fields; actual old-client interoperability is a qualification gate.
+Shared read/ack changes common receipt state, not proof all chats read it. No shared hook or
+idle wake is installed. Schema changes, signed native artifacts, cross-user/privacy, lifetime,
+crash/activation and actual CLI/Desktop acceptance remain required before support/release.
+
+
 ### Bounded hub phase observations (2026-12-02)
 
 The optional hub-local recorder observes synchronous dispatch/decode/invoke/encode,

@@ -1,0 +1,16 @@
+{
+  "manifest_version": "0.3",
+  "name": "kommutator-desktop-authority-probe",
+  "display_name": "Kommutator Desktop Authority Probe (Diagnostic)",
+  "version": "0.1.0",
+  "description": "A disposable, offline metadata observer for two synthetic desktop chats. Not a Kommutator client.",
+  "author": { "name": "Kommutator contributors" },
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "server.mjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server.mjs"] }
+  },
+  "tools": [{ "name": "probe_identity", "description": "Observe sanitized metadata; does not authenticate chat identity." }],
+  "compatibility": { "platforms": ["win32", "darwin", "linux"], "runtimes": { "node": ">=20.0.0" } }
+}
