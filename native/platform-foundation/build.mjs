@@ -22,7 +22,7 @@ if (process.platform === 'win32') {
     `/Fo${out}\\`, '/link', `/OUT:${target}`, library, 'advapi32.lib', 'bcrypt.lib'];
 } else {
   command = process.env.CXX ?? 'c++';
-  args = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-fPIC', '-DNAPI_VERSION=8', '-I', headers, source, profiles,
+  args = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-fPIC', '-fvisibility=hidden', '-DNAPI_VERSION=8', '-I', headers, source, profiles,
     ...(process.platform === 'darwin' ? ['-bundle', '-undefined', 'dynamic_lookup'] : ['-shared']), '-o', target];
 }
 const result = spawnSync(command, args, { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });

@@ -28,14 +28,15 @@ for (const [label, production, testing] of [
   for (const [role, path] of [['production', production], ['testing', testing]]) {
     const symbols = run('/usr/bin/nm', ['-m', '-g', path]).split('\n').filter(line => /n03|napi_register_module|node_api_module_get_api_version/.test(line)).map(line => line.replace(/^[0-9a-fA-F]+ /, ''));
     assert.ok(symbols.some(line => line.includes('napi_register_module_v1')));
-    assert.ok(symbols.length < 400);
+    assert.equal(symbols.length, 2, 'N03 exports must be hidden while both NAPI entrypoints remain');
+    assert.ok(symbols.every(line => /napi_register_module|node_api_module_get_api_version/.test(line)));
     console.log(JSON.stringify({ label, role, symbols }));
   }
   for (const order of ['production,testing', 'testing,production']) {
     for (const action of ['fail', 'pause']) {
       const output = run(process.execPath, [join(root, 'test/symbol-binding-child.mjs'), production, testing, order, action], '\n');
       console.log(JSON.stringify({ label, order, action, output }));
-      if (label === 'hidden-control') {
+      {
         const lines = output.trim().split('\n'); const result = JSON.parse(lines.at(-1));
         assert.equal(result.production, 'published');
         assert.equal(result.testing, action === 'fail' ? 'io-unavailable' : 'published');

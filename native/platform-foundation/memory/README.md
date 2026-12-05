@@ -57,3 +57,5 @@ are not collected. CI uploads only top-level logs/manifest, not faulty binaries.
 No hosted results exist for this increment yet. This is a diagnostic proposal awaiting
 independent source review and actual target execution. Existing native qualifications and
 retained failures are neither replaced nor explained by this lane.
+
+The linked addon includes the real N03 `profiles.cc` implementation (and Windows bcrypt linkage) because foundation initialization exports profiles. Unix builds hide internal symbols while preserving explicit NAPI entrypoints. This lane still executes the N02 foundation fixtures only; linking N03 is not N03 ASan behavior qualification. Profile ASan fixtures remain a separate gate.
