@@ -114,3 +114,30 @@ QA passed the31 focused controls plus7 additional controls. Integrated local31/3
 syntax and diff checks passed. This authorizes one exact-head hosted experiment;
 all original canary/report gates remain mandatory. No merge or production action is
 implied by source approval. Earlier target and ordinary-CI failures remain recorded.
+
+## Round 4: synchronous coordinator preload
+
+A bounded local Node26.13.0 PID-marker control established that CJS --require executes
+in coordinator997142 and isolated worker997148, unlike the retained ESM negative
+control. The diagnostic now uses a tiny CJS require entry and one shared CJS validation
+core; ESM probe/runner/tests consume the same core. This narrowly scoped test-only CJS
+exception permits synchronous startup and does not add production imports or duplicate
+the verifier. Fixed NODE_OPTIONS contains a quoted absolute path derived from a file URL;
+control/quote/backslash-injection paths and prior option/config conflicts are refused.
+The file URL and entry/config/source hashes remain manifest provenance.
+
+Private config ownership/mode/no-follow/size, runtime hash, platform and different-DYLD
+checks are unchanged. ASAN_OPTIONS/report paths, A/B original environment, strict canaries,
+subprocess limits and suite assertions remain unchanged. N03 linkage remains present but
+profile-memory behavior is not qualified by foundation fixtures.
+
+Focused32/32 passed with zero skips; syntax/diff checks passed. Actual subprocess controls
+verify fork, fresh spawnSync, and separately assert both coordinator PID and worker PPID
+for --require while preserving the ESM negative case. The first new phase test failed
+because it inherited NODE_TEST_CONTEXT from its own test worker, incorrectly labelling
+its coordinator. Clearing only that synthetic-control context reproduces the standalone
+runner; the production diagnostic does not override NODE_TEST_CONTEXT. This correction
+does not explain or erase the previous actual Apple worker failure.
+
+Actual Apple qualification remains pending independent round-4 review and one authorized
+run. No hosted retry, merge or production action occurred during this implementation.

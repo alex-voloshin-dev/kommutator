@@ -166,3 +166,46 @@ reports from baseline/real-addon/suite. Manifest SHA-256:
 
 Previous PR release failure 47472456487 remains unexplained by this evidence; the
 contemporaneous branch release 47472452371 passed. These are separate observations.
+
+## Inheritance repair: run 47547777366
+
+Exact source05b0792485ebe1aca422503a7c4038aa264ace23; one dispatch, no rerun.
+Both targets compiled foundation with profiles.cc linkage. On macOS the controlled A/B,
+corrected empty baseline, direct and strict descendant canaries, and real-addon load/close
+all passed. The foundation-suite Node test worker then aborted on the interceptor-loading
+error before executing the14 foundation tests (file-level test failed, exit1). The report
+remains a gate failure. Import propagation alone did not establish early runtime loading
+for that test-runner process boundary. Its precise launch mechanism remains under inquiry;
+no suite isolation or interceptor check was weakened.
+
+Windows passed16/16, zero skips,13029.4521ms, with strict canaries and no reports in real
+stages. N03 source linkage is present, but profile behavior is not exercised by this lane.
+Manifest SHA-256:
+- macOS:60087679436e217db122f1c7082ab5d37064435ca55e5c2a25d0aaae91c9b951
+- Windows:b35f630eb169e06c4b29ee9599ba32b48b8cced2492b07572f7d25335df02ef4
+
+All prior target and ordinary-CI failures remain separate retained evidence.
+
+### Read-only coordinator follow-up
+
+Pinned local Node26.13.0 was inspected through its embedded `internal/main/test_runner`,
+`internal/test_runner/runner`, `internal/process/pre_execution` and
+`internal/modules/run_main` sources. The test entry invokes its runner directly; ESM
+--import execution belongs to the user-entry run_main path. The isolated-file worker
+is spawned with opts.env or process.env.
+
+A bounded local control used only --import data-URL PID metadata and --test /dev/null,
+with no file edits, preload restoration or native addon. Coordinator PID995266 spawned
+worker995272. The only import record was pid995272/ppid995266/context child-v8; there
+was no coordinator import record. Exit0, one empty-file test passed, no signal/error.
+This concretely reproduces the missing coordinator ESM import on pinned Linux Node26.13.0.
+It supports the actual Mac test-worker launch explanation but does not itself observe
+Apple coordinator environment. The earlier PID-marker control proved worker import,
+not coordinator preload. No further target run or repair was attempted.
+
+Next diagnostic should record coordinator/worker launch phases on the exact target,
+with only allowlisted presence/hash metadata. A synchronous --require preload may run
+at coordinator initialization (unlike ESM --import), but must be separately demonstrated
+and reviewed before replacing the current diagnostic bootstrap. Programmatic test.run
+would likewise require preserving test isolation and reporter/exit semantics. Neither
+alternative is implemented or qualified here.

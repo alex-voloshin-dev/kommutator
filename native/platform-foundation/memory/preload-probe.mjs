@@ -1,6 +1,7 @@
 // Diagnostic-only A/B evidence. Never imported by production or ordinary fixtures.
 import { createHash } from 'node:crypto';
-import { openSync, fstatSync, readSync, closeSync } from 'node:fs';
+import { verifiedRuntime } from './preload-runtime.cjs';
+export { verifiedRuntime } from './preload-runtime.cjs';
 import { isAbsolute } from 'node:path';
 import { fork } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -14,28 +15,6 @@ export function environmentEvidence(env) {
     return [key, { present: true, bytes: Buffer.byteLength(value),
       sha256: createHash('sha256').update(value).digest('hex') }];
   }));
-}
-export function verifiedRuntime(path, expectedHash) {
-  if (typeof path !== 'string' || !isAbsolute(path) || path.length > 4096 || /[:\r\n\0]/.test(path) ||
-      !/^[a-f0-9]{64}$/.test(expectedHash)) throw new Error('Invalid runtime provenance');
-  const fd = openSync(path, 'r');
-  try {
-    const initial = fstatSync(fd);
-    const size = initial.size;
-    if (size <= 0 || size > 64 * 1024 * 1024 || !initial.isFile()) throw new Error('Runtime exceeds diagnostic bound');
-    const bytes = Buffer.alloc(size + 1);
-    let used = 0;
-    while (used < bytes.length) {
-      const count = readSync(fd, bytes, used, bytes.length - used, null);
-      if (count === 0) break;
-      used += count;
-    }
-    if (used !== size || fstatSync(fd).size !== size ||
-        createHash('sha256').update(bytes.subarray(0, used)).digest('hex') !== expectedHash) {
-      throw new Error('Runtime hash mismatch');
-    }
-  } finally { closeSync(fd); }
-  return path;
 }
 export function childEnvironment(mode, env, runtime) {
   if (!['default', 'explicit'].includes(mode)) throw new Error('Invalid preload mode');

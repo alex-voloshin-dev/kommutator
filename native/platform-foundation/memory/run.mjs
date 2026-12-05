@@ -6,7 +6,7 @@ import { release, version } from 'node:os';
 import { execute, requireCanary, requireSuccess } from './control.mjs';
 import { executeStage, requireNoReports } from './stage.mjs';
 import { compilerIdentity, requireCompilerObservation, darwinCompilerInvocation, runDarwinCompiler } from './compiler.mjs';
-import { selectPreloadEnvironment } from './preload-runtime.mjs';
+import { selectPreloadEnvironment } from './preload-runtime.cjs';
 import { environmentEvidence } from './preload-probe.mjs';
 import { ordinaryDriver, compilerEnvironment, sdkSnapshot } from './sdk-snapshot.mjs';
 
@@ -75,7 +75,7 @@ try {
   report.source['memory/sdk-snapshot.mjs'] = hash(join(sourceRoot, 'memory/sdk-snapshot.mjs'));
   report.source['memory/compiler.mjs'] = hash(join(sourceRoot, 'memory/compiler.mjs'));
   report.source['memory/stage.mjs'] = hash(join(sourceRoot, 'memory/stage.mjs'));
-  for (const name of ['preload-runtime.mjs', 'preload-entry.mjs']) report.source[`memory/${name}`] = hash(join(sourceRoot, 'memory', name));
+  for (const name of ['preload-runtime.cjs', 'preload-entry.cjs']) report.source[`memory/${name}`] = hash(join(sourceRoot, 'memory', name));
   report.source['memory/preload-probe.mjs'] = hash(join(sourceRoot, 'memory/preload-probe.mjs'));
   report.source['memory/child-canary.mjs'] = hash(join(sourceRoot, 'memory/child-canary.mjs'));
   report.source['workflow'] = hash(join(repo, '.github/workflows/native-memory.yml'));
@@ -202,9 +202,9 @@ try {
   if (process.platform === 'darwin') {
     const configPath = join(output, 'preload-config.private');
     writeFileSync(configPath, JSON.stringify({ runtime, sha256: report.runtime.sha256 }), { flag: 'wx', mode: 0o600 });
-    const moduleUrl = pathToFileURL(join(sourceRoot, 'memory/preload-entry.mjs')).href;
+    const moduleUrl = pathToFileURL(join(sourceRoot, 'memory/preload-entry.cjs')).href;
     qualificationEnv = selectPreloadEnvironment(env, moduleUrl, configPath);
-    report.preloader = { moduleUrl, sha256: hash(join(sourceRoot, 'memory/preload-entry.mjs')),
+    report.preloader = { moduleUrl, sha256: hash(join(sourceRoot, 'memory/preload-entry.cjs')),
       configSha256: hash(configPath), nodeOptions: qualificationEnv.NODE_OPTIONS };
   }
   await stage('empty-node-baseline', ['-e', 'process.exit(0)'], qualificationEnv);
