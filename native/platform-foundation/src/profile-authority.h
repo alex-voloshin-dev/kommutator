@@ -28,5 +28,8 @@ bool valid(const std::shared_ptr<DaemonLeaseAuthority>&) noexcept;
 void revalidate(const std::shared_ptr<ProfileAuthority>&);
 ScopeSnapshot scope_snapshot(const std::shared_ptr<ProfileAuthority>&);
 EndpointBinding endpoint_binding(const std::shared_ptr<ProfileAuthority>&);
+// Cleanup-only held-chain validation; logical close never authorizes new work.
+void revalidate_for_cleanup(const std::shared_ptr<ProfileAuthority>&);
+EndpointBinding cleanup_endpoint_binding(const std::shared_ptr<ProfileAuthority>&);
 }
 #endif

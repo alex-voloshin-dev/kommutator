@@ -1,4 +1,5 @@
 #include <node_api.h>
+#include "profile-authority.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -265,9 +266,10 @@ struct Directory {
   std::string path, principal, platform, environment, identity;
   std::string bound_revision;
   std::vector<unsigned char> bound_payload;
+  std::shared_ptr<Directory> held_chain_owner;
   std::vector<Owned> chain;
   std::vector<std::string> identities;
-  Handle leaf() const { return chain.back().h; }
+  Handle leaf() const { return held_chain_owner ? held_chain_owner->leaf() : chain.back().h; }
   bool close_status() noexcept {
     bool good = true;
     for (auto it = chain.rbegin(); it != chain.rend(); ++it) if (!it->close_status()) good = false;
@@ -637,25 +639,44 @@ void descriptor(const Directory& dir, const std::vector<unsigned char>& payload,
       fields["principal"] != dir.principal || fields["directory_identity"] != dir.identity ||
       !ident(fields["host"], 63) || (fresh && !fresh_host(fields["host"]))) reject("invalid-record");
 }
+struct ProfileCount {
+  bool active = false;
+  ~ProfileCount() { if (active) --profiles; }
+};
 struct Profile {
+  const void* image = &profile_tag;
+  std::shared_ptr<ProfileCount> count = std::make_shared<ProfileCount>();
+  std::shared_ptr<std::atomic<bool>> live = std::make_shared<std::atomic<bool>>(true);
   std::shared_ptr<Directory> dir;
-  explicit Profile(std::shared_ptr<Directory> value) : dir(std::move(value)) {}
+  explicit Profile(std::shared_ptr<Directory> value) : dir(std::move(value)) { count->active = true; }
   bool close_status() noexcept {
+    live->store(false);
     if (!dir) return true;
     const bool good = dir.use_count() != 1 || dir->close_status();
-    dir.reset(); --profiles; return good;
+    dir.reset(); count.reset(); return good;
   }
   void close_checked() { if (!close_status()) reject("io-unavailable"); }
   ~Profile() { (void)close_status(); }
 };
+struct LeaseStorage {
+  Owned file;
+  explicit LeaseStorage(Owned handle) : file(std::move(handle)) {}
+  ~LeaseStorage() { (void)file.close_status(); --leases; }
+};
 struct Lease {
-  std::shared_ptr<Directory> dir; Owned file; bool counted = false;
-  Lease(std::shared_ptr<Directory> value, Owned handle) : dir(std::move(value)), file(std::move(handle)), counted(true) {}
+  const void* image = &lease_tag;
+  std::shared_ptr<std::atomic<bool>> live = std::make_shared<std::atomic<bool>>(true);
+  std::string purpose;
+  std::shared_ptr<Directory> dir; std::shared_ptr<LeaseStorage> storage; bool counted = false;
+  Lease(std::shared_ptr<Directory> value, Owned handle, std::string kind)
+    : purpose(std::move(kind)), dir(std::move(value)), storage(std::make_shared<LeaseStorage>(std::move(handle))), counted(true) {}
   bool close_status() noexcept {
-    bool good = file.close_status();
+    live->store(false);
+    bool good = !storage || storage.use_count() != 1 || storage->file.close_status();
+    storage.reset();
     if (dir && dir.use_count() == 1 && !dir->close_status()) good = false;
     dir.reset();
-    if (counted) { --leases; counted = false; }
+    counted = false;
     return good;
   }
   void close_checked() {
@@ -684,7 +705,7 @@ std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std:
   }
 #endif
   revalidate(*dir);
-  auto lease = std::make_unique<Lease>(dir, std::move(file));
+  auto lease = std::make_unique<Lease>(dir, std::move(file), purpose);
   slot.transferred = true;
   return lease;
 }
@@ -1103,6 +1124,9 @@ napi_value configure_test(napi_env env, napi_callback_info info) {
 #endif
 } // namespace n03
 
+#ifdef KOM_PROFILE_TESTING
+void initialize_authority_tests(napi_env, napi_value);
+#endif
 void initialize_profiles(napi_env env, napi_value exports) {
   napi_value object; n03::check(napi_create_object(env, &object));
   napi_property_descriptor methods[] = {
@@ -1122,4 +1146,152 @@ void initialize_profiles(napi_env env, napi_value exports) {
   };
   n03::check(napi_define_properties(env, object, sizeof(methods) / sizeof(methods[0]), methods));
   n03::set(env, exports, "profiles", object);
+#ifdef KOM_PROFILE_TESTING
+  initialize_authority_tests(env, exports);
+#endif
 }
+
+namespace n04 {
+struct ProfileAuthority {
+  std::shared_ptr<n03::ProfileCount> count;
+  std::shared_ptr<std::atomic<bool>> live;
+  std::shared_ptr<n03::Directory> original;
+  std::shared_ptr<n03::Directory> snapshot;
+  ScopeSnapshot scope;
+};
+struct DaemonLeaseAuthority {
+  std::shared_ptr<std::atomic<bool>> live;
+  std::shared_ptr<n03::LeaseStorage> storage;
+  std::shared_ptr<ProfileAuthority> profile;
+};
+template<typename T> T* capability(napi_env env, napi_value object, const napi_type_tag& tag) {
+  bool tagged = false; void* pointer = nullptr;
+  if (napi_check_object_type_tag(env, object, &tag, &tagged) != napi_ok || !tagged ||
+      napi_unwrap(env, object, &pointer) != napi_ok || !pointer) throw AuthorityError{"invalid-argument"};
+  auto* value = static_cast<T*>(pointer);
+  if (value->image != &tag) throw AuthorityError{"invalid-argument"};
+  return value;
+}
+std::shared_ptr<ProfileAuthority> retain_profile(napi_env env, napi_value object) {
+  auto* profile = capability<n03::Profile>(env, object, n03::profile_tag);
+  if (!profile->dir || !profile->live->load()) throw AuthorityError{"profile-closed"};
+  const auto& source = *profile->dir;
+  if (source.bound_revision.empty()) throw AuthorityError{"profile-unsafe"};
+  auto copy = std::make_shared<n03::Directory>();
+  copy->path = source.path; copy->principal = source.principal;
+  copy->platform = source.platform; copy->environment = source.environment;
+  copy->identity = source.identity; copy->identities = source.identities;
+  copy->bound_revision = source.bound_revision; copy->bound_payload = source.bound_payload;
+  // Pin the immutable held chain without any OS query on the JS thread. Worker
+  // snapshots never read the original's mutable descriptor revision/payload.
+  copy->held_chain_owner = profile->dir;
+  std::string id;
+  try { id = n03::DescriptorParser(copy->bound_payload).parse().at("profile_id"); }
+  catch (...) { throw AuthorityError{"profile-unsafe"}; }
+  auto result = std::make_shared<ProfileAuthority>();
+  result->count = profile->count; result->live = profile->live; result->original = profile->dir; result->snapshot = std::move(copy);
+  result->scope = {source.platform, source.environment, source.principal, source.identity, id};
+  return result;
+}
+std::shared_ptr<DaemonLeaseAuthority> retain_daemon_lease(napi_env env, napi_value object,
+    const std::shared_ptr<ProfileAuthority>& profile) {
+  auto* lease = capability<n03::Lease>(env, object, n03::lease_tag);
+  if (!valid(profile)) throw AuthorityError{"profile-closed"};
+  if (!lease->live->load() || !lease->storage || lease->purpose != "daemon" ||
+      !lease->dir || lease->dir->identity != profile->scope.directory_identity ||
+      lease->dir->principal != profile->scope.principal ||
+      lease->dir->environment != profile->scope.environment)
+    throw AuthorityError{"lease-unheld"};
+  auto result = std::make_shared<DaemonLeaseAuthority>();
+  result->live = lease->live; result->storage = lease->storage; result->profile = profile;
+  return result;
+}
+bool valid(const std::shared_ptr<ProfileAuthority>& authority) noexcept {
+  return authority && authority->live->load();
+}
+bool valid(const std::shared_ptr<DaemonLeaseAuthority>& authority) noexcept {
+  return authority && authority->live->load() && valid(authority->profile);
+}
+void revalidate(const std::shared_ptr<ProfileAuthority>& authority) {
+  if (!valid(authority)) throw AuthorityError{"profile-closed"};
+  try {
+    n03::revalidate(*authority->snapshot);
+    const auto current = n03::read(*authority->snapshot, n03::descriptor_name);
+    if (!current.present || current.revision != authority->snapshot->bound_revision ||
+        current.payload != authority->snapshot->bound_payload) throw AuthorityError{"profile-unsafe"};
+  } catch (const n03::Error&) { throw AuthorityError{"profile-unsafe"}; }
+  if (!valid(authority)) throw AuthorityError{"profile-closed"};
+}
+ScopeSnapshot scope_snapshot(const std::shared_ptr<ProfileAuthority>& authority) {
+  if (!valid(authority)) throw AuthorityError{"profile-closed"};
+  return authority->scope;
+}
+void revalidate_for_cleanup(const std::shared_ptr<ProfileAuthority>& authority) {
+  if (!authority) throw AuthorityError{"profile-closed"};
+  try { n03::revalidate(*authority->snapshot); }
+  catch (const n03::Error&) { throw AuthorityError{"profile-unsafe"}; }
+}
+EndpointBinding cleanup_endpoint_binding(const std::shared_ptr<ProfileAuthority>& authority) {
+  if (!authority) throw AuthorityError{"profile-closed"};
+  return {authority->snapshot->path, authority->snapshot->leaf()};
+}
+EndpointBinding endpoint_binding(const std::shared_ptr<ProfileAuthority>& authority) {
+  if (!valid(authority)) throw AuthorityError{"profile-closed"};
+  return {authority->snapshot->path, authority->snapshot->leaf()};
+}
+}
+
+#ifdef KOM_PROFILE_TESTING
+namespace {
+constexpr napi_type_tag authority_test_tag{0x72b10aaf468d14e3ULL, 0x6166abc93bc33a56ULL};
+struct AuthorityFixture {
+  std::shared_ptr<n04::ProfileAuthority> profile;
+  std::shared_ptr<n04::DaemonLeaseAuthority> lease;
+};
+napi_value authority_test_close(napi_env env, napi_callback_info info) {
+  n03::args(env, info, 0);
+  auto* value = n03::receiver<AuthorityFixture>(env, info, authority_test_tag);
+  value->lease.reset(); value->profile.reset();
+  napi_value result; n03::check(napi_get_undefined(env, &result)); return result;
+}
+napi_value authority_test_valid(napi_env env, napi_callback_info info) {
+  n03::args(env, info, 0);
+  auto* value = n03::receiver<AuthorityFixture>(env, info, authority_test_tag);
+  napi_value result; n03::check(napi_create_object(env, &result));
+  napi_value profile, lease;
+  n03::check(napi_get_boolean(env, n04::valid(value->profile), &profile));
+  n03::check(napi_get_boolean(env, n04::valid(value->lease), &lease));
+  n03::set(env, result, "profile", profile); n03::set(env, result, "lease", lease); return result;
+}
+napi_value authority_test_revalidate(napi_env env, napi_callback_info info) {
+  n03::args(env, info, 0);
+  auto* value = n03::receiver<AuthorityFixture>(env, info, authority_test_tag);
+  try { n04::revalidate(value->profile); }
+  catch (const n04::AuthorityError& error) { n03::reject(error.code); }
+  napi_value result; n03::check(napi_get_undefined(env, &result)); return result;
+}
+napi_value authority_test_retain(napi_env env, napi_callback_info info) {
+  auto args = n03::args(env, info, 2);
+  auto value = std::make_unique<AuthorityFixture>();
+  try {
+    value->profile = n04::retain_profile(env, args[0]);
+    value->lease = n04::retain_daemon_lease(env, args[1], value->profile);
+  } catch (const n04::AuthorityError& error) { n03::reject(error.code); }
+  napi_value result; n03::check(napi_create_object(env, &result));
+  n03::check(napi_type_tag_object(env, result, &authority_test_tag));
+  napi_property_descriptor methods[] = {
+    {"close", nullptr, n03::guard<authority_test_close>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"valid", nullptr, n03::guard<authority_test_valid>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"revalidate", nullptr, n03::guard<authority_test_revalidate>, nullptr, nullptr, nullptr, napi_default, nullptr}
+  };
+  n03::check(napi_define_properties(env, result, 3, methods));
+  n03::check(napi_wrap(env, result, value.get(), [](napi_env, void* p, void*) { delete static_cast<AuthorityFixture*>(p); }, nullptr, nullptr));
+  value.release(); return result;
+}
+}
+void initialize_authority_tests(napi_env env, napi_value exports) {
+  napi_value function; n03::check(napi_create_function(env, "retainIpcAuthorityTest", NAPI_AUTO_LENGTH,
+    n03::guard<authority_test_retain>, nullptr, &function));
+  n03::set(env, exports, "retainIpcAuthorityTest", function);
+}
+#endif

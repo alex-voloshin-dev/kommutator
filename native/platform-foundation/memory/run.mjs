@@ -116,11 +116,12 @@ try {
       '/DNAPI_VERSION=8', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX', `/I${headers}`];
     report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
-    for (const [name, source, addon] of [['foundation', 'src/foundation.cc', true], ['canary', 'canary.cc', true], ['denial-harness', 'test/denial-harness.cc', false]]) {
+    for (const [name, source, addon] of [['foundation', 'src/foundation.cc', true], ['canary', 'canary.cc', true], ['denial-harness', 'test/denial-harness.cc', false], ['ipc-windows-fixture', 'test/ipc-windows-fixture.cc', false]]) {
       run(`build-${name}`, compiler, [...flags, ...(addon ? ['/LD'] : []), join(root, source),
-        ...(name === 'foundation' ? [join(root, 'src/profiles.cc')] : []),
+        ...(name === 'foundation' ? ['profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc'].map(name => join(root, 'src', name)) : []),
+        ...(name === 'ipc-windows-fixture' ? [join(root, 'src/peer-process.cc')] : []),
         `/Fo${dist}\\`, `/Fd${join(dist, `${name}-compiler.pdb`)}`, '/link', '/INCREMENTAL:NO', `/PDB:${join(dist, `${name}-link.pdb`)}`,
-        `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib', ...(name === 'foundation' ? ['bcrypt.lib'] : [])], process.env, 120_000);
+        `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib', ...(['foundation', 'ipc-windows-fixture'].includes(name) ? ['bcrypt.lib'] : [])], process.env, 120_000);
     }
   } else {
     const invocation = darwinCompilerInvocation();
@@ -167,12 +168,12 @@ try {
     if (!architectures.includes('arm64')) throw new Error('ASan runtime lacks ARM64');
     // Child environment only; no signing, SIP or system environment changes.
     env.DYLD_INSERT_LIBRARIES = runtime;
-    flags = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-g', '-O1', '-fno-omit-frame-pointer',
+    flags = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-pthread', '-g', '-O1', '-fno-omit-frame-pointer',
       '-fsanitize=address', '-fPIC', '-fvisibility=hidden', '-DNAPI_VERSION=8', '-I', headers, '-bundle', '-undefined', 'dynamic_lookup'];
     report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
     for (const [name, source] of [['foundation', 'src/foundation.cc'], ['canary', 'canary.cc']]) {
-      compile(`build-${name}`, [...flags, join(root, source), ...(name === 'foundation' ? [join(root, 'src/profiles.cc')] : []), '-o', join(dist, `${name}.node`)], 120_000);
+      compile(`build-${name}`, [...flags, join(root, source), ...(name === 'foundation' ? ['profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc'].map(name => join(root, 'src', name)) : []), '-o', join(dist, `${name}.node`)], 120_000);
     }
   }
   report.compiler = { ...compilerInfo, flags };
@@ -225,6 +226,8 @@ try {
     'const {openProcess}=await import(process.argv[1]);const p=openProcess(process.pid);if(p.snapshot().state!=="alive")throw Error("witness");p.close();',
     pathToFileURL(join(root, 'index.mjs')).href], qualificationEnv);
   await stage('foundation-suite', ['--test', join(root, 'test/foundation.test.mjs')], qualificationEnv, 240_000);
+  await stage('ipc-native-suite', ['--test', join(root, 'test/ipc-native.test.mjs'), join(root, 'test/ipc-windows.test.mjs')],
+    { ...qualificationEnv, KOM_NATIVE_FIXTURE_ADDON: 'foundation.node' }, 240_000);
   report.result = 'passed';
 } catch (error) {
   report.failure = error instanceof Error ? error.message : 'Unknown diagnostic failure';
