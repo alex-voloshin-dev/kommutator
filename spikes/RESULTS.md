@@ -1931,3 +1931,18 @@ negative controls passed before the diagnostic. Full hosted release gates also p
 See [QA](../docs/sdlc/macos-process-denial/qa.md). This uses deprecated SBPL only as an
 isolated test mechanism, not a production dependency or a claim of complete native/vendor
 qualification. Other platform/account/memory and end-to-end acceptance gates remain open.
+
+## 2026-12-05 — Dormant verified native profiles and private record CAS
+
+Reviewed source `50c4cf0c5587d9121519e1c0763f8bbd464c3aa4` passed both first automatic
+hosted native runs47546829539/47546821908: Linux x64 profiles26/26, Windows x64
+profiles23/23 and macOS ARM64 profiles25/25, on Node26.13.0. Actual home-chain
+fixtures, bounded ACL exceptions, unknown-bit mutation/serialization refusal,
+private-object controls and record/lease recovery tests passed. Darwin indexed fixtures
+verified actual duplicate and reversed ACE lists before refusal; prior normalization
+failures remain retained. Both full/release runs47546829565/47546821914 passed1132 tests.
+
+See [qualification and limits](../docs/sdlc/native-safe-acl/qualification.md). The earlier
+local1130/2 CLI failures are preserved separately, without causal attribution. These are
+dormant foundation observations, not production activation, N03 ASan behavior, actual
+second-account isolation or vendor/client/reboot qualification. No release was performed.

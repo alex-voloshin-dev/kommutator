@@ -11,22 +11,32 @@ if (!existsSync(join(headers, 'node_api.h'))) throw new Error('Set KOM_NODE_HEAD
 const out = join(root, 'dist');
 mkdirSync(out, { recursive: true });
 const source = join(root, 'src/foundation.cc');
+const profiles = join(root, 'src/profiles.cc');
 const target = join(out, 'foundation.node');
 let command; let args;
 if (process.platform === 'win32') {
   const library = process.env.KOM_NODE_LIBRARY;
   if (!library || !existsSync(library)) throw new Error('Set KOM_NODE_LIBRARY to verified Node 26.13.0 node.lib');
   command = 'cl.exe';
-  args = ['/nologo', '/std:c++17', '/EHsc', '/W4', '/WX', '/LD', '/DNAPI_VERSION=8', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX', `/I${headers}`, source,
-    `/Fo${join(out, 'foundation.obj')}`, '/link', `/OUT:${target}`, library, 'advapi32.lib'];
+  args = ['/nologo', '/std:c++17', '/EHsc', '/W4', '/WX', '/LD', '/DNAPI_VERSION=8', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX', `/I${headers}`, source, profiles,
+    `/Fo${out}\\`, '/link', `/OUT:${target}`, library, 'advapi32.lib', 'bcrypt.lib'];
 } else {
   command = process.env.CXX ?? 'c++';
-  args = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-fPIC', '-DNAPI_VERSION=8', '-I', headers, source,
+  args = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-fPIC', '-fvisibility=hidden', '-DNAPI_VERSION=8', '-I', headers, source, profiles,
     ...(process.platform === 'darwin' ? ['-bundle', '-undefined', 'dynamic_lookup'] : ['-shared']), '-o', target];
 }
 const result = spawnSync(command, args, { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
 if (result.error) throw result.error;
 if (result.status !== 0) throw new Error(`Native compiler exited ${result.status}`);
+
+// Fault/barrier controls exist only in this separately named, unshipped test addon.
+const testTarget = join(out, 'foundation-test.node');
+const testArgs = process.platform === 'win32'
+  ? ['/DKOM_PROFILE_TESTING', ...args.map(arg => arg === `/OUT:${target}` ? `/OUT:${testTarget}` : arg)]
+  : ['-DKOM_PROFILE_TESTING', ...args.map(arg => arg === target ? testTarget : arg)];
+const testBuild = spawnSync(command, testArgs, { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
+if (testBuild.error) throw testBuild.error;
+if (testBuild.status !== 0) throw new Error(`Native test compiler exited ${testBuild.status}`);
 
 // Build this test executable separately: no test exports or token APIs enter the addon.
 if (process.platform === 'win32') {
@@ -47,4 +57,10 @@ if (process.platform === 'darwin') {
   ], { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
   if (diagnostic.error) throw diagnostic.error;
   if (diagnostic.status !== 0) throw new Error(`Native diagnostic compiler exited ${diagnostic.status}`);
+  const profilesDiagnostic = spawnSync(command, [
+    '-std=c++17', '-Wall', '-Wextra', '-Werror', join(root, 'test/profile-acl-diagnostic.cc'),
+    '-o', join(out, 'macos-profile-acl-diagnostic'),
+  ], { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
+  if (profilesDiagnostic.error) throw profilesDiagnostic.error;
+  if (profilesDiagnostic.status !== 0) throw new Error(`Profile diagnostic compiler exited ${profilesDiagnostic.status}`);
 }
