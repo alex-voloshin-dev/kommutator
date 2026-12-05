@@ -48,3 +48,13 @@ if (process.platform === 'win32') {
   if (harness.error) throw harness.error;
   if (harness.status !== 0) throw new Error(`Native test compiler exited ${harness.status}`);
 }
+
+// Isolated diagnostic executable; sandbox-exec is invoked only by the macOS CI test.
+if (process.platform === 'darwin') {
+  const diagnostic = spawnSync(command, [
+    '-std=c++17', '-Wall', '-Wextra', '-Werror', join(root, 'test/macos-denial-harness.cc'),
+    '-lproc', '-o', join(out, 'macos-denial-harness'),
+  ], { cwd: root, stdio: 'inherit', timeout: 120_000, shell: false });
+  if (diagnostic.error) throw diagnostic.error;
+  if (diagnostic.status !== 0) throw new Error(`Native diagnostic compiler exited ${diagnostic.status}`);
+}
