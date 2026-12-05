@@ -166,3 +166,31 @@ Independent security and QA source reviews approved. Private Linux bootstrap con
 assertion-failure/timeout controls with exit 1. These validate test result propagation,
 not Windows token/job behavior. External final review and actual hosted Windows execution
 were pending at this checkpoint. Earlier failures remain part of the record.
+
+## Windows launcher diagnostic follow-up
+
+The restricted-token launcher failed before child execution in hosted runs 47460527603
+and 47460531946 because its Node resolver combined two PATH matches. Selecting the first
+application resolved that fixture defect; it did not qualify the denial test. Runs
+47460890966 and 47460895693 then reported `CreateProcessWithTokenW` error 5.
+
+Run 47461705736 (PR companion 47461712253) preserved the original failure and added
+controls: original primary token, unchanged copy and SeDebug-removed copy all returned
+error 5. Both inspected token types were primary; SeImpersonatePrivilege was enabled;
+the same absolute Node executable was readable and its version check had already run
+in the source context. These facts do not establish why alternate-token creation fails,
+but do not isolate the failure to SeDebug removal. No privileges or OS policy were changed.
+
+A separate disposable PowerShell/C# diagnostic now verifies temporary synchronous thread
+impersonation. It saves and verifies restoration of the prior thread context, verifies
+SeDebug is absent from the effective token, requires fresh OpenProcess error 5 against
+its own deny-DACL process, and verifies the primary token is unchanged. Unverifiable
+restoration terminates the disposable process. Independent security source review approved.
+Local Windows execution passed where the original token already lacked SeDebug; hosted
+execution with enabled SeDebug remains pending. The original failing qualification step
+is retained. This diagnostic is not addon, ordinary-user or full native qualification.
+
+No JavaScript or Node-API callbacks execute under impersonation. A later addon diagnostic
+must preserve this boundary; wrapping exported JS methods in an impersonating callback
+would allow inherited property setters to execute under that context and was rejected
+before implementation.
