@@ -1,0 +1,70 @@
+{
+  "commit": "50c4cf0c5587d9121519e1c0763f8bbd464c3aa4",
+  "run": "https://github.com/alex-voloshin-dev/kommutator/actions/runs/47546829539",
+  "job": 145757215717,
+  "observations": [
+    {
+      "requestedEntries": [
+        "everyone allow read"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C allow list"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete,read"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny list,delete"
+    },
+    {
+      "requestedEntries": [
+        "user:root deny delete"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000 deny delete"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete",
+        "everyone allow read"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete\n 1: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C allow list"
+    },
+    {
+      "requestedEntries": [
+        "everyone allow read",
+        "everyone deny delete"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C allow list\n 1: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete",
+        "everyone deny delete"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete\n 1: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete,file_inherit"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete,file_inherit"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete,directory_inherit"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete,directory_inherit"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete,file_inherit,only_inherit"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete,file_inherit,only_inherit"
+    },
+    {
+      "requestedEntries": [
+        "everyone deny delete,file_inherit,limit_inherit"
+      ],
+      "effectiveAcl": "drwx------+ 3 501  20  96 Dec  5 17:16 /private/var/folders/9d/l02zfgrs7c16twd3wbpdmhkc0000gn/T/kom-profile-whLWnV\n 0: ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C deny delete,file_inherit,limit_inherit"
+    }
+  ]
+}
