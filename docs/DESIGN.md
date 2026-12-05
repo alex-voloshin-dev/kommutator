@@ -870,14 +870,15 @@ not declared done on the strength of a working inbox.
 
 ### Reserved native-client and shared Desktop contracts (2026-12-04)
 
-**Not active runtime behavior.** The approved native-client design in
+**Native local runtime remains reserved.** The approved native-client design in
 [PR 59](https://github.com/alex-voloshin-dev/kommutator/pull/59) is recorded here before
 its handlers, migration and platform integration. The separate
 [experimental native schema entrypoint](../packages/protocol/src/experimental-native.ts)
 and [wire specification](PROTOCOL.md#reserved-native-client-contracts) reserve runtime
-contract **5**, daemon schema **7**, hub schema **9** against active **4/6/8**. These
-reservations do not bump current constants, migrate state, advertise a feature or enable
-new IPC methods. Recheck allocations before activation. Active `ipc.hello` continues
+contract **5** and daemon schema **7** against active **4/6**. N10 implements the hub
+portion independently: hub schema **9**, `session.shared.upsert` and negotiated
+`shared-desktop-source-v1`. Local reservations do not enable new IPC methods or local
+shared-source admission; the current daemon does not offer the shared feature. Active `ipc.hello` continues
 rejecting `client: shared-source`. Parsing a candidate object grants no authority.
 
 **Environment and ownership.** One state-writing daemon owns each verified native
@@ -1005,10 +1006,10 @@ Shared read/ack changes common receipt state, not proof all chats read it. No sh
 idle wake is installed. Schema changes, signed native artifacts, cross-user/privacy, lifetime,
 crash/activation and actual CLI/Desktop acceptance remain required before support/release.
 
-The [N10 hub amendment](sdlc/shared-source-hub/tech-design.md) proposes the exact
+The [N10 hub amendment](sdlc/shared-source-hub/tech-design.md) defines the exact
 `session.shared.upsert` register/update/reincarnate wire contract, common registration replay
-namespace, connection capability checks and schema-9 projection/migration rules. Its review
-must complete before behavior changes. Feature negotiation is compatibility, not grant
+namespace, connection capability checks and schema-9 projection/migration rules. Feature
+negotiation is compatibility, not grant
 authorization; the hub retains authenticated daemon-host authority. Ordinary peers continue
 listing/addressing shared handles and reading their own deliveries from shared senders.
 No new local IPC admission or runtime-contract bump is part of this hub increment.

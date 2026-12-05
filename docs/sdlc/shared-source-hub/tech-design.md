@@ -27,8 +27,8 @@ and [plan N10](../desktop-platform-clients/plan.md#n10--hub-shared-source-scope-
 The parent [PRD](../desktop-platform-clients/prd.md) was machine-loaded as `ready: true`.
 No separate child PRD is needed: this implements the hub portions of G1/G6/G7 and
 A1/A2/A7/A9. G2–G5 and native installation/grant qualification remain parent tasks.
-Independent and external design reviews approved this contract. It is not yet
-implemented behavior. [ADR 001](adr-001-dedicated-shared-admission.md) records the alternatives.
+Independent and external design reviews approved this contract. Source implementation
+and its qualification limits are recorded in [implementation](implementation.md). [ADR 001](adr-001-dedicated-shared-admission.md) records the alternatives.
 
 ## Authority and negotiation
 
@@ -142,7 +142,7 @@ the shared upsert result without importing the experimental module cyclically. R
 same shared field definitions in the experimental candidate and active result to avoid drift.
 
 Qualified clients retain scope/kind through RegisteredSession, list and whoami parsing.
-The active daemon remains ordinary-only: its GenericSession/IPC path cannot claim shared
+The active daemon remains ordinary-only: its generic session/IPC path cannot claim shared
 scope, its stored ordinary identity is unchanged, and it does not negotiate this feature.
 Any necessary narrow parser rejection/preservation edits must be identified separately;
 there is no grant catalog or shared daemon owner in this increment.

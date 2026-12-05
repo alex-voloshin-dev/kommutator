@@ -64,6 +64,17 @@ export const Session = z.object({
 });
 export type Session = z.infer<typeof Session>;
 
+export const SHARED_SOURCE_FEATURE = "shared-desktop-source-v1";
+export const SharedName = Ident.refine(value => value.startsWith("shared-") && value.length > 7, "shared name required");
+export const ExplicitProject = z.string().min(1).max(300)
+  .refine(value => value.trim() === value && !/[\u0000-\u001f\u007f]/u.test(value), "invalid explicit project");
+export const SharedSourceSession = Session.omit({ vendor_session_id: true, cwd: true }).extend({
+  vendor: z.literal("other"), name: SharedName,
+  identity_scope: z.literal("shared-source"), source_kind: z.literal("claude-desktop"),
+  project_key: ExplicitProject, wake: z.literal("off"), capability: z.literal("none"),
+}).strict();
+
+
 export const Message = z.object({
   id: MessageId.optional(), // assigned by the hub
   from: z.string().max(130), // handle
@@ -123,6 +134,7 @@ export const Methods = {
   "hello": z.object({
     host: Ident,
     agentd_version: z.string().max(40),
+    capabilities: z.array(z.string().min(1).max(64)).max(32).optional(),
     protocol_version: z.number().int(),
   }),
   /**
@@ -151,7 +163,12 @@ export const Methods = {
     // update: id required, every other field optional (a status-only update is the common case).
     // capability is daemon-owned: later hook facts can change the effective delivery mode.
     z.object({ op: z.literal("update"), session: Session.pick({ id: true, name: true, role: true, status_line: true, wake: true, capability: true }).partial().extend({ wake: Session.shape.wake.removeDefault().optional(), capability: Capability.optional() }).required({ id: true }).strict() }),
-    z.object({ op: z.literal("reincarnate"), session: Session.required({ id: true }), reg_id: z.string().min(8).max(64) }),
+    z.object({ op: z.literal("reincarnate"), session: Session.extend({ identity_scope: z.literal("session").optional(), source_kind: z.never().optional() }).required({ id: true }), reg_id: z.string().min(8).max(64) }),
+  ]),
+  "session.shared.upsert": z.discriminatedUnion("op", [
+    z.object({ op: z.literal("register"), session: SharedSourceSession.omit({ id: true, incarnation: true }), reg_id: z.string().min(8).max(64) }).strict(),
+    z.object({ op: z.literal("update"), session: z.object({ id: SessionId, name: SharedName.optional(), role: Ident.optional(), status_line: z.string().max(LIMITS.statusLine).optional() }).strict() }).strict(),
+    z.object({ op: z.literal("reincarnate"), reg_id: z.string().min(8).max(64), session: z.object({ id: SessionId, host: Ident, identity_scope: z.literal("shared-source"), source_kind: z.literal("claude-desktop") }).strict() }).strict(),
   ]),
   /** The hub ignores a `gone` whose incarnation is older than the session's current one. */
   "session.gone": z.object({ session_id: SessionId, incarnation: z.number().int().nonnegative() }),

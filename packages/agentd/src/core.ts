@@ -6,7 +6,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { basename, dirname, isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import * as z from "zod";
-import { Methods, Notifications, Results, RegisteredSession, Session, Message, OutboundMessage, PROTOCOL_VERSION, toIdent, type MethodName } from "@kommutator/protocol";
+import { Methods, Notifications, Results, RegisteredOrdinarySession, Session, Message, OutboundMessage, PROTOCOL_VERSION, toIdent, type MethodName } from "@kommutator/protocol";
 import { claudeAdapter, claudeCapability } from "./adapters/claude.js";
 import { codexAdapter } from "./adapters/codex.js";
 import { genericAdapter } from "./adapters/generic.js";
@@ -751,7 +751,7 @@ export class DaemonCore {
       if (!current.session.id) throw new RpcError(-32021, "session registration is pending hub connectivity");
       const topics = Results["topic.list"].parse(await this.transport.request("topic.list", { session_id: current.session.id }));
       this.currentOwner(peer, record);
-      return { session: RegisteredSession.parse(current.session), topics: topics.topics };
+      return { session: RegisteredOrdinarySession.parse(current.session), topics: topics.topics };
     }
     if (method === "hook.poll") {
       const event = Poll.parse(value).event;

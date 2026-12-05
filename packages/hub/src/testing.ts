@@ -2,7 +2,7 @@ import * as z from "zod";
 import { PROTOCOL_VERSION, Notifications } from "@kommutator/protocol";
 import { openDatabase } from "./db.js";
 import { createHubRuntime, type HubRuntimeOptions } from "./rpc.js";
-import type { HubPeer } from "./context.js";
+import { canDeliver, type HubPeer } from "./context.js";
 
 const Reply = z.object({
   id: z.number(),
@@ -47,7 +47,7 @@ export function createConformanceHarness(options: Omit<HubRuntimeOptions, "db"> 
       const unsubscribe = runtime.events.subscribe((event) => {
         if (event.type !== "deliver") return;
         const data = DeliveryEvent.parse(event.data);
-        if (data.host === peer.host) deliveries.push(data.notification);
+        if (data.host === peer.host && canDeliver(runtime.context, peer, data.notification.session_id)) deliveries.push(data.notification);
       });
       const disconnect = () => {
         connected = false;

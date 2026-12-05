@@ -181,7 +181,9 @@ The read-only dashboard consumes an authenticated snapshot and event stream.
 Negotiated unread recovery uses `deliveries.resync.page` and the shared coordinator
 in `packages/agentd/src/resync.ts`. Fixed highwaters, encoded page bounds and indexed
 lookups keep each recovery page bounded. Transient scan cursors do not mark messages
-read. Hub schema 8 adds unread-range and target lookup indexes; old peers retain the
+read. Hub schema 8 adds unread-range and target lookup indexes; schema 9 adds immutable shared-source
+scope and dedicated negotiated hub admission. Local shared-source grant admission remains
+unimplemented; the current daemon offers no shared-source capability. Old peers retain the
 legacy recovery limitation. Exact authority/epoch checks also fence wake rearming.
 
 MCP send/ack outcomes have a separate bounded local observation journal in
