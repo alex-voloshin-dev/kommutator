@@ -1,6 +1,6 @@
 ---
 type: review
-target: be273bef6b35066e959cd01b0c1c97c6affb2bf6
+target: 15c1e57d4d1e4de7fe4b874951d0f0cd7808c247
 iteration: 2
 verdict: approve
 findings: []
@@ -52,3 +52,25 @@ assumptions, second-principal denial, PID/birth replacement behavior, malformed
 prelude handling, and cancellation/late-completion behavior. Source review
 cannot establish those runtime results. N04 remains dormant until the later
 lifecycle and admission integration is reviewed.
+
+## Darwin pending-connect addendum
+
+The incremental review covers `f4fb9b3`, `73d164b`, and `15c1e57` on top of
+the original reviewed source. `connect_endpoint` records both immediate
+success and `EINPROGRESS` as pending, without admitting the peer. The reactor
+registers write interest, checks `SO_ERROR` on readiness, and only then calls
+`verify`, which obtains OS peer identity. A failed
+completion closes that connection locally; the per-connection catch prevents
+the exception from closing unrelated channels. `connection_step` checks the
+original connect operation's cancellation and deadline before its pending
+return, and terminal cleanup cancels/unwatches the channel. Event dispatch
+ignores closed connections and uses a connection ID, so a late readiness
+event cannot authenticate a retired or different connection.
+
+This source path has no confirmed security blocker. The revised target fixture
+requires a pending-to-writable-to-`SO_ERROR` transition even if the kernel
+completed `connect()` immediately. It also checks a synthetic failed
+descriptor. The kernel `EINPROGRESS` outcome is not itself forced; the
+production completion path is shared by both syscall outcomes. Target execution
+and cancellation/expiry controls remain qualification gates. No native dynamic
+test was run in this review.
