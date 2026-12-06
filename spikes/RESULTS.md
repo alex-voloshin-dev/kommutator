@@ -2024,4 +2024,31 @@ published connection pass. A test-only bounded settled-baseline witness now
 waits for zero `dataCredits`, `authentication` and `completed` before payload;
 it preserves the zero assertion and subsequent credit/reap checks. This is
 fixture setup correction, not evidence of a production credit defect. The
-corrected target run is pending.
+corrected target run passed 1/1 in all four Mac/Windows push/PR jobs at
+`6419eea`, alongside READY 3/3 and idle-terminal 2/2. See
+`docs/sdlc/native-private-ipc/qa-5.md` for exact job IDs and witness limits.
+
+At the later READY read-ahead candidate, local ordered build and typecheck
+passed; the full workspace run passed 1,132 tests (53 protocol, 304 hub,
+359 agentd, 416 CLI). A subsequent `pnpm release:check` passed frozen
+install, audit, catalog validation, build, typecheck, protocol 53 and hub
+304, then stopped at agentd 358/359: an unchanged legacy-context restart/
+board-history test exceeded its five-second limit (reported 6,475 ms).
+CLI, script, packaging and exported E2E stages were not reached in that
+release gate. The green workspace run does not explain the failure; no
+deadline changed or blind local rerun was made. At source `96dab76`, the
+new test-addon-only READY read-ahead witness passed as part of 4/4 READY
+cases in macOS PR job `146243404389` and both Windows jobs
+`146243420943`/`146243404500`. Mac push job `146243421201` stopped before
+READY on unchanged N03 concurrent profile initialization: 27/28 profiles,
+`readDescriptor` `io-unavailable` at the coarse `acquire` phase. That error
+is distinct from a new READY failure; its exact native step remains unknown.
+See `docs/sdlc/native-private-ipc/qa-6.md`.
+
+The `readDescriptor phase=acquire` label covers five native steps. A
+test-addon-only follow-up at `be544e4` records the subphase (1–5) and
+numeric errno at the actual `io-unavailable` rejection, capped to eight
+lines per process. This is bounded diagnostic evidence for a future hosted
+recurrence; it cannot explain the earlier job retroactively. A composite
+close/revalidation path may leave errno stale. Production error handling,
+locking and retries are unchanged.

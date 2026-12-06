@@ -239,9 +239,29 @@ bytes in one raw-server write. Its first review found that a single write
 alone could pass even if the OS split the bytes across native reads. The
 revision requires a test-addon-only positive count of bytes captured in the
 client's READY read-ahead buffer and exact application-byte delivery. Hosted
-Mac/Windows execution of this new case is pending; an OS split may make that
-test fail without proving a production defect. No production addon behavior
-changed.
+target execution at `96dab76` passed 4/4 READY cases in macOS PR and both
+Windows jobs. The macOS push job failed earlier in unchanged N03 concurrent
+profile initialization (`readDescriptor`/`acquire`/`io-unavailable`), so it did
+not run this case. See [QA round 6](qa-6.md). A split READY read could make
+this positive test fail without proving a production defect. No production
+addon behavior changed; the N03 failure's cause remains unknown.
+The existing `readDescriptor phase=acquire` label covers initial and
+post-lock directory revalidation, opening the writer lock, private-file
+validation and acquiring the OS lock. A separately reviewed, test-addon-only
+diagnostic now records a bounded subphase number and numeric errno at the
+actual `io-unavailable` rejection, with no path or payload. The errno may be
+stale for composite operations; the change provides evidence for a future
+recurrence, not a fix or diagnosis of the historical failure.
+
+At the new READY read-ahead candidate, the ordered local workspace gate
+passed build, typecheck and 1,132 tests (protocol 53, hub 304, agentd 359,
+CLI 416). A subsequent `pnpm release:check` passed its frozen install,
+audit, catalog checks, build, typecheck, protocol 53 and hub 304, then stopped
+at agentd 358/359: the unchanged legacy-context restart/board-history test
+exceeded its 5-second limit (reported 6,475 ms). CLI, script, packaging and
+exported E2E stages did not run in that release gate. The earlier green
+workspace run does not explain this failure. No timeout was changed and no
+blind rerun was made.
 
 ## Checklist and remaining gates
 
