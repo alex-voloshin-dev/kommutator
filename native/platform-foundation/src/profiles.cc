@@ -45,7 +45,29 @@ constexpr napi_type_tag lease_tag{0xd58ee4d1eb974f98ULL, 0x87f87e18b9538264ULL};
 std::atomic<unsigned> profiles{0};
 auto& leases = native_lease_count;
 struct Error { const char* code; };
-[[noreturn]] void reject(const char* code) { throw Error{code}; }
+#ifdef KOM_PROFILE_TESTING
+// 1: initial revalidation, 2: lock open, 3: lock validation,
+// 4: lock acquisition, 5: post-lock revalidation.
+thread_local unsigned acquire_diagnostic_phase = 0;
+thread_local unsigned acquire_diagnostic_count = 0;
+struct AcquireDiagnostic {
+  const unsigned previous = acquire_diagnostic_phase;
+  explicit AcquireDiagnostic(unsigned phase) { acquire_diagnostic_phase = phase; }
+  ~AcquireDiagnostic() { acquire_diagnostic_phase = previous; }
+  void phase(unsigned value) { acquire_diagnostic_phase = value; }
+};
+#endif
+[[noreturn]] void reject(const char* code) {
+#ifdef KOM_PROFILE_TESTING
+  if (acquire_diagnostic_phase != 0 && std::strcmp(code, "io-unavailable") == 0 && acquire_diagnostic_count < 8) {
+    const int observed_errno = errno;
+    ++acquire_diagnostic_count;
+    std::fprintf(stderr, "n03-acquire phase=%u errno-at-reject=%d\n", acquire_diagnostic_phase, observed_errno);
+    errno = observed_errno;
+  }
+#endif
+  throw Error{code};
+}
 void check(napi_status status) { if (status != napi_ok) reject("resource-limit"); }
 napi_value str(napi_env env, const std::string& input) {
   napi_value value; check(napi_create_string_utf8(env, input.data(), input.size(), &value)); return value;
@@ -687,12 +709,24 @@ struct Lease {
   ~Lease() { (void)close_status(); }
 };
 std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std::string& purpose) {
+#ifdef KOM_PROFILE_TESTING
+  AcquireDiagnostic diagnostic(1);
+#endif
   if (leases.fetch_add(1) >= 64) { --leases; reject("resource-limit"); }
   struct Slot { bool transferred = false; ~Slot() { if (!transferred) --leases; } } slot;
   revalidate(*dir);
+#ifdef KOM_PROFILE_TESTING
+  diagnostic.phase(2);
+#endif
   Owned file = open_file(*dir, lock_name(purpose), true, true);
   if (file.h == invalid) reject("io-unavailable");
+#ifdef KOM_PROFILE_TESTING
+  diagnostic.phase(3);
+#endif
   private_file(file.h, *dir);
+#ifdef KOM_PROFILE_TESTING
+  diagnostic.phase(4);
+#endif
 #ifdef _WIN32
   OVERLAPPED overlap{};
   if (!LockFileEx(file.h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlap)) {
@@ -704,6 +738,9 @@ std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std:
     if (errno == EWOULDBLOCK || errno == EAGAIN) { file.close_checked(); return nullptr; }
     reject("io-unavailable");
   }
+#endif
+#ifdef KOM_PROFILE_TESTING
+  diagnostic.phase(5);
 #endif
   revalidate(*dir);
   auto lease = std::make_unique<Lease>(dir, std::move(file), purpose);

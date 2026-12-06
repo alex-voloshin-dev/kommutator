@@ -96,7 +96,11 @@ function child(t, ...args) {
     if (value.exitCode === null && value.signalCode === null) value.kill('SIGKILL');
     await exited; lines.close();
   });
-  return { value, exited, async line() {
+  return { value, exited, diagnostics() {
+    return stderr.split(/\r?\n/).filter(line =>
+      /^n03-acquire phase=[1-5] errno-at-reject=[0-9]+$/.test(line) ||
+      /^n03-read-descriptor phase=acquire$/.test(line)).slice(0, 8);
+  }, async line() {
     const line = await iterator.next(); assert.equal(line.done, false, stderr); return line.value;
   }, async result() { return JSON.parse(await this.line()); } };
 }
@@ -230,9 +234,13 @@ test('held writer blocks reads and writes, survives profile close, and is never 
 test('concurrent fresh callers reuse exactly one descriptor and host', { timeout: 15000 }, async t => {
   const path = directory(t);
   const contenders = Array.from({ length: 6 }, () => child(t, 'initialize', path));
+  const closed = Promise.all(contenders.map(({ value }) => once(value, 'close')));
   const results = await Promise.all(contenders.map(value => value.result()));
-  assert.equal(results.filter(value => value.kind === 'initialized').length, 1);
-  for (const value of results) assert.deepEqual(value.descriptor, results[0].descriptor);
+  await closed;
+  const evidence = JSON.stringify({ outcomes: results.map(value => value.kind),
+    acquire: contenders.map(value => value.diagnostics()) });
+  assert.equal(results.filter(value => value.kind === 'initialized').length, 1, evidence);
+  for (const value of results) assert.deepEqual(value.descriptor, results[0].descriptor, evidence);
 });
 
 test('write/flush failures preserve old state and post-publication failure is explicitly uncertain', t => {
