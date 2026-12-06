@@ -266,10 +266,11 @@ std::shared_ptr<NativeEndpoint> create_endpoint(const std::shared_ptr<ProfileAut
 std::shared_ptr<NativeChannel> connect_endpoint(const std::shared_ptr<ProfileAuthority>& profile) {
   revalidate(profile); auto addr = address(profile); struct stat before{}; verify_socket(profile, before);
   auto channel = socket_channel();
-  if (connect(channel->fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
-    if (errno != EINPROGRESS) throw AuthorityError{"io-unavailable"};
-    channel->connecting = true;
-  }
+  if (connect(channel->fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0 && errno != EINPROGRESS)
+    throw AuthorityError{"io-unavailable"};
+  // Even an immediate connect must pass reactor readiness and SO_ERROR before
+  // peer admission. This keeps one bounded completion path for all clients.
+  channel->connecting = true;
   revalidate(profile); struct stat after{}; verify_socket(profile, after);
   if (before.st_dev != after.st_dev || before.st_ino != after.st_ino) throw AuthorityError{"profile-unsafe"};
   return channel;

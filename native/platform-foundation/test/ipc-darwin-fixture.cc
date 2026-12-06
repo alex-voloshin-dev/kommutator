@@ -195,18 +195,19 @@ void connect_completion_control(const std::shared_ptr<ProfileAuthority>& p) {
   auto channel = connect_endpoint(p);
   auto reactor = make_platform_reactor();
   auto result = reactor->connect_result(channel, false);
-  require(result.kind == IoResult::complete || result.kind == IoResult::pending,
-    "connect returns complete or pending");
-  if (result.kind == IoResult::pending) {
-    reactor->watch(channel, 41, false, true);
-    const auto deadline = Clock::now() + std::chrono::seconds(1);
-    while (result.kind == IoResult::pending && Clock::now() < deadline) {
-      for (const auto& event : reactor->wait()) if (event.id == 41 && (event.writable || event.eof))
-        result = reactor->connect_result(channel, true);
+  require(result.kind == IoResult::pending, "connect waits for reactor readiness even after immediate syscall success");
+  reactor->watch(channel, 41, false, true);
+  const auto deadline = Clock::now() + std::chrono::seconds(1);
+  bool observed_writable = false;
+  while (result.kind == IoResult::pending && Clock::now() < deadline) {
+    for (const auto& event : reactor->wait()) if (event.id == 41 && (event.writable || event.eof)) {
+      observed_writable = true;
+      result = reactor->connect_result(channel, true);
     }
-    require(result.kind == IoResult::complete, "pending connect completes within original deadline");
-    reactor->unwatch(channel);
   }
+  require(observed_writable && result.kind == IoResult::complete,
+    "connect completes through writable SO_ERROR within original deadline");
+  reactor->unwatch(channel);
   require(channel_peer(channel)->pid == own_pid(), "completed connect has verified peer");
   close_endpoint(endpoint);
 
