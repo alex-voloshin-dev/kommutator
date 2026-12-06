@@ -125,6 +125,15 @@ target behavior still requires macOS CI execution. Apple documents the
 as ACL support; that capability alone does not prove a particular socket has
 no ACL, so both checks are required.
 
+Subsequent macOS CI isolated a test-fixture error: setting an allocated
+zero-entry ACL on the socket succeeded, while `acl_get_link_np` returned
+`ENOENT` and the no-follow attribute query still reported stored extended
+security (76 bytes). The production verifier correctly refused that ambiguous
+state. The target fixture now asserts this refusal, then calls the documented
+[`acl_delete_link_np`](https://carta.tech/man/acl_delete/3/macos) API to remove
+the test ACL and requires acceptance of the unchanged owned socket afterward.
+Deletion behavior remains a target CI gate. No runtime policy was relaxed.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.

@@ -16,7 +16,7 @@ test('Darwin socket backend enforces ACL, pathname, inode and ancillary boundari
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   const lines = result.stdout.split(/\r?\n/);
   for (const marker of [
-    'empty ACL accepted and explicit grant or permissive mode refused',
+    'absent ACL accepted; explicit grant, stored zero ACL and permissive mode refused',
     'occupied paths and foreign inode are never unlinked',
     'held-directory substitution and overlong socket pathname refused',
     'SCM_RIGHTS refused without retaining the received descriptor',

@@ -72,65 +72,6 @@ struct Fixture {
   }
   ~Fixture() { std::error_code error; std::filesystem::remove_all(path, error); }
 };
-void observe_acl_evidence(const std::shared_ptr<ProfileAuthority>& p, const struct stat& socket) {
-  struct statfs filesystem{};
-  errno = 0;
-  const int filesystem_status = fstatfs(p->directory, &filesystem);
-  const int filesystem_error = errno;
-  struct stat mount{};
-  errno = 0;
-  const int mount_status = filesystem_status == 0 ? stat(filesystem.f_mntonname, &mount) : -2;
-  const int mount_error = errno;
-  attrlist volume_request{};
-  volume_request.bitmapcount = ATTR_BIT_MAP_COUNT;
-  volume_request.volattr = ATTR_VOL_INFO | ATTR_VOL_CAPABILITIES;
-  struct VolumeObservation {
-    uint32_t length = 0;
-    vol_capabilities_attr_t capabilities{};
-  } volume;
-  errno = 0;
-  const int volume_status = mount_status == 0 ?
-    getattrlist(filesystem.f_mntonname, &volume_request, &volume, sizeof(volume), 0) : -2;
-  const int volume_error = errno;
-  attrlist leaf_request{};
-  leaf_request.bitmapcount = ATTR_BIT_MAP_COUNT;
-  leaf_request.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_EXTENDED_SECURITY;
-  struct LeafObservation {
-    uint32_t length = 0;
-    attribute_set_t returned{};
-    std::array<unsigned char, ATTR_MAX_BUFFER - sizeof(uint32_t) - sizeof(attribute_set_t)> extra{};
-  } leaf_observation;
-  static_assert(sizeof(leaf_observation) == ATTR_MAX_BUFFER);
-  errno = 0;
-  const int leaf_status = getattrlistat(p->directory, leaf, &leaf_request, &leaf_observation,
-    sizeof(leaf_observation), FSOPT_NOFOLLOW | FSOPT_REPORT_FULLSIZE);
-  const int leaf_error = errno;
-  constexpr auto index = VOL_CAPABILITIES_INTERFACES;
-  constexpr auto mask = VOL_CAP_INT_EXTENDED_SECURITY;
-  std::printf("OBSERVED ACL evidence fs=%d/%d mount=%d/%d device=%d volume=%d/%d length=%u/%zu valid=%d support=%d leaf=%d/%d length=%u/%zu returned=%x\n",
-    filesystem_status, filesystem_error, mount_status, mount_error,
-    mount_status == 0 && mount.st_dev == socket.st_dev, volume_status, volume_error,
-    volume.length, sizeof(volume), volume_status == 0 && (volume.capabilities.valid[index] & mask) != 0,
-    volume_status == 0 && (volume.capabilities.capabilities[index] & mask) != 0,
-    leaf_status, leaf_error, leaf_observation.length, offsetof(LeafObservation, extra),
-    leaf_observation.returned.commonattr);
-  struct stat after{};
-  errno = 0;
-  const int after_status = fstatat(p->directory, leaf, &after, AT_SYMLINK_NOFOLLOW);
-  const int after_error = errno;
-  std::printf("OBSERVED ACL predicates length=%u/%zu groups=%x,%x,%x,%x,%x returned=%d security=%d after=%d/%d type=%d owner=%d mode=%o identity=%d\n",
-    leaf_observation.length, offsetof(LeafObservation, extra) + sizeof(attrreference_t),
-    leaf_observation.returned.commonattr, leaf_observation.returned.volattr,
-    leaf_observation.returned.dirattr, leaf_observation.returned.fileattr,
-    leaf_observation.returned.forkattr,
-    (leaf_observation.returned.commonattr & ATTR_CMN_RETURNED_ATTRS) != 0,
-    (leaf_observation.returned.commonattr & ATTR_CMN_EXTENDED_SECURITY) != 0,
-    after_status, after_error, after_status == 0 && S_ISSOCK(after.st_mode),
-    after_status == 0 && after.st_uid == socket.st_uid,
-    static_cast<unsigned>(after.st_mode & 0777),
-    after_status == 0 && after.st_dev == socket.st_dev && after.st_ino == socket.st_ino);
-  std::fflush(stdout);
-}
 void observe_fresh_socket(const std::shared_ptr<ProfileAuthority>& p) {
   auto channel = socket_channel();
   const auto addr = address(p);
@@ -138,44 +79,24 @@ void observe_fresh_socket(const std::shared_ptr<ProfileAuthority>& p) {
     "bind socket for metadata observation");
   struct stat initial{}, updated{};
   require(fstatat(p->directory, leaf, &initial, AT_SYMLINK_NOFOLLOW) == 0, "stat freshly bound socket");
-  errno = 0;
-  const int chmod_status = fchmodat(p->directory, leaf, 0600, AT_SYMLINK_NOFOLLOW);
-  const int chmod_error = errno;
+  require(fchmodat(p->directory, leaf, 0600, AT_SYMLINK_NOFOLLOW) == 0,
+    "restrict freshly bound socket");
   require(fstatat(p->directory, leaf, &updated, AT_SYMLINK_NOFOLLOW) == 0, "stat socket after mode request");
-  const auto path = p->path + "/" + leaf;
-  errno = 0;
-  acl_t acl = acl_get_link_np(path.c_str(), ACL_TYPE_EXTENDED);
-  const bool has_acl = acl != nullptr;
-  const int acl_error = errno;
-  const auto bytes = acl ? acl_size(acl) : -1;
-  const int validated = acl ? acl_valid(acl) : -1;
-  acl_entry_t entry{};
-  errno = 0;
-  const int first = acl ? acl_get_entry(acl, ACL_FIRST_ENTRY, &entry) : -2;
-  const int first_error = errno;
-  if (acl) require(acl_free(acl) == 0, "free observed socket ACL");
-  std::printf("OBSERVED socket mode=%o after=%o chmod=%d/%d ACL=%s/%d bytes=%lld valid=%d first=%d/%d\n",
-    static_cast<unsigned>(initial.st_mode & 0777), static_cast<unsigned>(updated.st_mode & 0777),
-    chmod_status, chmod_error, has_acl ? "present" : "absent", acl_error, static_cast<long long>(bytes),
-    validated, first, first_error);
-  std::fflush(stdout);
-  observe_acl_evidence(p, updated);
-  phase("fresh-verify-start");
+  require(initial.st_dev == updated.st_dev && initial.st_ino == updated.st_ino,
+    "mode change leaves freshly bound socket inode unchanged");
   struct stat checked{};
   verify_socket(p, checked);
-  phase("fresh-verify-complete");
   require(checked.st_dev == updated.st_dev && checked.st_ino == updated.st_ino,
-    "fresh socket with absent or empty ACL remains the verified inode");
+    "fresh socket with absent ACL remains the verified inode");
   require(unlinkat(p->directory, leaf, 0) == 0, "remove observation socket");
-  phase("fresh-unlink-complete");
+  phase("fresh-absent-acl-verified");
 }
 void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
-  phase("acl-create-start");
-  auto endpoint = create_endpoint(p); // Regresses the old rejection of empty ACL.
-  phase("acl-create-complete");
+  auto endpoint = create_endpoint(p);
   struct stat st{}; verify_socket(p, st);
-  phase("acl-initial-verify-complete");
   require((st.st_mode & 0777) == 0600, "socket private mode");
+  const auto owned_device = st.st_dev;
+  const auto owned_inode = st.st_ino;
   const auto path = p->path + "/agentd-native-v1.sock";
   acl_t acl = acl_init(1); require(acl != nullptr, "create ACL");
   acl_entry_t entry{}; uuid_t user{}; acl_permset_t permissions{};
@@ -186,45 +107,23 @@ void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
     acl_valid(acl) == 0, "one explicit socket ACL grant");
   require(acl_set_link_np(path.c_str(), ACL_TYPE_EXTENDED, acl) == 0, "set socket ACL grant");
   require(acl_free(acl) == 0, "free grant ACL");
-  phase("acl-grant-applied");
   rejects([&] { verify_socket(p, st); }, "profile-unsafe", "reject even same-user socket ACL grant");
-  phase("acl-grant-rejected");
+  phase("explicit-grant-rejected");
   acl = acl_init(0); require(acl != nullptr, "empty ACL allocation");
-  require(acl_set_link_np(path.c_str(), ACL_TYPE_EXTENDED, acl) == 0 && acl_free(acl) == 0, "restore empty ACL");
-  phase("acl-zero-restored");
-  struct stat restored{};
-  errno = 0;
-  const int restored_status = fstatat(p->directory, leaf, &restored, AT_SYMLINK_NOFOLLOW);
-  const int restored_error = errno;
-  errno = 0;
-  acl_t restored_acl = acl_get_link_np(path.c_str(), ACL_TYPE_EXTENDED);
-  const bool restored_has_acl = restored_acl != nullptr;
-  const int restored_acl_error = errno;
-  const ssize_t restored_acl_size = restored_acl ? acl_size(restored_acl) : -1;
-  const int restored_acl_valid = restored_acl ? acl_valid(restored_acl) : -1;
-  acl_entry_t restored_entry{};
-  errno = 0;
-  const int restored_first = restored_acl ? acl_get_entry(restored_acl, ACL_FIRST_ENTRY, &restored_entry) : -2;
-  const int restored_first_error = errno;
-  const int restored_free = restored_acl ? acl_free(restored_acl) : -2;
-  std::printf("OBSERVED restored ACL stat=%d/%d type=%d owner=%d mode=%o identity=%d getter=%d/%d size=%lld valid=%d first=%d/%d free=%d\n",
-    restored_status, restored_error, restored_status == 0 && S_ISSOCK(restored.st_mode),
-    restored_status == 0 && restored.st_uid == st.st_uid,
-    static_cast<unsigned>(restored.st_mode & 0777),
-    restored_status == 0 && restored.st_dev == st.st_dev && restored.st_ino == st.st_ino,
-    restored_has_acl, restored_acl_error, static_cast<long long>(restored_acl_size),
-    restored_acl_valid, restored_first, restored_first_error, restored_free);
-  std::fflush(stdout);
-  if (restored_status == 0) observe_acl_evidence(p, restored);
-  verify_socket(p, st);
-  phase("acl-zero-verified");
+  require(acl_set_link_np(path.c_str(), ACL_TYPE_EXTENDED, acl) == 0 && acl_free(acl) == 0,
+    "store zero-entry ACL");
+  rejects([&] { verify_socket(p, st); }, "profile-unsafe", "reject stored zero-entry ACL marker");
+  phase("stored-zero-acl-rejected");
+  require(acl_delete_link_np(path.c_str(), ACL_TYPE_EXTENDED) == 0, "delete socket ACL");
+  struct stat cleared{}; verify_socket(p, cleared);
+  require(cleared.st_dev == owned_device && cleared.st_ino == owned_inode,
+    "deleted ACL leaves owned socket inode unchanged");
+  phase("deleted-acl-verified");
   require(chmod(path.c_str(), 0644) == 0, "change socket mode");
-  rejects([&] { verify_socket(p, st); }, "profile-unsafe", "reject permissive socket mode");
-  phase("acl-permissive-mode-rejected");
+  rejects([&] { verify_socket(p, cleared); }, "profile-unsafe", "reject permissive socket mode");
   require(chmod(path.c_str(), 0600) == 0, "restore socket mode");
   close_endpoint(endpoint); require(access(path.c_str(), F_OK) != 0 && errno == ENOENT, "owned socket removed");
-  phase("acl-close-complete");
-  marker("empty ACL accepted and explicit grant or permissive mode refused");
+  marker("absent ACL accepted; explicit grant, stored zero ACL and permissive mode refused");
 }
 void path_controls(const std::shared_ptr<ProfileAuthority>& p) {
   const auto path = p->path + "/agentd-native-v1.sock";
