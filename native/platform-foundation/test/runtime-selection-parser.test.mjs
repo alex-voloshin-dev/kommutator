@@ -33,8 +33,14 @@ test('native worker parser and advisory TypeScript decoder agree on selected-run
       outcome: 'accepted' },
     { bytes: encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5', '"runtimeContract":5e0')),
       outcome: 'accepted' },
+    { bytes: encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5', '"runtimeContract":5.0')),
+      outcome: 'accepted' },
+    { bytes: encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5',
+      '"runtimeContract":4.294967295e9')), outcome: 'accepted' },
+    { bytes: encode({ ...selection, runtimeContract: 0xffffffff }), outcome: 'accepted' },
     { bytes: new Uint8Array(), outcome: 'selection-mismatch' },
     { bytes: new Uint8Array([0xc3, 0x28]), outcome: 'selection-mismatch' },
+    { bytes: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), valid]), outcome: 'selection-mismatch' },
     { bytes: new Uint8Array(4097), outcome: 'selection-mismatch' },
     { bytes: encoder.encode('{'), outcome: 'selection-mismatch' },
     { bytes: encode({ ...selection, digest: 'A'.repeat(64) }), outcome: 'selection-mismatch' },
@@ -45,6 +51,19 @@ test('native worker parser and advisory TypeScript decoder agree on selected-run
     { bytes: encode({ ...selection, runtimeContract: 0 }), outcome: 'selection-mismatch' },
     { bytes: encode({ ...selection, daemonSchema: 0x100000000 }), outcome: 'selection-mismatch' },
     { bytes: encode({ ...selection, runtimeContract: 5.1 }), outcome: 'selection-mismatch' },
+    { bytes: encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5',
+      '"runtimeContract":5e-1')), outcome: 'selection-mismatch' },
+    { bytes: encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5',
+      '"runtimeContract":4294967296')), outcome: 'selection-mismatch' },
+    { bytes: encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5',
+      '"runtimeContract":5e309')), outcome: 'selection-mismatch' },
+    { bytes: encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5',
+      '"runtimeContract":05')), outcome: 'selection-mismatch' },
+    { bytes: encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5',
+      '"runtimeContract":-1')), outcome: 'selection-mismatch' },
+    { bytes: encoder.encode(JSON.stringify(selection).replace('"format":"selected-runtime-v1"',
+      '"format":"selected-\\u0000runtime-v1"')), outcome: 'selection-mismatch' },
+    { bytes: encode({ ...selection, digest: `é${'a'.repeat(63)}` }), outcome: 'selection-mismatch' },
     { bytes: encoder.encode(JSON.stringify(selection).replace('"profileId":',
       `"profileId":"${profileId}","profileId":`)), outcome: 'selection-mismatch' },
     { bytes: encoder.encode(JSON.stringify(selection).replace('"profileId":',
@@ -54,14 +73,25 @@ test('native worker parser and advisory TypeScript decoder agree on selected-run
   const native = runNative(cases);
   assert.equal(native.length, cases.length);
   for (const [index, entry] of cases.entries()) {
-    assert.equal(native[index], entry.outcome, `native case ${index}`);
-    try {
-      decodeRuntimeSelection(entry.bytes, profileId);
-      assert.equal(entry.outcome, 'accepted', `TypeScript case ${index}`);
-    } catch (error) {
-      assert.equal(error.code, entry.outcome, `TypeScript case ${index}`);
+    const [status, ...fields] = native[index].split('\t');
+    assert.equal(status, entry.outcome, `native case ${index}`);
+    if (entry.outcome === 'accepted') {
+      const decoded = decodeRuntimeSelection(entry.bytes, profileId);
+      assert.deepEqual(fields, [decoded.profileId, decoded.digest, String(decoded.runtimeContract),
+        String(decoded.daemonSchema), decoded.activationEpoch], `native fields case ${index}`);
+    } else {
+      assert.deepEqual(fields, [], `native fields case ${index}`);
+      assert.throws(() => decodeRuntimeSelection(entry.bytes, profileId),
+        error => error?.code === entry.outcome, `TypeScript case ${index}`);
     }
   }
   assert.deepEqual(runNative([{ bytes: valid }], 'NOT-A-UUID'), ['invalid-argument']);
   assert.throws(() => decodeRuntimeSelection(valid, 'NOT-A-UUID'), error => error?.code === 'invalid-argument');
+});
+
+test('native parser rejects values made integral only by JavaScript rounding', () => {
+  const rounded = encoder.encode(JSON.stringify(selection).replace('"runtimeContract":5',
+    '"runtimeContract":5.0000000000000001'));
+  assert.deepEqual(runNative([{ bytes: rounded }]), ['selection-mismatch']);
+  assert.equal(decodeRuntimeSelection(rounded, profileId).runtimeContract, 5);
 });

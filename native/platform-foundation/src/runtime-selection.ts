@@ -2,7 +2,8 @@ const maxSelectionBytes = 4_096;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
 const fields = ['format', 'profileId', 'digest', 'runtimeContract', 'daemonSchema', 'activationEpoch'];
-const decoder = new TextDecoder('utf-8', { fatal: true });
+// Keep an initial BOM visible to JSON.parse, which rejects it as non-JSON.
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 export type RuntimeSelection = Readonly<{
   format: 'selected-runtime-v1';

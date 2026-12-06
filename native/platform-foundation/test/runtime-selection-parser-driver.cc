@@ -28,7 +28,9 @@ int main(int argc, char** argv) {
     switch (result.status) {
       case n05::SelectionParseStatus::accepted:
         if (!result.value) return 2;
-        std::cout << "accepted\n";
+        std::cout << "accepted\t" << result.value->profile_id << '\t' << result.value->digest << '\t'
+          << result.value->runtime_contract << '\t' << result.value->daemon_schema << '\t'
+          << result.value->activation_epoch << '\n';
         break;
       case n05::SelectionParseStatus::invalid_argument: std::cout << "invalid-argument\n"; break;
       case n05::SelectionParseStatus::selection_mismatch: std::cout << "selection-mismatch\n"; break;
