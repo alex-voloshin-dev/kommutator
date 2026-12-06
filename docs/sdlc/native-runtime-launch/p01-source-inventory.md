@@ -34,13 +34,15 @@ labels or blindly merge/rebase the stack.
 
 ## Implemented symbols and ownership
 
-Maintainer integration decision (2026-12-06): the Kommutator maintainer owns
-the shared N03/N04/N05 bridge and assigns one writer at a time to the files
-below. The order is N04 authority/IPC, retained read, parser, scheduler,
-then the N05 worker-backed lease/CAS bridge. Before each source mutation,
-refresh the draft heads and compare final trees; carry unique documentation
-forward explicitly. This approves the integration order for P01, not a source
-merge or a platform support claim.
+Maintainer integration decision (2026-12-06): no separate component owner is
+recorded in this candidate chain or in CODEOWNERS. The Kommutator maintainer
+assumes shared N03/N04/N05 integration ownership for this sequence and assigns
+one writer at a time to the files below. The order is N04 authority/IPC,
+retained read, parser, scheduler, then the N05 worker-backed lease/CAS bridge.
+Before each source mutation, refresh the draft heads and compare final trees;
+carry unique documentation forward explicitly. Reconfirm ownership if another
+maintainer takes responsibility for a shared file. This is the P01 ordering
+decision, not approval of a source merge or a platform support claim.
 
 | Boundary | Existing source at #72 tip | Owner for integration | Still proposed or absent |
 | --- | --- | --- | --- |
