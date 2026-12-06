@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdtempSync, chmodSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { makePrivateTestDirectory } from './ipc-test-directory.mjs';
 const native = createRequire(import.meta.url)('../dist/foundation-test.node');
 const mode = process.argv[2];
 const profiles = [], listeners = [], peers = [];
-const directory = mkdtempSync(join(homedir(), '.kipc-review-'));
+const directory = makePrivateTestDirectory(join(homedir(), '.kipc-review-'));
 console.log(`FIXTURE ${JSON.stringify({ directory })}`);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(predicate, label) {
@@ -15,7 +16,7 @@ async function until(predicate, label) {
   throw new Error(`Missing positive witness: ${label}`);
 }
 function profile() {
-  const path = mkdtempSync(join(directory, 'p-')); chmodSync(path, 0o700);
+  const path = makePrivateTestDirectory(join(directory, 'p-'));
   const raw = native.profiles.openDirectory(path), scope = raw.inspect();
   raw.initializeDescriptor(new TextEncoder().encode(JSON.stringify({ format: 'native-profile-v1', profile_id: randomUUID(),
     platform: scope.platform, environment: scope.environment, principal: scope.principal, directory_identity: scope.directoryIdentity,
@@ -178,7 +179,7 @@ try {
   console.log(`PASS ${mode}`);
 } catch (error) { failed = true; console.error(error); }
 finally {
-  native.ipc.controlTest('reset', 1);
+  if (listeners.length) native.ipc.controlTest('reset', 1);
   for (const value of peers) await value.close();
   for (const value of listeners) await value.close();
   await Promise.allSettled([...peers, ...listeners].map(v => v.closed));

@@ -2,26 +2,19 @@
 // explicitly synthetic in-memory backend; target builds use their native OS I/O.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdtempSync, chmodSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import { parentPort } from 'node:worker_threads';
+import { makePrivateTestDirectory } from './ipc-test-directory.mjs';
 const mode = process.argv[2] ?? 'roundtrip';
 const require = createRequire(import.meta.url);
 const native = require(`../dist/${process.env.KOM_NATIVE_FIXTURE_ADDON ?? 'foundation-test.node'}`);
 if (mode === 'import-only') {
   console.log('PASS import-only');
 } else {
-  const directory = mkdtempSync(join(homedir(), '.kipc-'));
-  if (process.platform === 'win32') {
-    const script = "$ErrorActionPreference='Stop';$p=$env:KOM_IPC_TEST_DIRECTORY;$a=New-Object Security.AccessControl.DirectorySecurity;$a.SetAccessRuleProtection($true,$false);$s=[Security.Principal.WindowsIdentity]::GetCurrent().User;$a.SetOwner($s);foreach($i in @($s,[Security.Principal.SecurityIdentifier]'S-1-5-18')){$a.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($i,'FullControl','ContainerInherit,ObjectInherit','None','Allow')))};([IO.DirectoryInfo]$p).SetAccessControl($a)";
-    const out = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-      env: { ...process.env, KOM_IPC_TEST_DIRECTORY: directory }, encoding: 'utf8', timeout: 10000,
-    });
-    assert.ifError(out.error); assert.equal(out.status, 0, out.stderr);
-  } else chmodSync(directory, 0o700);
+  const directory = makePrivateTestDirectory(join(homedir(), '.kipc-'));
   const raw = native.profiles.openDirectory(directory);
   const scope = raw.inspect();
   const descriptor = { format: 'native-profile-v1', profile_id: randomUUID(), platform: scope.platform,

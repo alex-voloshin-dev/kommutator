@@ -26,8 +26,7 @@ void require(bool condition, const char* label) {
   }
 }
 void marker(const char* text) { std::printf("PASS %s\n", text); std::fflush(stdout); }
-IoResult accepted(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& server, uint64_t id) {
-  auto result = reactor.post_accept(server, id);
+IoResult await_accept(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& server, IoResult result) {
   const auto deadline = Clock::now() + std::chrono::seconds(3);
   while (result.kind == IoResult::pending && Clock::now() < deadline) {
     reactor.wait();
@@ -35,6 +34,9 @@ IoResult accepted(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>
   }
   require(result.kind == IoResult::complete && result.observed_at != Deadline{}, "accept completion observation");
   return result;
+}
+IoResult accepted(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& server, uint64_t id) {
+  return await_accept(reactor, server, reactor.post_accept(server, id));
 }
 void retire(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& channel) {
   auto result = reactor.retire(channel);
@@ -140,9 +142,13 @@ void run() {
   servers.reserve(128); clients.reserve(128);
   for (size_t i = 0; i < 128; ++i) {
     auto slot = prepare_accept(endpoint, true);
+    // The retained first instance has just been disconnected. Post its accept
+    // before connecting, as the common reactor does when recycling the instance.
+    auto result = reactor->post_accept(slot.channel, 1001 + i * 2);
+    require(result.kind == IoResult::pending, "post capacity instance before connecting");
     auto peer = connect_endpoint(profile);
     reactor->watch(peer, 1000 + i * 2, true, false);
-    accepted(*reactor, slot.channel, 1001 + i * 2);
+    await_accept(*reactor, slot.channel, result);
     reactor->watch(slot.channel, 1001 + i * 2, true, false);
     servers.push_back(slot.channel);
     clients.push_back(peer);

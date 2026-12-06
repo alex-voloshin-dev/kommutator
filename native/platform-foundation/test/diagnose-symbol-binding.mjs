@@ -12,13 +12,17 @@ const started = Date.now();
 function run(command, args, input = undefined) {
   const remaining = 45000 - (Date.now() - started); assert.ok(remaining > 0, 'diagnostic deadline');
   const result = spawnSync(command, args, { encoding: 'utf8', timeout: Math.min(15000, remaining), maxBuffer: 1048576, shell: false, input });
-  assert.equal(result.error, undefined, result.error?.message); assert.equal(result.status, 0, result.stderr);
+  assert.ifError(result.error);
+  const output = `${result.stdout}\n${result.stderr}`;
+  assert.equal(result.signal, null, output);
+  assert.equal(result.status, 0, output);
   return result.stdout;
 }
 for (const testing of [false, true]) {
   run(process.env.CXX ?? 'c++', ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-fPIC', '-fvisibility=hidden',
-    '-DNAPI_VERSION=8', ...(testing ? ['-DKOM_PROFILE_TESTING'] : []), '-I', headers,
-    join(root, 'src/foundation.cc'), join(root, 'src/profiles.cc'), '-bundle', '-undefined', 'dynamic_lookup',
+    '-pthread', '-DNAPI_VERSION=8', ...(testing ? ['-DKOM_PROFILE_TESTING'] : []), '-I', headers,
+    ...['foundation.cc', 'profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc'].map(name => join(root, 'src', name)),
+    '-bundle', '-undefined', 'dynamic_lookup',
     '-o', join(out, testing ? 'testing.node' : 'production.node')]);
 }
 for (const [label, production, testing] of [
