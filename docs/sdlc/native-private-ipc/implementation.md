@@ -252,6 +252,11 @@ diagnostic now records a bounded subphase number and numeric errno at the
 actual `io-unavailable` rejection, with no path or payload. The errno may be
 stale for composite operations; the change provides evidence for a future
 recurrence, not a fix or diagnosis of the historical failure.
+At `67795c5`, all ten hosted push/PR jobs succeeded; each Mac/Windows job
+explicitly ran READY 4/4, idle terminal 2/2 and queued terminal 1/1 with no
+target skip. [QA round 7](qa-7.md) retains the previous failed Mac N03 job
+and local workspace/release gates. A green same-head run does not establish
+the cause of those failures or complete N04 qualification.
 
 At the new READY read-ahead candidate, the ordered local workspace gate
 passed build, typecheck and 1,132 tests (protocol 53, hub 304, agentd 359,

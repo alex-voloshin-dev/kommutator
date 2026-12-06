@@ -2048,7 +2048,7 @@ See `docs/sdlc/native-private-ipc/qa-6.md`.
 The `readDescriptor phase=acquire` label covers five native steps. A
 test-addon-only follow-up at `be544e4` records the subphase (1–5) and
 numeric errno at the actual `io-unavailable` rejection, capped to eight
-lines per process. This is bounded diagnostic evidence for a future hosted
+lines per thread. This is bounded diagnostic evidence for a future hosted
 recurrence; it cannot explain the earlier job retroactively. A composite
 close/revalidation path may leave errno stale. Production error handling,
 locking and retries are unchanged.
@@ -2060,3 +2060,11 @@ migration/backup tests exceeded the five-second limit (6,628, 6,976 and
 This is a distinct failure from the earlier agentd 358/359 release gate,
 with no demonstrated N04 cause. No timeout/durability change or blind
 local retry was made.
+
+At source `67795c5`, all ten hosted branch/PR jobs succeeded. Each
+Mac/Windows job explicitly ran READY 4/4, idle terminal 2/2 and queued
+terminal 1/1 with no target skip; see
+`docs/sdlc/native-private-ipc/qa-7.md` for exact job links and limits.
+The new test-only acquire subphase did not reproduce the preceding macOS
+failure. Same-head success leaves that failure and the local timed-out
+workspace/release checks unexplained.
