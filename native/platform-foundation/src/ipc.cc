@@ -720,15 +720,18 @@ void Runtime::run() noexcept {
       for (const auto& event : platform->wait()) for (const auto& connection : connections) {
         if (!connection || connection->id != event.id || connection->state == StreamState::closed) continue;
         if (connection->connecting) {
-          if (event.writable || event.eof) {
-            const auto result = platform->connect_result(connection->channel, true);
-            if (result.kind == IoResult::failed) { close(connection, "io-unavailable"); continue; }
-            if (result.kind == IoResult::complete) {
-              connection->connecting = false;
-              platform->watch(connection->channel, connection->id, false, false);
-              verify(connection, false);
+          try {
+            if (event.writable || event.eof) {
+              const auto result = platform->connect_result(connection->channel, true);
+              if (result.kind == IoResult::failed) { close(connection, "io-unavailable"); continue; }
+              if (result.kind == IoResult::complete) {
+                connection->connecting = false;
+                platform->watch(connection->channel, connection->id, false, false);
+                verify(connection, false);
+              }
             }
-          }
+          } catch (const AuthorityError& error) { close(connection, error.code); }
+          catch (...) { close(connection, "io-unavailable"); }
           continue;
         }
         if (event.eof && connection->state == StreamState::open) {
