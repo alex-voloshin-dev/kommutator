@@ -56,7 +56,7 @@ function hasDuplicateRootMember(text: string): boolean {
   return false;
 }
 
-/** Pure, bounded record validation. It grants no image or launch authority. */
+/** Pure facade validation only. Native worker validation grants image/launch authority. */
 export function decodeRuntimeSelection(bytes: Uint8Array, expectedProfileId: string): RuntimeSelection {
   if (!(bytes instanceof Uint8Array) || !isUuid(expectedProfileId)) fail('invalid-argument');
   if (bytes.byteLength === 0 || bytes.byteLength > maxSelectionBytes) fail('selection-mismatch');

@@ -26,7 +26,13 @@ test('selection codec rejects wrong shapes, unknown fields and duplicate names',
     { ...selection, activationEpoch: 'missing' }, { ...selection, digest: 'A'.repeat(64) },
     { ...selection, runtimeContract: 0 }, { ...selection, runtimeContract: 0x100000000 },
     { ...selection, runtimeContract: 5.1 }, { ...selection, daemonSchema: -1 }]) reject(encode(value));
+  for (const key of Object.keys(selection)) {
+    const incomplete = { ...selection };
+    delete incomplete[key];
+    reject(encode(incomplete));
+  }
   const raw = JSON.stringify(selection);
+  reject(new TextEncoder().encode(raw.replace('"profileId":', `"profileId":"${profileId}","profileId":`)));
   reject(new TextEncoder().encode(raw.replace('"profileId":', '"\\u0070rofileId":"other","profileId":')));
 });
 
