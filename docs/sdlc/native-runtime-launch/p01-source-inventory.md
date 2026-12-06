@@ -34,8 +34,13 @@ labels or blindly merge/rebase the stack.
 
 ## Implemented symbols and ownership
 
-The owners below are a proposed serialized edit order, not recorded approval
-from the N03/N04/N05 bridge owners. P01's owner-signoff condition remains open.
+Maintainer integration decision (2026-12-06): the Kommutator maintainer owns
+the shared N03/N04/N05 bridge and assigns one writer at a time to the files
+below. The order is N04 authority/IPC, retained read, parser, scheduler,
+then the N05 worker-backed lease/CAS bridge. Before each source mutation,
+refresh the draft heads and compare final trees; carry unique documentation
+forward explicitly. This approves the integration order for P01, not a source
+merge or a platform support claim.
 
 | Boundary | Existing source at #72 tip | Owner for integration | Still proposed or absent |
 | --- | --- | --- | --- |
@@ -62,8 +67,9 @@ implemented by these PRs. No runtime contract or database schema is activated.
    and native CI workflow at each step. The N04 bridge changes for bootstrap
    lease and CAS must be reviewed before N05 consumes them. Preserve N03 record
    semantics and N04 private transport authority. Obtain explicit shared-file
-   owner agreement before mutating these files; this inventory alone does not
-   close P01.
+   owner agreement before mutating these files. The maintainer decision above
+   establishes one integration owner and the serial order for P01; each later
+   change still needs its own review and target qualification.
 2. Record N05 uncertainty and recovery contracts in DESIGN §19 before stage or
    launch behavior. Reconcile PROTOCOL and executable schemas only for actual
    behavior changes. The trusted bootstrap/signing route is a separate gate.
