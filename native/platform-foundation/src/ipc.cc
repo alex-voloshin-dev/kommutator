@@ -228,6 +228,7 @@ struct Runtime {
   std::atomic<size_t> bytes{0};
   std::mutex queue_mutex, jobs_mutex, resources_mutex;
   std::condition_variable jobs_ready;
+  bool stop_wake_complete = false; // Protected by jobs_mutex.
   std::deque<std::function<void()>> commands;
   std::deque<std::shared_ptr<Job>> jobs, finished_jobs;
   std::array<std::shared_ptr<Operation>, 64> completions{};
@@ -249,6 +250,20 @@ struct Runtime {
   }
 #endif
   explicit Runtime(napi_env value) : env(value) {}
+  void request_stop() noexcept {
+    {
+      std::lock_guard<std::mutex> lock(jobs_mutex);
+      if (stopping.exchange(true)) return;
+    }
+    // Cleanup retains the transport until this wake has returned. Never hold the
+    // worker-queue mutex across an OS wake, including on the JS cleanup thread.
+    if (platform) platform->wake();
+    {
+      std::lock_guard<std::mutex> lock(jobs_mutex);
+      stop_wake_complete = true;
+    }
+    jobs_ready.notify_all();
+  }
   std::shared_ptr<Credit> credit(unsigned lane) {
     const unsigned limit = lane == 0 ? 8 : lane == 1 ? 8 : 48;
     if (lane_count[lane].fetch_add(1) >= limit) { --lane_count[lane]; throw AuthorityError{"resource-limit"}; }
@@ -723,6 +738,10 @@ void Runtime::run() noexcept {
 void Runtime::cleanup() noexcept {
   // Only this dedicated reactor drains the kernel and joins the bounded control
   // workers. The JS cleanup hook merely wakes it and keeps its own uv_async alive.
+  {
+    std::unique_lock<std::mutex> lock(jobs_mutex);
+    jobs_ready.wait(lock, [&] { return stop_wake_complete; });
+  }
   std::deque<std::function<void()>> remaining;
   { std::lock_guard<std::mutex> lock(queue_mutex); remaining.swap(commands); }
   for (auto& command : remaining) { try { command(); } catch (...) {} }
@@ -1061,7 +1080,7 @@ Runtime* runtime_for(napi_env env) {
     checked(napi_add_async_cleanup_hook(env, [](napi_async_cleanup_hook_handle, void* data) {
       auto* runtime = static_cast<Runtime*>(data);
       uv_ref(reinterpret_cast<uv_handle_t*>(&runtime->cleanup_async));
-      runtime->stopping = true; runtime->jobs_ready.notify_all(); runtime->platform->wake();
+      runtime->request_stop();
     }, owner, &owner->cleanup_hook));
     initialization_point(3);
     owner->workers[0] = std::thread([owner] { owner->worker_loop(); });
@@ -1072,7 +1091,7 @@ Runtime* runtime_for(napi_env env) {
   } catch (...) {
     auto* owner = initializing.get();
     if (owner) {
-      owner->stopping = true; owner->jobs_ready.notify_all();
+      owner->request_stop();
       for (auto& worker : owner->workers) if (worker.joinable()) worker.join();
       if (owner->cleanup_hook) { (void)napi_remove_async_cleanup_hook(owner->cleanup_hook); owner->cleanup_hook = nullptr; }
       // No operation can have been published before initialization succeeds.
