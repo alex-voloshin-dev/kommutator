@@ -67,6 +67,108 @@ void transfer(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& cl
   }
   require(read.kind == IoResult::complete && read.size == payload.size() && received == payload, "bounded byte transfer");
 }
+std::vector<unsigned char> raw_frame(const std::string& body) {
+  require(!body.empty() && body.size() <= 512, "bounded raw server frame");
+  std::vector<unsigned char> bytes{0, 0, static_cast<unsigned char>(body.size() >> 8),
+    static_cast<unsigned char>(body.size() & 255)};
+  bytes.insert(bytes.end(), body.begin(), body.end());
+  return bytes;
+}
+bool raw_write(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& channel,
+    const std::string& body, bool allow_closed = false) {
+  auto bytes = raw_frame(body);
+  size_t sent = 0;
+  const auto deadline = Clock::now() + std::chrono::seconds(3);
+  while (sent < bytes.size() && Clock::now() < deadline) {
+    const auto result = reactor.write(channel, bytes.data() + sent, bytes.size() - sent);
+    if (result.kind == IoResult::pending || result.kind == IoResult::again) { reactor.wait(); continue; }
+    if (result.kind != IoResult::complete || result.size == 0) {
+      if (allow_closed) return false;
+      require(false, "raw server write completion");
+    }
+    sent += result.size;
+  }
+  if (allow_closed && sent != bytes.size()) return false;
+  require(sent == bytes.size(), "raw server write deadline");
+  return true;
+}
+void raw_read_exact(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& channel,
+    unsigned char* bytes, size_t length) {
+  size_t received = 0;
+  const auto deadline = Clock::now() + std::chrono::seconds(3);
+  while (received < length && Clock::now() < deadline) {
+    const auto result = reactor.read(channel, bytes + received, length - received);
+    if (result.kind == IoResult::pending || result.kind == IoResult::again) { reactor.wait(); continue; }
+    require(result.kind == IoResult::complete && result.size > 0, "raw server read completion");
+    received += result.size;
+  }
+  require(received == length, "raw server read deadline");
+}
+std::string raw_read_frame(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& channel) {
+  std::array<unsigned char, 4> prefix{};
+  raw_read_exact(reactor, channel, prefix.data(), prefix.size());
+  const size_t length = (static_cast<size_t>(prefix[0]) << 24) | (static_cast<size_t>(prefix[1]) << 16) |
+    (static_cast<size_t>(prefix[2]) << 8) | prefix[3];
+  require(length > 0 && length <= 512, "bounded raw client frame");
+  std::array<unsigned char, 512> body{};
+  raw_read_exact(reactor, channel, body.data(), length);
+  return {reinterpret_cast<const char*>(body.data()), length};
+}
+void raw_server(const char* mode, const char* profile_id, const char* principal, const char* directory_identity) {
+  require(std::strcmp(mode, "missing-ready") == 0 || std::strcmp(mode, "invalid-ready") == 0 ||
+    std::strcmp(mode, "delayed-ready") == 0, "raw server mode");
+  auto own = observe_peer(own_pid());
+  auto profile = std::make_shared<ProfileAuthority>();
+  profile->scope = {"win32", "windows", principal, directory_identity, profile_id};
+  auto reactor = make_platform_reactor();
+  auto endpoint = create_endpoint(profile);
+  auto first = prepare_accept(endpoint, false);
+  const auto waiting = reactor->post_accept(first.channel, 1);
+  require(waiting.kind == IoResult::pending, "raw server awaits native client");
+  marker("raw-server-listening");
+  await_accept(*reactor, first.channel, waiting);
+  reactor->watch(first.channel, 1, true, false);
+  const auto peer = channel_peer(first.channel);
+  const auto hello = raw_read_frame(*reactor, first.channel);
+  const std::string prefix = "[\"kom-native-ipc-v1\",\"client\",\"" + std::string(profile_id) + "\"," +
+    std::to_string(peer->pid) + ",\"" + peer->birth + "\",\"";
+  require(hello.size() == prefix.size() + 66 && hello.compare(0, prefix.size(), prefix) == 0 &&
+    hello.compare(hello.size() - 2, 2, "\"]") == 0, "raw client hello identity");
+  const auto client_nonce = hello.substr(prefix.size(), 64);
+  require(client_nonce.find_first_not_of("0123456789abcdef") == std::string::npos, "raw client nonce");
+  marker("raw-client-hello-verified");
+  const auto server_nonce = random_nonce();
+  raw_write(*reactor, first.channel, "[\"kom-native-ipc-v1\",\"server\",\"" + std::string(profile_id) +
+    "\"," + std::to_string(own->pid) + ",\"" + own->birth + "\",\"" + client_nonce + "\",\"" + server_nonce + "\"]");
+  require(raw_read_frame(*reactor, first.channel) ==
+    "[\"kom-native-ipc-v1\",\"confirm\",\"" + server_nonce + "\"]", "raw client confirmation");
+  marker("raw-client-confirmation-verified");
+  if (std::strcmp(mode, "invalid-ready") == 0) {
+    auto wrong = client_nonce; wrong[0] = wrong[0] == '0' ? '1' : '0';
+    raw_write(*reactor, first.channel, "[\"kom-native-ipc-v1\",\"ready\",\"" + wrong + "\",\"" + server_nonce + "\"]");
+    marker("invalid-ready-sent");
+    // Keep the pipe open beyond the client's original 1000-ms deadline. A
+    // peer-unverified result can then only come from parsing bad READY, not
+    // from this fixture closing the pipe before the client reads it.
+    Sleep(1300);
+  } else {
+    marker("ready-withheld-after-confirmation");
+    Sleep(std::strcmp(mode, "delayed-ready") == 0 ? 1300 : 1200);
+    if (std::strcmp(mode, "delayed-ready") == 0) {
+      marker("late-ready-attempted");
+      // The client should have exhausted its original 1000-ms deadline. A
+      // failed late write is expected and is not evidence of client receipt.
+      try { (void)raw_write(*reactor, first.channel,
+        "[\"kom-native-ipc-v1\",\"ready\",\"" + client_nonce + "\",\"" + server_nonce + "\"]", true); }
+      catch (const AuthorityError&) {}
+    }
+  }
+  reactor->cancel(first.channel);
+  retire(*reactor, first.channel);
+  close_endpoint(endpoint);
+  require(endpoint_reaped(endpoint), "raw server endpoint reaped");
+  marker("raw-server-closed");
+}
 void run() {
   auto own = observe_peer(own_pid());
   auto profile = std::make_shared<ProfileAuthority>();
@@ -202,8 +304,13 @@ void run() {
   marker("defensive cleanup drains pending completion with caller buffer retained");
 }
 }
-int main() {
-  try { run(); return 0; }
+int main(int argc, char** argv) {
+  try {
+    if (argc == 6 && std::strcmp(argv[1], "raw-server") == 0)
+      raw_server(argv[2], argv[3], argv[4], argv[5]);
+    else { require(argc == 1, "fixture arguments"); run(); }
+    return 0;
+  }
   catch (const n04::AuthorityError& error) { std::fprintf(stderr, "FAIL authority-category=%s\n", error.code); }
   catch (...) { std::fprintf(stderr, "FAIL unexpected native exception\n"); }
   std::_Exit(1);
