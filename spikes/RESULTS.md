@@ -2015,3 +2015,13 @@ process deadline; the same-head other macOS job passed. The parent did not
 retain child progress markers in the failure. A test-only bounded marker
 summary was added for future recurrence without changing the deadline or
 production transport. The original cause remains unknown.
+
+At source `0974a97`, the queued-byte/credit fixture passed on two Windows
+jobs and one macOS job but failed in the other macOS job **before** it reached
+the queued attack: `dataCredits` was 1 immediately after connect/accept
+promises resolved. The reactor releases the authentication credit on a later
+published connection pass. A test-only bounded settled-baseline witness now
+waits for zero `dataCredits`, `authentication` and `completed` before payload;
+it preserves the zero assertion and subsequent credit/reap checks. This is
+fixture setup correction, not evidence of a production credit defect. The
+corrected target run is pending.

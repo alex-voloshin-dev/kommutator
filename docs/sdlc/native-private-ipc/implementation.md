@@ -220,6 +220,16 @@ which fixed `PASS` milestones were reached, without printing fixture paths,
 payloads or credentials; it does not change the process deadline or native
 behavior. The cause of this roundtrip timeout remains unknown.
 
+The first queued-byte/credit target job at `0974a97` passed on both Windows
+lanes and one macOS lane. The other macOS lane failed before its attack path:
+immediately after both pair promises resolved, one authentication data credit
+was still held. Source inspection shows the reactor releases that credit on
+its next published connection pass, which need not precede JS promise
+settlement. The fixture now waits for a bounded, explicitly zero baseline
+(`dataCredits`, `authentication`, `completed`) before sending its payload,
+retaining the zero assertion and all later positive witnesses. No production
+credit rule or deadline changed. Target rerun remains required.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.
