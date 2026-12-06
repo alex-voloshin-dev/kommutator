@@ -2068,3 +2068,14 @@ terminal 1/1 with no target skip; see
 The new test-only acquire subphase did not reproduce the preceding macOS
 failure. Same-head success leaves that failure and the local timed-out
 workspace/release checks unexplained.
+
+The dependent N05 retained-read source head `c0f5126` passed hosted
+Windows/macOS/Linux native jobs, Linux release checks and secret scans on
+both push and draft PR #70. The new fixed-key, 4-KiB retained-read test
+ran successfully on Windows job `146261966237` and macOS job
+`146261965869`; PR native jobs `146262040315` and `146262040595`
+also passed. This is evidence for the private accessor and test-only
+async harness, not a production `readSelection` implementation. Two
+local ordered workspace test attempts remained red on unchanged IPC
+timeouts (CLI 414/416, then agentd 358/359); hosted success does not
+establish their cause. No production runtime was installed or started.
