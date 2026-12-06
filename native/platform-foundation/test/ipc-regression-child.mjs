@@ -193,6 +193,12 @@ try {
       client.setReadable(() => { ++readable; });
       client.onEof(() => { ++eof; });
       for (const value of [client, server, l]) value.closed.then(() => { ++terminals; });
+      // Pair promises settle before the reactor releases their authentication credits.
+      await until(s => s.dataCredits === 0 && s.authentication === 0 && s.completed === 0,
+        'settled-data-credit-baseline', () => {
+          const s = native.ipc.snapshotTest();
+          return { dataCredits: s.dataCredits, authentication: s.authentication, completed: s.completed };
+        });
       assert.equal(native.ipc.snapshotTest().dataCredits, 0, 'no read or write operation before payload');
       assert.equal(client.claimRequest(), true);
       hold('delivery', true);
