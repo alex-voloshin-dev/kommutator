@@ -11,9 +11,10 @@ const profiles = [], listeners = [], peers = [];
 const directory = makePrivateTestDirectory(join(homedir(), '.kipc-review-'));
 console.log(`FIXTURE ${JSON.stringify({ directory })}`);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function until(predicate, label) {
+async function until(predicate, label, failureEvidence) {
   for (let i = 0; i < 400; ++i) { if (predicate(native.ipc.snapshotTest())) { console.log(`REACHED ${label}`); return; } await wait(5); }
-  throw new Error(`Missing positive witness: ${label}`);
+  const evidence = failureEvidence?.();
+  throw new Error(`Missing positive witness: ${label}${evidence ? `; ${JSON.stringify(evidence)}` : ''}`);
 }
 function profile() {
   const path = makePrivateTestDirectory(join(directory, 'p-'));
@@ -41,12 +42,36 @@ try {
     if (mode === 'auth-credit') for (let i = 1; i < 4; ++i) { const p = profile(); all.push({ p, l: await listener(p) }); }
     hold('delivery', true);
     const tickets = [];
+    const submittedAt = performance.now();
+    const ticketStates = [];
+    const admissionEvidence = mode === 'admission-expiry' ? () => {
+      const snapshot = native.ipc.snapshotTest();
+      return { elapsedMs: Math.round(performance.now() - submittedAt),
+        snapshot: { unpublished: snapshot.unpublished, authentication: snapshot.authentication,
+          connectionCredits: snapshot.connectionCredits, registry: snapshot.registry,
+          completed: snapshot.completed, controlCredits: snapshot.controlCredits,
+          workerWaiting: snapshot.workerWaiting, reached: snapshot.reached },
+        tickets: ticketStates.map(state => ({ ...state })) };
+    } : undefined;
     for (const { p, l } of all) {
-      tickets.push(l.accept(2000), native.ipc.connect(p.raw, process.pid, birth, mode === 'admission-expiry' ? 150 : 2000));
-      for (const t of tickets) t.promise.catch(() => {});
-      await until(s => s.unpublished === tickets.length, 'pair-ready-unpublished');
+      const pairTickets = [l.accept(2000), native.ipc.connect(p.raw, process.pid, birth,
+        mode === 'admission-expiry' ? 150 : 2000)];
+      tickets.push(...pairTickets);
+      for (const ticket of pairTickets) {
+        ticket.promise.catch(() => {});
+        if (admissionEvidence) {
+          const state = { kind: 'pending' };
+          ticketStates.push(state);
+          ticket.promise.then(() => { state.kind = 'fulfilled'; }, error => {
+            state.kind = 'rejected';
+            state.code = typeof error?.code === 'string' && /^[a-z][a-z-]{0,31}$/.test(error.code) ?
+              error.code : 'other';
+          });
+        }
+      }
+      await until(s => s.unpublished === tickets.length, 'pair-ready-unpublished', admissionEvidence);
     }
-    await until(s => s.unpublished === all.length * 2, 'native-ready-unpublished');
+    await until(s => s.unpublished === all.length * 2, 'native-ready-unpublished', admissionEvidence);
     if (mode === 'auth-credit') {
       assert.equal(native.ipc.snapshotTest().authentication, 8);
       assert.throws(() => native.ipc.connect(p.raw, process.pid, birth, 1000), { code: 'resource-limit' });
