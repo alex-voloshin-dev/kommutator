@@ -98,9 +98,11 @@ void verify_socket(const std::shared_ptr<ProfileAuthority>& profile, struct stat
     attrlist requested{};
     requested.bitmapcount = ATTR_BIT_MAP_COUNT;
     requested.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_EXTENDED_SECURITY;
+    // Darwin retains the fixed attrreference_t slot even when the returned
+    // bitmap reports no extended security; reject any additional data.
     if (getattrlistat(binding.directory_handle, leaf, &requested, &observation,
           sizeof(observation), FSOPT_NOFOLLOW | FSOPT_REPORT_FULLSIZE) != 0 ||
-        observation.length != offsetof(AttributeObservation, extra) ||
+        observation.length != offsetof(AttributeObservation, extra) + sizeof(attrreference_t) ||
         (observation.returned.commonattr & ATTR_CMN_RETURNED_ATTRS) == 0 ||
         (observation.returned.commonattr & ATTR_CMN_EXTENDED_SECURITY) != 0 ||
         observation.returned.volattr != 0 || observation.returned.dirattr != 0 ||

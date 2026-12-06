@@ -110,8 +110,14 @@ capability query confirms valid extended-security support and a separate
 no-follow `getattrlistat` query relative to the held directory reports its
 requested extended-security attribute absent, with an unchanged socket
 device/inode, owner and private mode. An ACL getter error other than `ENOENT`,
-an incomplete or unsupported capability/attribute response, a populated ACL, or changed
-metadata still fails closed. The existing explicit-grant fixture remains a
+an incomplete or unsupported capability/attribute response, a populated ACL,
+or changed metadata still fails closed. The next macOS CI diagnostic showed
+`getattrlistat` succeeded and returned a 32-byte response: the 24-byte length
+and returned-attribute header plus one 8-byte `attrreference_t` slot. The
+returned bitmap contained only `ATTR_CMN_RETURNED_ATTRS`, with no extended-
+security bit. The verifier previously required exactly 24 bytes and rejected
+this observed absent-ACL shape; it now requires exactly 32 and still rejects any
+additional data. The existing explicit-grant fixture remains a
 negative control. The [Darwin attribute API](https://keith.github.io/xcode-man-pages/getattrlist.2.html)
 defines the returned-attributes bitmap and relative no-follow query; exact
 target behavior still requires macOS CI execution. Apple documents the
