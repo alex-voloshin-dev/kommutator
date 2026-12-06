@@ -1,13 +1,9 @@
 ---
 type: review
-target: "be273bef6b35066e959cd01b0c1c97c6affb2bf6"
-iteration: 2
-verdict: changes
-findings:
-  - severity: major
-    location: "native/platform-foundation/src/ipc-darwin.cc:254"
-    issue: "A nonblocking client connect that returns EINPROGRESS is treated as an established channel and peer verification runs before connection completion."
-    suggestion: "Keep the pending connect owned by the reactor until writability and SO_ERROR establish success, under the original admission deadline; then query peer facts and begin the prelude. Add a target control for the pending-connect branch."
+target: "15c1e57"
+iteration: 3
+verdict: approve
+findings: []
 ---
 
 # N04 integrated correctness/API review, round 2
@@ -109,3 +105,34 @@ do not cover this transition either. Add a deterministic pending-success control
 with a positive state/ordering witness; retain the real Darwin fixture as target
 evidence and distinguish immediate from observed pending results. Do not treat
 the marker as proof of the pending branch until that control passes.
+
+## Final scoped follow-up: unified Darwin completion, `15c1e57` (2026-12-06)
+
+**Verdict: approve, source/static only.** The `73d164b` test-witness finding is
+resolved by making every successful Darwin `connect()` result enter the same
+`connecting` state (`ipc-darwin.cc:266-275`). The production reactor receives
+`pending` from `connect_result(channel, false)`, registers write interest, and
+only calls `verify()` after writable/EOF observation and a successful `SO_ERROR`
+query (`ipc.cc:720-735,1427-1436`; `ipc-darwin.cc:176-185`). A failed query or
+connection error closes that connection. The pending event cannot be passed
+through the ordinary readable/EOF publication branch. The existing initial
+deadline and cancellation checks run before `connection_step()` returns for a
+pending connection (`ipc.cc:499-525`); no new deadline is created.
+
+The Darwin fixture now requires `pending` before readiness, observes a
+writable/EOF event, requires `complete` afterward, and queries the peer only
+then (`test/ipc-darwin-fixture.cc:193-219`). Its marker therefore witnesses
+the production Darwin backend's pending-to-complete transition for both
+immediate and asynchronous syscall outcomes. The fixture exercises the backend
+directly; common reactor ordering was checked from source. It does not establish
+that the kernel returned `EINPROGRESS`
+on that particular run; the two outcomes intentionally share one path. The
+negative invalid-descriptor control remains fail closed.
+
+The admission-expiry fixture gives target handshakes 1000 ms to reach the
+positive unpublished-connection witness, then withholds JS publication for
+1100 ms and still requires rejection (`test/ipc-regression-child.mjs:44-121`).
+Its bounded phase snapshots and settlement diagnostics remain intact. This
+fixture adjustment does not change production deadlines or tests of other
+control cases. Actual Darwin execution, target memory behavior and native
+support claims remain separate qualification gates.
