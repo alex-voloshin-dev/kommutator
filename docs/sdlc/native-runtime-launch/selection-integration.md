@@ -39,7 +39,15 @@ as epochs, and rejects uppercase forms.
   corrected integrated diff approved with no findings. The original external
   findings are retained here; target Windows CI must verify actual driver output.
 
-Target CI has not yet qualified this integrated head. The production gate still
+At exact source head `734b1751fff3a9323d4485ba7e7175959dae5dca`, all ten push/PR
+checks passed, including native Windows/macOS/Linux jobs, Linux release checks,
+and secret scans. Windows PR job `146267551759` explicitly ran the standalone
+parser/TypeScript parity corpus and the CRLF regression; macOS PR job
+`146267551739` ran the same parser tests. This qualifies the dormant parser
+integration on those hosted runners but does not explain the first local hub
+timeout or prove production read scheduling.
+
+The production gate still
 requires the bounded two-worker scheduler, per-profile/process credits, retained
 completion ownership after timeout/close, worker-side parse and profile match,
 launch reread, target memory/teardown checks, and real vendor sessions.

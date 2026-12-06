@@ -2079,3 +2079,12 @@ async harness, not a production `readSelection` implementation. Two
 local ordered workspace test attempts remained red on unchanged IPC
 timeouts (CLI 414/416, then agentd 358/359); hosted success does not
 establish their cause. No production runtime was installed or started.
+
+The dependent N05 parser integration source `734b1751` passed all ten
+hosted push/PR checks. Windows job `146267551759` and macOS job
+`146267551739` explicitly ran the standalone C++/TypeScript selection
+corpus; Windows ran the CRLF regression. This qualifies the dormant parser
+source on those target runners. The first local full workspace run stopped
+at hub 303/304 on an unchanged five-second timeout; a subsequent 1,132/1,132
+pass did not establish its cause. No production read scheduler, runtime
+selection API, launch or vendor-session claim follows.
