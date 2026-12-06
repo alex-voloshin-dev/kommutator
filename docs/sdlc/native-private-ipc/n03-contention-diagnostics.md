@@ -24,3 +24,20 @@ and a slow individual call. A passing run alone will not explain the old failure
 
 No local native dynamic or memory diagnostic was run for this change. Syntax
 and whitespace checks cover only the new test code; target CI is still needed.
+
+## Separate macOS read failure
+
+At later docs-only PR head `77e51e8`, macOS native job `146234819231`
+failed the same test after 169 ms. A child threw `io-unavailable` on its first
+`directory.readDescriptor()` call. This differs from the earlier Ubuntu
+exhaustion and cannot be diagnosed from `busy`/`conflict` counts. The native
+reader can emit that error while acquiring its writer lease, reading the
+descriptor, closing the lease or constructing the result. The existing stack
+does not identify which phase failed; it cannot establish a lock, filesystem
+or close error as the cause.
+
+The test addon now writes only a fixed `readDescriptor` phase label when that
+specific error occurs. Production addon behavior and the public error code
+remain unchanged. The label does not expose paths, descriptor bytes or OS
+error strings. A later failing target run can narrow the location before any
+runtime correction is considered. No timeout or retry limit was widened.

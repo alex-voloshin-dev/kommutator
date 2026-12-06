@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -970,13 +971,36 @@ napi_value read_record(napi_env env, napi_callback_info info) {
   return observation(env, value);
 }
 napi_value read_descriptor(napi_env env, napi_callback_info info) {
-  args(env, info, 0); auto dir = profile(env, info); auto lease = acquire(dir, "writer");
-  if (!lease) return result(env, "busy");
-  auto value = read(*dir, descriptor_name);
-  if (value.present) bind_descriptor(*dir, value);
-  else if (!dir->bound_revision.empty()) reject("invalid-record");
-  lease->close_checked();
-  return observation(env, value);
+#ifdef KOM_PROFILE_TESTING
+  const char* phase = "acquire";
+  try {
+#endif
+    args(env, info, 0); auto dir = profile(env, info); auto lease = acquire(dir, "writer");
+    if (!lease) return result(env, "busy");
+#ifdef KOM_PROFILE_TESTING
+    phase = "read";
+#endif
+    auto value = read(*dir, descriptor_name);
+#ifdef KOM_PROFILE_TESTING
+    phase = "bind";
+#endif
+    if (value.present) bind_descriptor(*dir, value);
+    else if (!dir->bound_revision.empty()) reject("invalid-record");
+#ifdef KOM_PROFILE_TESTING
+    phase = "close";
+#endif
+    lease->close_checked();
+#ifdef KOM_PROFILE_TESTING
+    phase = "result";
+#endif
+    return observation(env, value);
+#ifdef KOM_PROFILE_TESTING
+  } catch (const Error& error) {
+    if (std::strcmp(error.code, "io-unavailable") == 0)
+      std::fprintf(stderr, "n03-read-descriptor phase=%s\n", phase);
+    throw;
+  }
+#endif
 }
 napi_value replace_record(napi_env env, napi_callback_info info) {
   auto values = args(env, info, 4); auto dir = profile(env, info);
