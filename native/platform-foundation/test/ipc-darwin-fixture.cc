@@ -44,6 +44,7 @@ void require(bool condition, const char* label) {
   if (!condition) { std::fprintf(stderr, "FAIL %s (errno=%d)\n", label, errno); std::exit(1); }
 }
 void marker(const char* label) { std::printf("PASS %s\n", label); std::fflush(stdout); }
+void phase(const char* label) { std::printf("OBSERVED phase=%s\n", label); std::fflush(stdout); }
 template<class Function> void rejects(Function action, const char* expected, const char* label) {
   try { action(); } catch (const AuthorityError& error) { require(std::strcmp(error.code, expected) == 0, label); return; }
   require(false, label);
@@ -159,15 +160,21 @@ void observe_fresh_socket(const std::shared_ptr<ProfileAuthority>& p) {
     validated, first, first_error);
   std::fflush(stdout);
   observe_acl_evidence(p, updated);
+  phase("fresh-verify-start");
   struct stat checked{};
   verify_socket(p, checked);
+  phase("fresh-verify-complete");
   require(checked.st_dev == updated.st_dev && checked.st_ino == updated.st_ino,
     "fresh socket with absent or empty ACL remains the verified inode");
   require(unlinkat(p->directory, leaf, 0) == 0, "remove observation socket");
+  phase("fresh-unlink-complete");
 }
 void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
+  phase("acl-create-start");
   auto endpoint = create_endpoint(p); // Regresses the old rejection of empty ACL.
+  phase("acl-create-complete");
   struct stat st{}; verify_socket(p, st);
+  phase("acl-initial-verify-complete");
   require((st.st_mode & 0777) == 0600, "socket private mode");
   const auto path = p->path + "/agentd-native-v1.sock";
   acl_t acl = acl_init(1); require(acl != nullptr, "create ACL");
@@ -179,14 +186,20 @@ void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
     acl_valid(acl) == 0, "one explicit socket ACL grant");
   require(acl_set_link_np(path.c_str(), ACL_TYPE_EXTENDED, acl) == 0, "set socket ACL grant");
   require(acl_free(acl) == 0, "free grant ACL");
+  phase("acl-grant-applied");
   rejects([&] { verify_socket(p, st); }, "profile-unsafe", "reject even same-user socket ACL grant");
+  phase("acl-grant-rejected");
   acl = acl_init(0); require(acl != nullptr, "empty ACL allocation");
   require(acl_set_link_np(path.c_str(), ACL_TYPE_EXTENDED, acl) == 0 && acl_free(acl) == 0, "restore empty ACL");
+  phase("acl-zero-restored");
   verify_socket(p, st);
+  phase("acl-zero-verified");
   require(chmod(path.c_str(), 0644) == 0, "change socket mode");
   rejects([&] { verify_socket(p, st); }, "profile-unsafe", "reject permissive socket mode");
+  phase("acl-permissive-mode-rejected");
   require(chmod(path.c_str(), 0600) == 0, "restore socket mode");
   close_endpoint(endpoint); require(access(path.c_str(), F_OK) != 0 && errno == ENOENT, "owned socket removed");
+  phase("acl-close-complete");
   marker("empty ACL accepted and explicit grant or permissive mode refused");
 }
 void path_controls(const std::shared_ptr<ProfileAuthority>& p) {
