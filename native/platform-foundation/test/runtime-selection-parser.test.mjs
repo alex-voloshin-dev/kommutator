@@ -20,10 +20,19 @@ function runNative(cases, expected = profileId) {
   const result = spawnSync(resolve(binary), [expected], { input, encoding: 'utf8', timeout: 5000 });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trimEnd().split('\n');
+  return splitDriverLines(result.stdout);
 }
 
-test('native worker parser and advisory TypeScript decoder agree on selected-runtime corpus', () => {
+function splitDriverLines(output) {
+  return output.trimEnd().split(/\r?\n/);
+}
+
+test('native parser driver results accept Windows CRLF', () => {
+  assert.deepEqual(splitDriverLines('accepted\tprofile\r\nselection-mismatch\r\n'),
+    ['accepted\tprofile', 'selection-mismatch']);
+});
+
+test('standalone native parser and advisory TypeScript decoder agree on selected-runtime corpus', () => {
   const valid = encode(selection);
   const cases = [
     { bytes: valid, outcome: 'accepted' },
@@ -87,6 +96,20 @@ test('native worker parser and advisory TypeScript decoder agree on selected-run
   }
   assert.deepEqual(runNative([{ bytes: valid }], 'NOT-A-UUID'), ['invalid-argument']);
   assert.throws(() => decodeRuntimeSelection(valid, 'NOT-A-UUID'), error => error?.code === 'invalid-argument');
+  for (const sentinel of ['00000000-0000-0000-0000-000000000000',
+    'ffffffff-ffff-ffff-ffff-ffffffffffff']) {
+    const bytes = encode({ ...selection, profileId: sentinel });
+    assert.equal(runNative([{ bytes }], sentinel)[0],
+      `accepted\t${sentinel}\t${selection.digest}\t5\t7\t${activationEpoch}`);
+    assert.equal(decodeRuntimeSelection(bytes, sentinel).profileId, sentinel);
+    const wrongEpoch = encode({ ...selection, profileId: sentinel, activationEpoch: sentinel });
+    assert.deepEqual(runNative([{ bytes: wrongEpoch }], sentinel), ['selection-mismatch']);
+    assert.throws(() => decodeRuntimeSelection(wrongEpoch, sentinel),
+      error => error?.code === 'selection-mismatch');
+  }
+  assert.deepEqual(runNative([{ bytes: valid }], profileId.toUpperCase()), ['invalid-argument']);
+  assert.throws(() => decodeRuntimeSelection(valid, profileId.toUpperCase()),
+    error => error?.code === 'invalid-argument');
 });
 
 test('native parser rejects values made integral only by JavaScript rounding', () => {

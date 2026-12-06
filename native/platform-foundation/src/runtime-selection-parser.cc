@@ -26,6 +26,11 @@ bool uuid(std::string_view value) {
     (value[19] == '8' || value[19] == '9' || value[19] == 'a' || value[19] == 'b');
 }
 
+bool profile_uuid(std::string_view value) {
+  return uuid(value) || value == "00000000-0000-0000-0000-000000000000" ||
+    value == "ffffffff-ffff-ffff-ffff-ffffffffffff";
+}
+
 bool digest(std::string_view value) {
   if (value.size() != 64) return false;
   for (char c : value) if (!lower_hex(c)) return false;
@@ -178,7 +183,7 @@ class Parser {
     }
     if (!take('}')) return std::nullopt;
     skip_whitespace();
-    if (at_ != input_.size() || present != 0x3f || !uuid(selected.profile_id) ||
+    if (at_ != input_.size() || present != 0x3f || !profile_uuid(selected.profile_id) ||
         !digest(selected.digest) || !uuid(selected.activation_epoch)) return std::nullopt;
     return selected;
   }
@@ -188,7 +193,7 @@ class Parser {
 
 SelectionParseResult parse_runtime_selection(
   std::string_view bytes, std::string_view expected_profile_id) {
-  if (!uuid(expected_profile_id)) return {SelectionParseStatus::invalid_argument, std::nullopt};
+  if (!profile_uuid(expected_profile_id)) return {SelectionParseStatus::invalid_argument, std::nullopt};
   if (bytes.empty() || bytes.size() > max_selection_bytes)
     return {SelectionParseStatus::selection_mismatch, std::nullopt};
   auto value = Parser(bytes).parse();

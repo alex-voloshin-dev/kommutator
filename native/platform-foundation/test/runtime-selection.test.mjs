@@ -20,6 +20,17 @@ test('bounded selected runtime record is frozen and tied to the verified profile
   reject(encode(selection), 'invalid-argument', 'NOT-A-UUID');
 });
 
+test('selection accepts N03-valid profile UUID sentinels without relaxing epoch UUIDs', () => {
+  for (const sentinel of ['00000000-0000-0000-0000-000000000000',
+    'ffffffff-ffff-ffff-ffff-ffffffffffff']) {
+    const bytes = encode({ ...selection, profileId: sentinel });
+    assert.equal(decodeRuntimeSelection(bytes, sentinel).profileId, sentinel);
+    reject(encode({ ...selection, profileId: sentinel, activationEpoch: sentinel }),
+      'selection-mismatch', sentinel);
+  }
+  reject(encode(selection), 'invalid-argument', profileId.toUpperCase());
+});
+
 test('selection codec rejects wrong shapes, unknown fields and duplicate names', () => {
   for (const value of [null, [], 1, 'x', {}, { ...selection, format: 'selected-runtime-v2' },
     { ...selection, extra: true }, { ...selection, profileId: '3DEF1731-9674-4A67-A2C0-395BA97D4E64' },
