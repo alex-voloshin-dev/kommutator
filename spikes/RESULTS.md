@@ -2052,3 +2052,11 @@ lines per process. This is bounded diagnostic evidence for a future hosted
 recurrence; it cannot explain the earlier job retroactively. A composite
 close/revalidation path may leave errno stale. Production error handling,
 locking and retries are unchanged.
+
+After the N03 test-only diagnostic, local ordered build/typecheck passed,
+then `pnpm -r test` stopped at hub 301/304: three unchanged schema
+migration/backup tests exceeded the five-second limit (6,628, 6,976 and
+5,968 ms reported). Protocol passed 53/53; later packages did not run.
+This is a distinct failure from the earlier agentd 358/359 release gate,
+with no demonstrated N04 cause. No timeout/durability change or blind
+local retry was made.

@@ -263,6 +263,14 @@ exported E2E stages did not run in that release gate. The earlier green
 workspace run does not explain this failure. No timeout was changed and no
 blind rerun was made.
 
+After the test-only N03 acquire subphase diagnostic, ordered local build and
+typecheck passed again, but the workspace test gate stopped at hub 301/304:
+three unchanged schema migration/backup cases exceeded their five-second
+limits (reported 6,628, 6,976 and 5,968 ms). Protocol passed 53/53;
+agentd and CLI were not reached in this run. This does not establish an N04
+regression or explain the preceding local agentd timeout. No deadline or
+durability setting was changed, and no blind local rerun followed.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.
