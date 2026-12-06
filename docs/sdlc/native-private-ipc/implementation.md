@@ -148,6 +148,19 @@ kernel reports it, and a failed pending descriptor. Hosted macOS CI is still
 required to verify target execution; the fixture does not force a real
 `EINPROGRESS` result from the kernel.
 
+The macOS admission-expiry control failed intermittently after the socket
+fixture passed. At exact head `73d164b`, push job `146222992214` recorded one
+unpublished connection at 138 ms, two queued completions at 143/157 ms, and
+authentication credit release at 163 ms. After the held delivery was released,
+both accept and connect rejected with `timeout`. Another macOS job on the same
+head passed the control in 441 ms. The fixture's 150-ms client deadline could
+expire before its required two-connection positive witness under target load;
+the observed trace does not establish a production admission defect. The
+control now uses a 1000-ms client deadline and, only after observing both
+unpublished connections, holds delivery for 1100 ms to test expiry. All native
+runtime limits and production deadlines remain unchanged. Target CI still
+must qualify this revised control.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.

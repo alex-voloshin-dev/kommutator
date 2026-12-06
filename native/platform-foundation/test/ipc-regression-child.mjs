@@ -96,7 +96,7 @@ try {
     };
     for (const { p, l } of all) {
       const pairTickets = [l.accept(2000), native.ipc.connect(p.raw, process.pid, birth,
-        mode === 'admission-expiry' ? 150 : 2000)];
+        mode === 'admission-expiry' ? 1000 : 2000)];
       tickets.push(...pairTickets);
       for (const ticket of pairTickets) {
         ticket.promise.catch(() => {});
@@ -116,7 +116,7 @@ try {
     if (mode === 'auth-credit') {
       assert.equal(native.ipc.snapshotTest().authentication, 8);
       assert.throws(() => native.ipc.connect(p.raw, process.pid, birth, 1000), { code: 'resource-limit' });
-    } else await wait(200);
+    } else await wait(1100);
     hold('delivery', false);
     const results = await Promise.allSettled(tickets.map(t => t.promise));
     for (const r of results) if (r.status === 'fulfilled') peers.push(r.value);
