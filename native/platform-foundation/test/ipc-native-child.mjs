@@ -11,6 +11,14 @@ import { makePrivateTestDirectory } from './ipc-test-directory.mjs';
 const mode = process.argv[2] ?? 'roundtrip';
 const require = createRequire(import.meta.url);
 const native = require(`../dist/${process.env.KOM_NATIVE_FIXTURE_ADDON ?? 'foundation-test.node'}`);
+async function within(promise, ms, label) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label)), ms);
+    })]);
+  } finally { clearTimeout(timer); }
+}
 if (mode === 'import-only') {
   console.log('PASS import-only');
 } else {
@@ -60,7 +68,59 @@ if (mode === 'import-only') {
         throw new Error('cleanup never reaped');
       };
       try {
-        if (mode === 'lease-close' || mode === 'profile-close') {
+        if (mode === 'idle-profile-terminal') {
+          let readable = 0, eof = 0;
+          client.setReadable(() => { ++readable; });
+          client.onEof(() => { ++eof; });
+          assert.equal(client.state, 'open');
+          assert.equal(client.claimRequest(), true);
+          console.log('PASS idle-profile pair open with no pending read');
+          raw.close();
+          assert.equal(await within(client.closed, 2000, 'idle client profile terminal deadline'), 'profile-closed');
+          assert.equal(await within(server.closed, 2000, 'idle server profile terminal deadline'), 'profile-closed');
+          assert.equal(await within(listener.closed, 2000, 'idle listener profile terminal deadline'), 'profile-closed');
+          assert.equal(client.state, 'closed');
+          assert.equal(client.claimRequest(), false);
+          assert.throws(() => client.read(1, 1000), { code: 'closed' });
+          assert.throws(() => client.write(new Uint8Array([1]), 1000), { code: 'closed' });
+          const callbacks = [readable, eof];
+          await new Promise(resolve => setTimeout(resolve, 20));
+          assert.deepEqual([readable, eof], callbacks);
+          assert.deepEqual(callbacks, [0, 0], 'hard profile closure cannot deliver stale idle callbacks');
+          console.log('PASS idle-profile terminal and admission fence');
+        } else if (mode === 'idle-eof-terminal') {
+          let readable = 0, eof = 0;
+          client.setReadable(() => { ++readable; });
+          let resolveNotice;
+          const notice = new Promise(resolve => { resolveNotice = resolve; });
+          client.onEof(() => {
+            ++eof;
+            const state = client.state, admitted = client.claimRequest();
+            let writeCode;
+            try { client.write(new Uint8Array([1]), 1000); }
+            catch (error) { writeCode = error.code; }
+            // No read existed before the idle EOF notification. A read begun
+            // here drains the empty stream and permits its terminal barrier.
+            resolveNotice({ state, admitted, writeCode, read: client.read(1, 1000).promise });
+          });
+          assert.equal(client.state, 'open');
+          assert.equal(client.claimRequest(), true);
+          console.log('PASS idle-eof pair open with no pending read or buffered data');
+          await server.close();
+          const observed = await within(notice, 1500, 'idle peer EOF notice deadline');
+          assert.equal(eof, 1, 'idle EOF must notify once before terminal close');
+          assert.equal(observed.state, 'eof-draining');
+          assert.equal(observed.admitted, false);
+          assert.equal(observed.writeCode, 'eof');
+          assert.equal(await within(observed.read, 1500, 'idle EOF drain deadline'), null);
+          assert.equal(await within(client.closed, 1500, 'idle EOF terminal deadline'), 'eof');
+          assert.equal(client.claimRequest(), false);
+          const callbacks = [readable, eof];
+          await new Promise(resolve => setTimeout(resolve, 20));
+          assert.deepEqual([readable, eof], callbacks, 'no stale idle callback after EOF terminal');
+          assert.equal(eof, 1);
+          console.log('PASS idle-eof terminal and admission fence');
+        } else if (mode === 'lease-close' || mode === 'profile-close') {
           if (mode === 'lease-close') lease.close(); else raw.close();
           assert.equal(await listener.closed, mode === 'lease-close' ? 'lease-unheld' : 'profile-closed');
           assert.equal(await server.closed, mode === 'lease-close' ? 'lease-unheld' : 'profile-closed');
