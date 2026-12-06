@@ -113,6 +113,21 @@ void observe_acl_evidence(const std::shared_ptr<ProfileAuthority>& p, const stru
     volume_status == 0 && (volume.capabilities.capabilities[index] & mask) != 0,
     leaf_status, leaf_error, leaf_observation.length, offsetof(LeafObservation, extra),
     leaf_observation.returned.commonattr);
+  struct stat after{};
+  errno = 0;
+  const int after_status = fstatat(p->directory, leaf, &after, AT_SYMLINK_NOFOLLOW);
+  const int after_error = errno;
+  std::printf("OBSERVED ACL predicates length=%u/%zu groups=%x,%x,%x,%x,%x returned=%d security=%d after=%d/%d type=%d owner=%d mode=%o identity=%d\n",
+    leaf_observation.length, offsetof(LeafObservation, extra) + sizeof(attrreference_t),
+    leaf_observation.returned.commonattr, leaf_observation.returned.volattr,
+    leaf_observation.returned.dirattr, leaf_observation.returned.fileattr,
+    leaf_observation.returned.forkattr,
+    (leaf_observation.returned.commonattr & ATTR_CMN_RETURNED_ATTRS) != 0,
+    (leaf_observation.returned.commonattr & ATTR_CMN_EXTENDED_SECURITY) != 0,
+    after_status, after_error, after_status == 0 && S_ISSOCK(after.st_mode),
+    after_status == 0 && after.st_uid == socket.st_uid,
+    static_cast<unsigned>(after.st_mode & 0777),
+    after_status == 0 && after.st_dev == socket.st_dev && after.st_ino == socket.st_ino);
   std::fflush(stdout);
 }
 void observe_fresh_socket(const std::shared_ptr<ProfileAuthority>& p) {
