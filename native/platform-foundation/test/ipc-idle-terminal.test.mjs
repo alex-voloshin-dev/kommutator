@@ -5,6 +5,7 @@ import test from 'node:test';
 
 const child = fileURLToPath(new URL('./ipc-native-child.mjs', import.meta.url));
 for (const mode of ['idle-profile-terminal', 'idle-eof-terminal']) {
+  const marker = mode === 'idle-profile-terminal' ? 'idle-profile' : 'idle-eof';
   test(`target native ${mode} without a pending read`, {
     skip: process.platform !== 'darwin' && process.platform !== 'win32' &&
       'Linux synthetic transport cannot prove target idle EOF behavior',
@@ -18,8 +19,8 @@ for (const mode of ['idle-profile-terminal', 'idle-eof-terminal']) {
     assert.ifError(result.error);
     assert.equal(result.signal, null, output);
     assert.equal(result.status, 0, output);
-    assert.match(result.stdout, new RegExp(`PASS ${mode} pair open with no pending read`));
-    assert.match(result.stdout, new RegExp(`PASS ${mode} terminal and admission fence`));
+    assert.match(result.stdout, new RegExp(`PASS ${marker} pair open with no pending read`));
+    assert.match(result.stdout, new RegExp(`PASS ${marker} terminal and admission fence`));
     assert.match(result.stdout, /PASS final-close/);
   });
 }
