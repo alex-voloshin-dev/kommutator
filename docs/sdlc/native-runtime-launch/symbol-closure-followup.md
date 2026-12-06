@@ -1,6 +1,6 @@
 # macOS hidden-control addon source closure
 
-Status: fix candidate awaiting hosted macOS verification. No local native
+Status: source-closure fix passed hosted macOS verification. No local native
 crash, fault, denial, saturation or sanitizer diagnostic was run.
 
 At exact source `e5560ac37a5c492ce498ef53fdd5f3a741374d5c`, GitHub Actions
@@ -17,8 +17,9 @@ Static inspection found that `diagnose-symbol-binding.mjs` compiled
 `runtime-read.cc` and `runtime-selection-parser.cc`. The Darwin bundle uses
 `-undefined dynamic_lookup`, so link success did not prove the initializer
 was resolved inside the addon. The Windows/macOS memory diagnostic builders
-had the same stale manual source closure. This is a strong cause hypothesis,
-not a verified attribution of the `SIGSEGV` until the target job passes.
+had the same stale manual source closure. This was a strong cause hypothesis;
+the original child retained no phase output, so its exact crash instruction
+remains unobserved.
 
 All addon variants now import one side-effect-free `addon-sources.mjs` list.
 The memory runner includes the list in its isolated copy and source hashes.
@@ -32,5 +33,12 @@ fix for hosted verification; the external code lens approved with no findings.
 Local Node 26 normal addon build and facade typecheck passed, safe selection
 tests passed 7/7, and ordered workspace build/typecheck/test passed 1,132/1,132.
 Static manifest/path/syntax checks passed. The original macOS crash was not
-reproduced locally. The exact-head macOS target job and Windows/macOS memory
-diagnostic jobs remain required before qualification.
+reproduced locally. At exact source `37af0410824fc350e7a70bba18474b4963123d33`, all five PR checks
+passed: macOS native job `146285435328`, Windows native job `146285435429`,
+Ubuntu native, Linux release checks, and secret scan. The macOS job completed
+the previously failing hidden-control production/testing load orders and both
+actions; its dedicated selection-read suite passed 7/7. Windows also passed
+that suite 7/7. The matched source-closure correction and target outcome
+strongly support the omitted-translation-unit explanation, while the exact
+instruction of the old `SIGSEGV` remains unobserved. The opt-in Windows/macOS
+memory diagnostic jobs and production runtime launch gates remain open.

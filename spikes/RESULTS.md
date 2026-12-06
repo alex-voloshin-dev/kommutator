@@ -2114,3 +2114,13 @@ Darwin permitted unresolved bundle symbols. A shared source manifest and
 pre-child `nm -u` assertion were added; the cause remains a hypothesis until
 the corrected hosted macOS job runs. No local crash or sanitizer diagnostic
 was run. See `docs/sdlc/native-runtime-launch/symbol-closure-followup.md`.
+
+At corrected source `37af041`, the macOS native job `146285435328`
+passed the formerly failing hidden-control symbol diagnostic: both
+production/testing load orders and fail/pause actions completed. Its bounded
+readSelection suite passed 7/7, as did Windows job `146285435429`; Ubuntu
+native, Linux release checks and secret scan also passed. This strongly
+supports the omitted-source diagnosis but does not recover the old crash
+instruction. The opt-in Windows/macOS memory workflow and real vendor
+sessions have not run. The internal runtime read path remains unexported;
+no production service, schema, plugin or release changed.
