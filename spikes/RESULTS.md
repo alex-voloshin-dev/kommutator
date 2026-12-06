@@ -2102,3 +2102,15 @@ local observations do not qualify Windows/macOS worker behavior: the newly
 wired target CI step has not run on this candidate. No native failure-load,
 denial, saturation, sanitizer or crash diagnostics were run locally, and
 the internal facade is not a package export or active daemon path.
+
+The first hosted target run of the N05 internal read scheduler at exact
+source `e5560ac` failed in macOS job `146282763238` (run `47712987575`):
+the ordinary Darwin symbol-control variants completed, but the first
+hidden-control child exited with `SIGSEGV` after the variant exported its
+two expected N-API entrypoints. Windows and Ubuntu native jobs passed.
+Static inspection found that the hidden-control and memory diagnostic
+builders omitted the new runtime initializer/parser translation units while
+Darwin permitted unresolved bundle symbols. A shared source manifest and
+pre-child `nm -u` assertion were added; the cause remains a hypothesis until
+the corrected hosted macOS job runs. No local crash or sanitizer diagnostic
+was run. See `docs/sdlc/native-runtime-launch/symbol-closure-followup.md`.

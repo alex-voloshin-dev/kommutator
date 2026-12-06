@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addonSourceFiles } from '../addon-sources.mjs';
 
 assert.equal(process.platform, 'darwin'); assert.equal(process.versions.node, '26.13.0');
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -21,7 +22,7 @@ function run(command, args, input = undefined) {
 for (const testing of [false, true]) {
   run(process.env.CXX ?? 'c++', ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-fPIC', '-fvisibility=hidden',
     '-pthread', '-DNAPI_VERSION=8', ...(testing ? ['-DKOM_PROFILE_TESTING'] : []), '-I', headers,
-    ...['foundation.cc', 'profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc'].map(name => join(root, 'src', name)),
+    ...addonSourceFiles.map(name => join(root, 'src', name)),
     '-bundle', '-undefined', 'dynamic_lookup',
     '-o', join(out, testing ? 'testing.node' : 'production.node')]);
 }
@@ -34,6 +35,9 @@ for (const [label, production, testing] of [
     assert.ok(symbols.some(line => line.includes('napi_register_module_v1')));
     assert.equal(symbols.length, 2, 'N03 exports must be hidden while both NAPI entrypoints remain');
     assert.ok(symbols.every(line => /napi_register_module|node_api_module_get_api_version/.test(line)));
+    const undefinedNative = run('/usr/bin/nm', ['-u', path]);
+    assert.doesNotMatch(undefinedNative, /initialize_runtime_read|parse_runtime_selection/,
+      'Foundation runtime sources must resolve inside every addon variant');
     console.log(JSON.stringify({ label, role, symbols }));
   }
   for (const order of ['production,testing', 'testing,production']) {

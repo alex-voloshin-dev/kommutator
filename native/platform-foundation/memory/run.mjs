@@ -9,6 +9,7 @@ import { compilerIdentity, requireCompilerObservation, darwinCompilerInvocation,
 import { selectPreloadEnvironment } from './preload-runtime.cjs';
 import { environmentEvidence } from './preload-probe.mjs';
 import { ordinaryDriver, compilerEnvironment, sdkSnapshot } from './sdk-snapshot.mjs';
+import { addonSourceFiles } from '../addon-sources.mjs';
 
 const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(sourceRoot, '../..');
@@ -67,7 +68,7 @@ try {
   report.dirty = run('status', 'git', ['-C', repo, 'status', '--porcelain', '--untracked-files=normal']).stdout.trim().length > 0;
   const root = join(output, 'isolated-foundation');
   mkdirSync(root);
-  for (const entry of ['src', 'test', 'index.mjs', 'package.json']) cpSync(join(sourceRoot, entry), join(root, entry), { recursive: true });
+  for (const entry of ['src', 'test', 'index.mjs', 'package.json', 'addon-sources.mjs']) cpSync(join(sourceRoot, entry), join(root, entry), { recursive: true });
   cpSync(join(sourceRoot, 'memory/canary.cc'), join(root, 'canary.cc'));
   collect(root);
   report.source['memory/run.mjs'] = hash(fileURLToPath(import.meta.url));
@@ -116,9 +117,9 @@ try {
       '/DNAPI_VERSION=8', '/DWIN32_LEAN_AND_MEAN', '/DNOMINMAX', `/I${headers}`];
     report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
-    for (const [name, source, addon] of [['foundation', 'src/foundation.cc', true], ['canary', 'canary.cc', true], ['denial-harness', 'test/denial-harness.cc', false], ['ipc-windows-fixture', 'test/ipc-windows-fixture.cc', false]]) {
+    for (const [name, source, addon] of [['foundation', `src/${addonSourceFiles[0]}`, true], ['canary', 'canary.cc', true], ['denial-harness', 'test/denial-harness.cc', false], ['ipc-windows-fixture', 'test/ipc-windows-fixture.cc', false]]) {
       run(`build-${name}`, compiler, [...flags, ...(addon ? ['/LD'] : []), join(root, source),
-        ...(name === 'foundation' ? ['profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc'].map(name => join(root, 'src', name)) : []),
+        ...(name === 'foundation' ? addonSourceFiles.slice(1).map(name => join(root, 'src', name)) : []),
         ...(name === 'ipc-windows-fixture' ? [join(root, 'src/peer-process.cc')] : []),
         `/Fo${dist}\\`, `/Fd${join(dist, `${name}-compiler.pdb`)}`, '/link', '/INCREMENTAL:NO', `/PDB:${join(dist, `${name}-link.pdb`)}`,
         `/OUT:${join(dist, `${name}.${addon ? 'node' : 'exe'}`)}`, ...(addon ? [library] : []), 'advapi32.lib', ...(['foundation', 'ipc-windows-fixture'].includes(name) ? ['bcrypt.lib'] : [])], process.env, 120_000);
@@ -172,8 +173,8 @@ try {
       '-fsanitize=address', '-fPIC', '-fvisibility=hidden', '-DNAPI_VERSION=8', '-I', headers, '-bundle', '-undefined', 'dynamic_lookup'];
     report.compiler = { ...compilerInfo, flags };
     report.runtime = { path: runtime, sha256: hash(runtime) };
-    for (const [name, source] of [['foundation', 'src/foundation.cc'], ['canary', 'canary.cc']]) {
-      compile(`build-${name}`, [...flags, join(root, source), ...(name === 'foundation' ? ['profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc'].map(name => join(root, 'src', name)) : []), '-o', join(dist, `${name}.node`)], 120_000);
+    for (const [name, source] of [['foundation', `src/${addonSourceFiles[0]}`], ['canary', 'canary.cc']]) {
+      compile(`build-${name}`, [...flags, join(root, source), ...(name === 'foundation' ? addonSourceFiles.slice(1).map(name => join(root, 'src', name)) : []), '-o', join(dist, `${name}.node`)], 120_000);
     }
   }
   report.compiler = { ...compilerInfo, flags };

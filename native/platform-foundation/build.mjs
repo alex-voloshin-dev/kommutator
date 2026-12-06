@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addonSourceFiles } from './addon-sources.mjs';
 
 if (process.versions.node !== '26.13.0') throw new Error('Build requires Node 26.13.0');
 if (!['win32', 'darwin', 'linux'].includes(process.platform)) throw new Error('Unsupported native target');
@@ -10,9 +11,8 @@ const headers = process.env.KOM_NODE_HEADERS ?? resolve(dirname(process.execPath
 if (!existsSync(join(headers, 'node_api.h'))) throw new Error('Set KOM_NODE_HEADERS to verified Node 26.13.0 include/node');
 const out = join(root, 'dist');
 mkdirSync(out, { recursive: true });
-const source = join(root, 'src/foundation.cc');
-const sources = ['profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc',
-  'runtime-selection-parser.cc', 'runtime-read.cc'].map(name => join(root, 'src', name));
+const source = join(root, 'src', addonSourceFiles[0]);
+const sources = addonSourceFiles.slice(1).map(name => join(root, 'src', name));
 const target = join(out, 'foundation.node');
 let command; let args;
 if (process.platform === 'win32') {
