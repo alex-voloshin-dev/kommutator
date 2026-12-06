@@ -82,3 +82,33 @@ It checks bounded timeout, absence of a false success, and capacity recovery.
 The ordinary native build and target test job now include the standalone Darwin
 socket fixture. Linux skips that fixture. Darwin SDK compilation and execution
 remain outstanding, as does target memory qualification.
+
+## Shutdown crash attribution and correction
+
+The retained kernel journal recorded a null dereference on the Node main thread.
+The instruction context matches the async environment cleanup hook in a later
+ordinary build with unchanged hook source. This comparison identifies the
+transport wake call. The original executable and an unwind are unavailable.
+The hook announced shutdown before waking the reactor. The reactor could observe
+shutdown and destroy the transport while the hook was still about to use it.
+This race belongs to environment shutdown. Lease revocation is the test scenario
+in which it was observed.
+
+Commit `9a44d67` keeps the transport alive until the shutdown wake returns. It
+synchronizes stop publication with waiting workers and leaves transport teardown
+on the reactor thread. Independent source review approved the correction.
+The ordinary Linux native suite passed 116 tests, including `lease-close` and
+worker environment cleanup. The Windows and Darwin fixture wrappers were skipped
+on Linux. The successful native run does not quantify the remaining target risk.
+
+Workspace build and typecheck passed. The ordered workspace test stopped in the
+hub after two unchanged migration tests exceeded their five-second Vitest budget.
+Both passed in a focused single-worker run with the original budget. The full
+failure remains unexplained. Later packages and the packaging check did not run
+in that ordered gate. No timeout or durability setting changed.
+
+The native IPC implementation is absent from main `86c8d8c` and from the draft
+Linux x64 release candidate `4bf3838`. This shutdown defect blocks qualification
+of native IPC independently of the Linux release. The draft release uses an
+older base and still needs qualification of the source, catalogs and assets
+chosen for publication.
