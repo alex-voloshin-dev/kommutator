@@ -71,6 +71,36 @@ struct Fixture {
   }
   ~Fixture() { std::error_code error; std::filesystem::remove_all(path, error); }
 };
+void observe_fresh_socket(const std::shared_ptr<ProfileAuthority>& p) {
+  auto channel = socket_channel();
+  const auto addr = address(p);
+  require(bind(channel->fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0,
+    "bind socket for metadata observation");
+  struct stat initial{}, updated{};
+  require(fstatat(p->directory, leaf, &initial, AT_SYMLINK_NOFOLLOW) == 0, "stat freshly bound socket");
+  errno = 0;
+  const int chmod_status = fchmodat(p->directory, leaf, 0600, AT_SYMLINK_NOFOLLOW);
+  const int chmod_error = errno;
+  require(fstatat(p->directory, leaf, &updated, AT_SYMLINK_NOFOLLOW) == 0, "stat socket after mode request");
+  const auto path = p->path + "/" + leaf;
+  errno = 0;
+  acl_t acl = acl_get_link_np(path.c_str(), ACL_TYPE_EXTENDED);
+  const bool has_acl = acl != nullptr;
+  const int acl_error = errno;
+  const auto bytes = acl ? acl_size(acl) : -1;
+  const int validated = acl ? acl_valid(acl) : -1;
+  acl_entry_t entry{};
+  errno = 0;
+  const int first = acl ? acl_get_entry(acl, ACL_FIRST_ENTRY, &entry) : -2;
+  const int first_error = errno;
+  if (acl) require(acl_free(acl) == 0, "free observed socket ACL");
+  std::printf("OBSERVED socket mode=%o after=%o chmod=%d/%d ACL=%s/%d bytes=%lld valid=%d first=%d/%d\n",
+    static_cast<unsigned>(initial.st_mode & 0777), static_cast<unsigned>(updated.st_mode & 0777),
+    chmod_status, chmod_error, has_acl ? "present" : "absent", acl_error, static_cast<long long>(bytes),
+    validated, first, first_error);
+  std::fflush(stdout);
+  require(unlinkat(p->directory, leaf, 0) == 0, "remove observation socket");
+}
 void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
   auto endpoint = create_endpoint(p); // Regresses the old rejection of empty ACL.
   struct stat st{}; verify_socket(p, st);
@@ -154,7 +184,14 @@ void ancillary_control() {
 }
 }
 int main() {
-  try { Fixture fixture; auto p = profile(fixture.path); acl_controls(p); path_controls(p); ancillary_control(); }
+  try {
+    Fixture fixture;
+    auto p = profile(fixture.path);
+    observe_fresh_socket(p);
+    acl_controls(p);
+    path_controls(p);
+    ancillary_control();
+  }
   catch (const n04::AuthorityError& error) { std::fprintf(stderr, "FAIL unexpected authority %s\n", error.code); return 1; }
   catch (...) { std::fprintf(stderr, "FAIL unexpected exception\n"); return 1; }
   return 0;

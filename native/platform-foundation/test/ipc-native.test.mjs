@@ -27,6 +27,7 @@ test('production Linux addon cannot enable synthetic transport by environment', 
 });
 test('idle live native resource keeps a child alive without JS timers', { timeout: 15000 }, async () => {
   const value = spawn(process.execPath, [child, 'live'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const exited = new Promise(resolve => value.once('close', resolve));
   let output = '', errors = '';
   value.stdout.on('data', chunk => { output += chunk; }); value.stderr.on('data', chunk => { errors += chunk; });
   try {
@@ -36,7 +37,8 @@ test('idle live native resource keeps a child alive without JS timers', { timeou
     assert.ok(output.includes('PASS idle-live-resource'), errors);
     await new Promise(resolve => setTimeout(resolve, 100)); assert.equal(value.exitCode, null);
   } finally {
-    value.kill(); await new Promise(resolve => value.once('exit', resolve));
+    if (value.exitCode === null && value.signalCode === null) value.kill();
+    await exited;
     const fixture = output.split(/\r?\n/).find(line => line.startsWith('FIXTURE '));
     if (fixture) rmSync(JSON.parse(fixture.slice(8)).directory, { recursive: true, force: true });
   }

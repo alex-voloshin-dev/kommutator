@@ -180,9 +180,18 @@ try {
 } catch (error) { failed = true; console.error(error); }
 finally {
   if (listeners.length) native.ipc.controlTest('reset', 1);
-  for (const value of peers) await value.close();
-  for (const value of listeners) await value.close();
-  await Promise.allSettled([...peers, ...listeners].map(v => v.closed));
+  const resources = [...peers, ...listeners];
+  await Promise.all(resources.map(value => value.close()));
+  await Promise.all(resources.map(value => value.closed));
+  const cleanupDeadline = performance.now() + 3000;
+  let pending = resources;
+  while (pending.length) {
+    const observed = await Promise.all(pending.map(value => value.close()));
+    pending = pending.filter((_, index) => observed[index] !== 'closed');
+    if (!pending.length) break;
+    assert.ok(performance.now() < cleanupDeadline, 'Native cleanup retained fixture ownership');
+    await wait(5);
+  }
   for (const value of profiles) { value.lease.close(); value.raw.close(); }
   rmSync(directory, { recursive: true, force: true });
 }
