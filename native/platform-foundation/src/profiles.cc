@@ -1279,6 +1279,14 @@ std::shared_ptr<ProfileAuthority> retain_profile(napi_env env, napi_value object
   result->scope = {source.platform, source.environment, source.principal, source.identity, id};
   return result;
 }
+std::size_t selection_read_handle_reservation(const std::shared_ptr<ProfileAuthority>& authority) {
+  if (!valid(authority)) throw AuthorityError{"profile-closed"};
+  const auto depth = authority->snapshot->identities.size();
+  // The retained original chain and a fresh revalidation chain can overlap.
+  // Writer lock, descriptor and selected-record handles add four more.
+  if (depth > (8192 - 4) / 2) throw AuthorityError{"resource-limit"};
+  return depth * 2 + 4;
+}
 std::shared_ptr<DaemonLeaseAuthority> retain_daemon_lease(napi_env env, napi_value object,
     const std::shared_ptr<ProfileAuthority>& profile) {
   auto* lease = capability<n03::Lease>(env, object, n03::lease_tag);
@@ -1294,6 +1302,10 @@ std::shared_ptr<DaemonLeaseAuthority> retain_daemon_lease(napi_env env, napi_val
 }
 bool valid(const std::shared_ptr<ProfileAuthority>& authority) noexcept {
   return authority && authority->live->load();
+}
+std::shared_ptr<std::atomic_bool> liveness_signal(const std::shared_ptr<ProfileAuthority>& authority) {
+  if (!valid(authority)) throw AuthorityError{"profile-closed"};
+  return authority->live;
 }
 bool valid(const std::shared_ptr<DaemonLeaseAuthority>& authority) noexcept {
   return authority && authority->live->load() && valid(authority->profile);

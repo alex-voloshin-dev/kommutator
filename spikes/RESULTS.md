@@ -2079,3 +2079,26 @@ async harness, not a production `readSelection` implementation. Two
 local ordered workspace test attempts remained red on unchanged IPC
 timeouts (CLI 414/416, then agentd 358/359); hosted success does not
 establish their cause. No production runtime was installed or started.
+
+The dependent N05 parser integration source `734b1751` passed all ten
+hosted push/PR checks. Windows job `146267551759` and macOS job
+`146267551739` explicitly ran the standalone C++/TypeScript selection
+corpus; Windows ran the CRLF regression. This qualifies the dormant parser
+source on those target runners. The first local full workspace run stopped
+at hub 303/304 on an unchanged five-second timeout; a subsequent 1,132/1,132
+pass did not establish its cause. No production read scheduler, runtime
+selection API, launch or vendor-session claim follows.
+
+The next N05 internal read-selection candidate uses two dedicated native
+filesystem workers and keeps retained profile authority on a worker until
+read/parse/handle cleanup completes. It reserves 24 MiB metadata and 516
+handle credits before retained capture, limits admission to two process reads
+and one per profile, and keeps slots charged through JS delivery. The final
+local native addon and facade built, no-emit typecheck passed, and seven safe
+focused tests passed, including real missing/present reads, writer contention,
+provisional rollback, no-queue limits and ordinary process exit. Ordered
+workspace build/typecheck/test passed 53+304+359+416 = 1,132 tests. These
+local observations do not qualify Windows/macOS worker behavior: the newly
+wired target CI step has not run on this candidate. No native failure-load,
+denial, saturation, sanitizer or crash diagnostics were run locally, and
+the internal facade is not a package export or active daemon path.

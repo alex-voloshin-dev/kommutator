@@ -11,7 +11,8 @@ if (!existsSync(join(headers, 'node_api.h'))) throw new Error('Set KOM_NODE_HEAD
 const out = join(root, 'dist');
 mkdirSync(out, { recursive: true });
 const source = join(root, 'src/foundation.cc');
-const sources = ['profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc'].map(name => join(root, 'src', name));
+const sources = ['profiles.cc', 'ipc.cc', 'ipc-darwin.cc', 'ipc-windows.cc', 'peer-process.cc',
+  'runtime-selection-parser.cc', 'runtime-read.cc'].map(name => join(root, 'src', name));
 const target = join(out, 'foundation.node');
 let command; let args;
 if (process.platform === 'win32') {

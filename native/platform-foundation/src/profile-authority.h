@@ -31,9 +31,15 @@ struct ProfileRecordRead {
   std::vector<std::uint8_t> bytes;
 };
 std::shared_ptr<ProfileAuthority> retain_profile(napi_env, napi_value);
+// Count the held profile chain plus the maximum simultaneous validation/read
+// handles required by one retained selection read. Metadata only; no OS query.
+std::size_t selection_read_handle_reservation(const std::shared_ptr<ProfileAuthority>&);
 std::shared_ptr<DaemonLeaseAuthority> retain_daemon_lease(napi_env, napi_value,
   const std::shared_ptr<ProfileAuthority>&);
 bool valid(const std::shared_ptr<ProfileAuthority>&) noexcept;
+// Metadata-only liveness token for a JS completion after the worker has
+// released the retained native authority and its held directory handles.
+std::shared_ptr<std::atomic_bool> liveness_signal(const std::shared_ptr<ProfileAuthority>&);
 bool valid(const std::shared_ptr<DaemonLeaseAuthority>&) noexcept;
 void revalidate(const std::shared_ptr<ProfileAuthority>&);
 // Worker-only retained read. No JavaScript callback or path-based reopen can grant authority.
