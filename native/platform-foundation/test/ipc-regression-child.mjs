@@ -188,7 +188,57 @@ try {
     await pair(p, l); console.log('REACHED connection-readmitted');
   } else {
     const { client, server } = await pair(p, l);
-    if (mode === 'recheck-owned-timeout' || mode === 'recheck-owned-cancel') {
+    if (mode === 'queued-profile-invalidation') {
+      let readable = 0, eof = 0, terminals = 0;
+      client.setReadable(() => { ++readable; });
+      client.onEof(() => { ++eof; });
+      for (const value of [client, server, l]) value.closed.then(() => { ++terminals; });
+      assert.equal(native.ipc.snapshotTest().dataCredits, 0, 'no read or write operation before payload');
+      assert.equal(client.claimRequest(), true);
+      hold('delivery', true);
+      const written = server.write(new Uint8Array(1024).fill(65), 5000);
+      written.promise.catch(() => {});
+      await until(s => s.completed > 0 && s.ready > 0 && s.dataCredits > 0 && s.bytes >= 1024,
+        'queued-unread-byte-and-completion-credit');
+      const before = native.ipc.snapshotTest();
+      assert.ok(before.connectionCredits >= 2 && before.registry >= 2);
+      assert.equal(readable, 0, 'held delivery cannot consume unread data');
+      console.log('REACHED queued unread bytes and held bounded write completion');
+      hold('reactor', true);
+      await until(s => (s.reached & 4) !== 0, 'reactor-paused-before-invalidation');
+      const paused = native.ipc.snapshotTest();
+      p.raw.close();
+      assert.equal(client.claimRequest(), false, 'closed profile prevents new admission before reactor work');
+      assert.throws(() => client.read(1, 1000), { code: 'closed' });
+      assert.throws(() => client.write(new Uint8Array([1]), 1000), { code: 'closed' });
+      await wait(20);
+      const stillHeld = native.ipc.snapshotTest();
+      assert.equal(terminals, 0, 'terminal notification waits for reactor to observe invalidation');
+      assert.equal(stillHeld.reaped, paused.reaped, 'no reaping while reactor is held');
+      assert.equal(stillHeld.connectionCredits, paused.connectionCredits,
+        'native connection credits remain owned until actual reaping');
+      assert.equal(stillHeld.dataCredits, paused.dataCredits,
+        'write completion credit remains owned while delivery and reaping are held');
+      assert.equal(stillHeld.bytes, paused.bytes, 'bounded byte reservation remains charged');
+      assert.equal(stillHeld.registry, paused.registry, 'queued unread peer stays registered until reaping');
+      hold('reactor', false);
+      await until(s => s.reaped >= 2, 'native-peer-reaped-before-JS-delivery');
+      const reaped = native.ipc.snapshotTest();
+      assert.equal(reaped.dataCredits, paused.dataCredits,
+        'logical close and native reaping cannot silently drop an undelivered completion');
+      hold('delivery', false);
+      await assert.rejects(written.promise, { code: 'profile-closed' });
+      assert.equal(await client.closed, 'profile-closed');
+      assert.equal(await server.closed, 'profile-closed');
+      assert.equal(await l.closed, 'profile-closed');
+      await until(s => s.connectionCredits === 0 && s.registry === 0 && s.dataCredits === 0 && s.bytes === 0,
+        'native-credits-released-after-terminal-reap');
+      assert.equal(terminals, 3);
+      assert.equal(readable, 0, 'queued readability cannot become a stale data callback after hard close');
+      assert.equal(eof, 0, 'hard profile invalidation is not orderly EOF');
+      assert.equal(client.claimRequest(), false);
+      console.log('REACHED queued-unread-profile-terminal-and-reap');
+    } else if (mode === 'recheck-owned-timeout' || mode === 'recheck-owned-cancel') {
       await until(s => s.controlCredits === 0, 'recheck-control-baseline');
       hold('recheck-result', true);
       const first = client.recheck(mode === 'recheck-owned-timeout' ? 250 : 1500);
