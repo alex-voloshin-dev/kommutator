@@ -241,6 +241,7 @@ struct Runtime {
   uint64_t next_id = 1;
 #ifdef KOM_PROFILE_TESTING
   std::atomic<unsigned> test_hold{0}, test_reached{0}, test_worker_entries{0}, test_worker_waiting{0};
+  std::atomic<size_t> test_ready_ahead_bytes{0};
   std::atomic<bool> test_close_recheck{false};
   void test_pause(unsigned bit) {
     if ((test_hold.load() & bit) == 0) return;
@@ -470,6 +471,9 @@ void Runtime::prelude_step(const std::shared_ptr<Connection>& c) {
     if (!reserve(result.size - consumed, c->incoming)) { close(c, "resource-limit"); return; }
     try { c->ahead.insert(c->ahead.end(), c->scratch.begin() + static_cast<ptrdiff_t>(consumed), c->scratch.begin() + static_cast<ptrdiff_t>(result.size)); }
     catch (...) { release(result.size - consumed, c->incoming); throw; }
+#ifdef KOM_PROFILE_TESTING
+    if (!c->server && c->phase == 3) test_ready_ahead_bytes.fetch_add(result.size - consumed);
+#endif
   }
   if (!c->prelude.complete()) return;
   const auto fields = parse_prelude(c->prelude.body()); c->prelude = Prelude{};
@@ -1030,6 +1034,7 @@ napi_value test_snapshot(napi_env env, napi_callback_info info) {
   auto put = [&](const char* key, size_t number) { napi_value value; checked(napi_create_double(env, static_cast<double>(number), &value)); property(env, out, key, value); };
   put("bytes", runtime->bytes.load()); put("dataCredits", runtime->lane_count[2].load()); put("controlCredits", runtime->lane_count[1].load());
   put("reached", runtime->test_reached.load()); put("workerEntries", runtime->test_worker_entries.load());
+  put("readyAheadBytes", runtime->test_ready_ahead_bytes.load());
   put("workerWaiting", runtime->test_worker_waiting.load()); put("authentication", runtime->authentication_count.load());
   put("connectionCredits", runtime->connection_count.load()); put("listenerCredits", runtime->listener_count.load());
   size_t registry = 0, reaped = 0, listeners = 0, reaped_listeners = 0, unpublished = 0, ready = 0;

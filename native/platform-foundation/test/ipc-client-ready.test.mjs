@@ -16,6 +16,7 @@ for (const mode of ['missing-ready', 'invalid-ready', 'delayed-ready', 'ready-wi
     assert.equal(result.signal, null, output);
     assert.equal(result.status, 0, output);
     if (mode === 'ready-with-data') {
+      assert.match(result.stdout, /PASS native READY read-ahead captured [12] application bytes/);
       assert.match(result.stdout, /PASS native client admitted only after READY and delivered coalesced application bytes/);
       assert.match(result.stdout, /PASS ready-with-data accepted after verified raw client confirmation/);
     } else assert.match(result.stdout, new RegExp(`PASS ${mode} rejected after verified raw client confirmation`));

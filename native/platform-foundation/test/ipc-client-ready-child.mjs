@@ -13,7 +13,8 @@ import { makePrivateTestDirectory } from './ipc-test-directory.mjs';
 const mode = process.argv[2];
 assert.ok(['missing-ready', 'invalid-ready', 'delayed-ready', 'ready-with-data'].includes(mode));
 assert.ok(process.platform === 'darwin' || process.platform === 'win32');
-const native = createRequire(import.meta.url)('../dist/foundation.node');
+const native = createRequire(import.meta.url)(mode === 'ready-with-data' ?
+  '../dist/foundation-test.node' : '../dist/foundation.node');
 const directory = makePrivateTestDirectory(join(homedir(), '.kipc-ready-'));
 let profile, server, helper, rawSocket, client;
 let helperOutput = '', helperError = '';
@@ -154,6 +155,10 @@ try {
   const ticket = native.ipc.connect(profile, peerPid, peerBirth, 1000);
   if (mode === 'ready-with-data') {
     client = await within(ticket.promise, 2500, 'native client READY deadline');
+    const aheadBytes = native.ipc.snapshotTest().readyAheadBytes;
+    assert.ok(aheadBytes > 0 && aheadBytes <= 2,
+      'target transport must capture application bytes in the same native read as READY');
+    console.log(`PASS native READY read-ahead captured ${aheadBytes} application bytes`);
     const bytes = [];
     while (bytes.length < 2) {
       const data = await within(client.read(2 - bytes.length, 1000).promise, 1500,
