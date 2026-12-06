@@ -79,3 +79,33 @@ runtime success, DACL enforcement, sanitizer results, or crash freedom.
 
 The Linux synthetic backend is not evidence for target OS behavior. N04 remains
 dormant, without daemon/client activation. No release or deployment was attempted.
+
+## Follow-up: Darwin pending connect, `73d164b` (2026-12-06)
+
+**Verdict: changes for the claimed test witness; source fix approved within this
+scope.** This is a static review of follow-up commits `f4fb9b3` and `73d164b`.
+No native execution was performed.
+
+The source now marks Darwin `EINPROGRESS` as pending and checks `SO_ERROR` only
+after the reactor reports write/EOF readiness (`ipc-darwin.cc:176-185,266-275`).
+The common reactor withholds `verify()` and all prelude processing until that
+check completes (`ipc.cc:1426-1436,720-735`). Pending connection state stays on
+the reactor thread. The original `initial` deadline and cancellation are checked
+before the pending-state return (`ipc.cc:499-525`), and closure cancels and retires
+the owned socket. A failed or exceptional completion closes only its connection;
+the pending-event branch skips normal EOF/readable publication. Windows and the
+Linux control backend return immediate completion and preserve their earlier path.
+
+**Remaining test finding, major qualification gap:**
+`test/ipc-darwin-fixture.cc:193-219` permits `connect_result(..., false)` to be
+either `complete` or `pending`, runs the writable/SO_ERROR success branch only
+conditionally, then emits the unconditional marker “nonblocking connect waits
+for writable SO_ERROR before peer verification.” A normal successful Unix connect
+can take the immediate branch, so this marker does not prove the previously
+broken `EINPROGRESS` → writable → successful peer-verification path executed.
+The invalid descriptor control covers pending rejection, not successful pending
+completion. The synthetic backend always returns `complete`, so its common tests
+do not cover this transition either. Add a deterministic pending-success control
+with a positive state/ordering witness; retain the real Darwin fixture as target
+evidence and distinguish immediate from observed pending results. Do not treat
+the marker as proof of the pending branch until that control passes.
