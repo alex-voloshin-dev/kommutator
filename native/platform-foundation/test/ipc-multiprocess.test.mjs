@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { fork, spawnSync } from 'node:child_process';
-import { mkdtempSync, chmodSync, rmSync } from 'node:fs';
+import { fork } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { makePrivateTestDirectory } from './ipc-test-directory.mjs';
 
 const target = process.platform === 'darwin' || process.platform === 'win32';
 test('native target: two independent clients retain distinct births and independent streams', {
   skip: !target && 'Linux synthetic IPC cannot establish cross-process target evidence', timeout: 60000,
 }, async t => {
   const native = createRequire(import.meta.url)('../dist/foundation.node');
-  const directory = mkdtempSync(join(homedir(), '.kipc-multi-'));
+  const directory = makePrivateTestDirectory(join(homedir(), '.kipc-multi-'));
   const clients = [], streams = [];
   let raw, lease, listener, failure;
   const terminate = () => { for (const item of clients) if (item.child.exitCode === null && item.child.signalCode === null) item.child.kill(); };
@@ -26,7 +27,7 @@ test('native target: two independent clients retain distinct births and independ
     const fail = error => { ended = error; for (const waiter of waiters.splice(0)) waiter.reject(error); };
     child.on('message', value => { const waiter = waiters.shift(); if (waiter) waiter.resolve(value); else messages.push(value); });
     child.on('error', fail);
-    const exited = new Promise(resolve => child.once('exit', (code, signal) => {
+    const exited = new Promise(resolve => child.once('close', (code, signal) => {
       fail(new Error(`Client ${label} exited: ${code}/${signal}; ${stderr}`)); resolve({ code, signal });
     }));
     const item = { child, exited, label,
@@ -48,13 +49,6 @@ test('native target: two independent clients retain distinct births and independ
     assert.equal((await item.receive('round-complete')).value, value);
   }
   try {
-    if (process.platform === 'win32') {
-      const script = "$ErrorActionPreference='Stop';$p=$env:KOM_IPC_TEST_DIRECTORY;$a=New-Object Security.AccessControl.DirectorySecurity;$a.SetAccessRuleProtection($true,$false);$s=[Security.Principal.WindowsIdentity]::GetCurrent().User;$a.SetOwner($s);foreach($i in @($s,[Security.Principal.SecurityIdentifier]'S-1-5-18')){$a.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($i,'FullControl','ContainerInherit,ObjectInherit','None','Allow')))};([IO.DirectoryInfo]$p).SetAccessControl($a)";
-      const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-        env: { ...process.env, KOM_IPC_TEST_DIRECTORY: directory }, encoding: 'utf8', timeout: 10000,
-      });
-      assert.ifError(result.error); assert.equal(result.status, 0, result.stderr);
-    } else chmodSync(directory, 0o700);
     raw = native.profiles.openDirectory(directory);
     const scope = raw.inspect();
     const descriptor = { format: 'native-profile-v1', profile_id: randomUUID(), platform: scope.platform,

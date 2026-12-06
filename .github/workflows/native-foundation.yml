@@ -109,6 +109,9 @@ jobs:
         run: node --test native/platform-foundation/test/profiles.test.mjs
       - name: Exercise dormant IPC controls and actual target transports
         run: node --test native/platform-foundation/test/ipc-facade.test.mjs native/platform-foundation/test/ipc-framing.test.mjs native/platform-foundation/test/ipc-native.test.mjs native/platform-foundation/test/ipc-windows.test.mjs native/platform-foundation/test/ipc-darwin.test.mjs native/platform-foundation/test/ipc-regression.test.mjs
+      - name: Exercise two independent processes with the ordinary addon
+        if: runner.os != 'Linux'
+        run: node --test native/platform-foundation/test/ipc-multiprocess.test.mjs
       - name: Retain experimental binary
         uses: actions/upload-artifact@v4
         with:
