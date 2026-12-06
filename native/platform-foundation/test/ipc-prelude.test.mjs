@@ -19,6 +19,7 @@ for (const mode of ['oversized-length', 'zero-length', 'trickle', 'wrong-version
     assert.equal(result.status, 0, output);
     assert.match(result.stdout, /PASS raw target connection established/);
     assert.match(result.stdout, mode === 'fragmented-confirm-data' ?
-      /PASS confirmation and application bytes coalesced/ : new RegExp(`PASS ${mode} rejected before admission`));
+      /PASS confirmation and application bytes coalesced/ :
+      new RegExp(`PASS ${mode} raw peer closed without published connection`));
   });
 }

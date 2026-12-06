@@ -13,7 +13,7 @@ const mode = process.argv[2];
 assert.ok(process.platform === 'darwin' || process.platform === 'win32');
 const native = createRequire(import.meta.url)('../dist/foundation.node');
 const directory = makePrivateTestDirectory(join(homedir(), '.kipc-prelude-'));
-let raw, lease, listener, socket, socketClosed, server, accept;
+let raw, lease, listener, socket, socketClosed, server, accept, failure;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function within(promise, ms, message) {
   let timer;
@@ -80,8 +80,8 @@ try {
     `\\\\.\\pipe\\kommutator-native-v1-${createHash('sha256').update(JSON.stringify([
       'native-ipc-v1', scope.environment, scope.principal, descriptor.profile_id, scope.directoryIdentity,
     ])).digest('hex')}`;
-  listener = await native.ipc.listen(raw, lease, 3000, mode === 'trickle' ? 800 : 1200).promise;
-  accept = listener.accept(1700).promise;
+  listener = await native.ipc.listen(raw, lease, 5000, mode === 'trickle' ? 800 : 4000).promise;
+  accept = listener.accept(1900).promise;
   // Keep the rejection observed while the malformed raw client is still active.
   accept.catch(() => {});
   socket = createConnection(endpoint);
@@ -93,6 +93,7 @@ try {
     socket.once('error', error => { clearTimeout(timer); reject(error); });
   });
   console.log('PASS raw target connection established');
+  const connectedAt = performance.now();
   const nonce = randomBytes(32).toString('hex');
   const hello = ['kom-native-ipc-v1', 'client', descriptor.profile_id, process.pid, birth, nonce];
   if (mode === 'oversized-length') socket.write(Buffer.from([0, 0, 2, 1]));
@@ -147,19 +148,32 @@ try {
     }
   } else throw new Error(`unexpected mode: ${mode}`);
   if (mode !== 'fragmented-confirm-data') {
-    await within(socketClosed, 2500, 'bad prelude did not close raw peer');
+    await within(socketClosed, mode === 'trickle' ? 650 : 1500, 'bad prelude did not close raw peer');
+    if (mode !== 'trickle') {
+      assert.ok(performance.now() - connectedAt < 2000,
+        'raw peer closure must precede the four-second admission deadline');
+    }
     assert.ok(errors.every(error => ['ECONNRESET', 'EPIPE'].includes(error.code)),
       `raw peer failed after connection: ${errors.map(error => error.code).join(',')}`);
     const accepted = await accept.then(() => true, error => {
-      assert.ok(['timeout', 'peer-unverified'].includes(error.code), error.code); return false;
+      assert.equal(error.code, 'timeout', 'accept waiter must expire without a published peer'); return false;
     });
-    assert.equal(accepted, false, 'malformed prelude must not publish a peer');
-    console.log(`PASS ${mode} rejected before admission`);
+    assert.equal(accepted, false, 'bad prelude must not publish a peer');
+    console.log(`PASS ${mode} raw peer closed without published connection`);
   }
+} catch (error) { failure = error;
 } finally {
-  if (socket) { socket.destroy(); await socketClosed; }
-  await closeNative(server);
-  await closeNative(listener);
-  lease?.close(); raw?.close();
-  rmSync(directory, { recursive: true, force: true });
+  const cleanupErrors = [];
+  async function cleanup(action) {
+    try { await action(); } catch (error) { cleanupErrors.push(error); }
+  }
+  await cleanup(async () => { if (socket) { socket.destroy(); await socketClosed; } });
+  await cleanup(() => closeNative(server));
+  await cleanup(() => closeNative(listener));
+  await cleanup(() => lease?.close());
+  await cleanup(() => raw?.close());
+  await cleanup(() => rmSync(directory, { recursive: true, force: true }));
+  if (cleanupErrors.length) failure = new AggregateError(
+    failure ? [failure, ...cleanupErrors] : cleanupErrors, 'Native prelude fixture or cleanup failed');
 }
+if (failure) throw failure;
