@@ -22,7 +22,7 @@
     "build": "node build.mjs && node build-facade.mjs",
     "typecheck": "node build-facade.mjs --noEmit",
     "test": "node --test test/foundation.test.mjs test/profiles.test.mjs test/ipc-facade.test.mjs test/ipc-framing.test.mjs test/ipc-native.test.mjs test/ipc-windows.test.mjs test/ipc-darwin.test.mjs test/ipc-regression.test.mjs",
-    "test:target": "node --test test/profiles-target.test.mjs test/ipc-native.test.mjs test/ipc-windows.test.mjs test/ipc-darwin.test.mjs test/ipc-regression.test.mjs test/ipc-multiprocess.test.mjs"
+    "test:target": "node --test test/profiles-target.test.mjs test/ipc-native.test.mjs test/ipc-windows.test.mjs test/ipc-darwin.test.mjs test/ipc-regression.test.mjs test/ipc-multiprocess.test.mjs test/ipc-prelude.test.mjs"
   },
   "engines": {
     "node": "26.13.0"
