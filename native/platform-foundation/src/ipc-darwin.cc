@@ -1,10 +1,13 @@
 #include "ipc-reactor.h"
 #ifdef __APPLE__
+#include <cstddef>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/acl.h>
+#include <sys/attr.h>
 #include <sys/event.h>
+#include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -52,6 +55,26 @@ std::shared_ptr<NativeChannel> socket_channel(int fd = -1) {
       setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)) < 0) throw AuthorityError{"io-unavailable"};
   return channel;
 }
+bool supports_socket_acls(int directory_handle, dev_t device) {
+  struct statfs filesystem{};
+  struct stat mount{};
+  if (fstatfs(directory_handle, &filesystem) != 0 ||
+      stat(filesystem.f_mntonname, &mount) != 0 || mount.st_dev != device)
+    return false;
+  attrlist requested{};
+  requested.bitmapcount = ATTR_BIT_MAP_COUNT;
+  requested.volattr = ATTR_VOL_INFO | ATTR_VOL_CAPABILITIES;
+  struct VolumeObservation {
+    uint32_t length = 0;
+    vol_capabilities_attr_t capabilities{};
+  } observed;
+  if (getattrlist(filesystem.f_mntonname, &requested, &observed, sizeof(observed), 0) != 0 ||
+      observed.length != sizeof(observed)) return false;
+  constexpr auto index = VOL_CAPABILITIES_INTERFACES;
+  constexpr auto mask = VOL_CAP_INT_EXTENDED_SECURITY;
+  return (observed.capabilities.valid[index] & mask) != 0 &&
+    (observed.capabilities.capabilities[index] & mask) != 0;
+}
 void verify_socket(const std::shared_ptr<ProfileAuthority>& profile, struct stat& st) {
   auto binding = endpoint_binding(profile);
   if (fstatat(binding.directory_handle, leaf, &st, AT_SYMLINK_NOFOLLOW) != 0)
@@ -59,8 +82,37 @@ void verify_socket(const std::shared_ptr<ProfileAuthority>& profile, struct stat
   if (!S_ISSOCK(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0777) != 0600)
     throw AuthorityError{"profile-unsafe"};
   const auto path = binding.canonical_directory + "/" + leaf;
+  errno = 0;
   acl_t acl = acl_get_link_np(path.c_str(), ACL_TYPE_EXTENDED);
-  if (!acl) throw AuthorityError{"profile-unsafe"};
+  if (!acl) {
+    if (errno != ENOENT || !supports_socket_acls(binding.directory_handle, st.st_dev))
+      throw AuthorityError{"profile-unsafe"};
+    // ENOENT alone cannot distinguish an absent ACL from a changed pathname.
+    // Query the same leaf relative to the held directory, without following it.
+    struct AttributeObservation {
+      uint32_t length = 0;
+      attribute_set_t returned{};
+      std::array<unsigned char, ATTR_MAX_BUFFER - sizeof(uint32_t) - sizeof(attribute_set_t)> extra{};
+    } observation;
+    static_assert(sizeof(observation) == ATTR_MAX_BUFFER);
+    attrlist requested{};
+    requested.bitmapcount = ATTR_BIT_MAP_COUNT;
+    requested.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_EXTENDED_SECURITY;
+    if (getattrlistat(binding.directory_handle, leaf, &requested, &observation,
+          sizeof(observation), FSOPT_NOFOLLOW | FSOPT_REPORT_FULLSIZE) != 0 ||
+        observation.length != offsetof(AttributeObservation, extra) ||
+        (observation.returned.commonattr & ATTR_CMN_RETURNED_ATTRS) == 0 ||
+        (observation.returned.commonattr & ATTR_CMN_EXTENDED_SECURITY) != 0 ||
+        observation.returned.volattr != 0 || observation.returned.dirattr != 0 ||
+        observation.returned.fileattr != 0 || observation.returned.forkattr != 0)
+      throw AuthorityError{"profile-unsafe"};
+    struct stat after{};
+    if (fstatat(binding.directory_handle, leaf, &after, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !S_ISSOCK(after.st_mode) || after.st_uid != st.st_uid ||
+        (after.st_mode & 0777) != 0600 || after.st_dev != st.st_dev || after.st_ino != st.st_ino)
+      throw AuthorityError{"profile-unsafe"};
+    return;
+  }
   const ssize_t acl_bytes = acl_size(acl);
   const bool acl_validated = acl_bytes > 0 && acl_bytes <= 4096 && acl_valid(acl) == 0;
   // Darwin returns 0 for an entry, and -1/EINVAL when there is no entry.

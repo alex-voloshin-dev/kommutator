@@ -102,6 +102,23 @@ Windows first-instance recycling waits for the previous registry generation to b
 removed. Native writes which completed before a late cancellation remain potentially
 committed; rejection does not assert non-commitment.
 
+The first macOS target run observed a freshly bound socket with mode 0755,
+successfully changed it to 0600, then received `ENOENT` from
+`acl_get_link_np(..., ACL_TYPE_EXTENDED)`. The previous verifier rejected that
+ordinary absent-ACL result. The revision accepts it only when a volume
+capability query confirms valid extended-security support and a separate
+no-follow `getattrlistat` query relative to the held directory reports its
+requested extended-security attribute absent, with an unchanged socket
+device/inode, owner and private mode. An ACL getter error other than `ENOENT`,
+an incomplete or unsupported capability/attribute response, a populated ACL, or changed
+metadata still fails closed. The existing explicit-grant fixture remains a
+negative control. The [Darwin attribute API](https://keith.github.io/xcode-man-pages/getattrlist.2.html)
+defines the returned-attributes bitmap and relative no-follow query; exact
+target behavior still requires macOS CI execution. Apple documents the
+[extended-security volume capability](https://developer.apple.com/documentation/foundation/urlresourcevalues/volumesupportsextendedsecurity)
+as ACL support; that capability alone does not prove a particular socket has
+no ACL, so both checks are required.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.

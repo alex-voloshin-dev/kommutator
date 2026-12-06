@@ -99,6 +99,10 @@ void observe_fresh_socket(const std::shared_ptr<ProfileAuthority>& p) {
     chmod_status, chmod_error, has_acl ? "present" : "absent", acl_error, static_cast<long long>(bytes),
     validated, first, first_error);
   std::fflush(stdout);
+  struct stat checked{};
+  verify_socket(p, checked);
+  require(checked.st_dev == updated.st_dev && checked.st_ino == updated.st_ino,
+    "fresh socket with absent or empty ACL remains the verified inode");
   require(unlinkat(p->directory, leaf, 0) == 0, "remove observation socket");
 }
 void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
