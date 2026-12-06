@@ -32,9 +32,10 @@ failed the same test after 169 ms. A child threw `io-unavailable` on its first
 `directory.readDescriptor()` call. This differs from the earlier Ubuntu
 exhaustion and cannot be diagnosed from `busy`/`conflict` counts. The native
 reader can emit that error while acquiring its writer lease, reading the
-descriptor, closing the lease or constructing the result. The existing stack
-does not identify which phase failed; it cannot establish a lock, filesystem
-or close error as the cause.
+descriptor or closing the lease. A `result` phase label is retained for
+completeness, but current result mapping does not emit `io-unavailable`.
+The existing stack does not identify which phase failed; it cannot establish
+a lock, filesystem or close error as the cause.
 
 The test addon now writes only a fixed `readDescriptor` phase label when that
 specific error occurs. Production addon behavior and the public error code

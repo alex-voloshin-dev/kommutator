@@ -1997,3 +1997,14 @@ passed build/typecheck, protocol53, hub304 and agentd359, then stopped in CLI
 at414/416 on two unchanged `ipc.hello` timeouts. In the two captured fixtures,
 the pair of sequential registry commits alone consumed about 80–85 ms of the
 90-ms hello budget. The reason for those commit delays is not established.
+
+At a later docs-only head `77e51e8`, macOS native job `146234819231` failed
+the unchanged six-child N03 fresh-profile test: one child threw
+`io-unavailable` at its first `readDescriptor`, a different path from the
+earlier Ubuntu busy/conflict exhaustion. Linux release job `146234818751`
+stopped at CLI 414/416 on Stop `hook.ack` and Claude SessionStart `ipc.hello`
+timeouts; the failed SessionStart trace showed registry commits of about
+241 and 109 ms. No shared root cause is established. A test-addon-only
+fixed phase label for `readDescriptor` was added for future evidence, with
+production behavior unchanged. These red jobs remain part of the qualification
+record even if later CI passes.

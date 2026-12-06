@@ -200,6 +200,18 @@ typecheck passed at `39cc538`, then protocol 53/53, hub 304/304, agentd
 359/359 and CLI 414/416; two unchanged Claude SessionStart cases timed out
 in `ipc.hello`. Later packages and local `release:check` did not run.
 
+A later documentation-only PR head `77e51e8` failed two hosted jobs in
+unchanged paths. macOS native profile initialization threw `io-unavailable`
+at its first descriptor read in one of six concurrent children. Linux release
+checks stopped at CLI 414/416: one Stop `hook.ack` IPC timeout and one Claude
+SessionStart `ipc.hello` timeout. The bounded hello trace contained two
+registry commits of about 241 and 109 ms in the failed SessionStart case;
+that exceeds the 90-ms hello budget, but the reason for the commit delays
+remains unknown. The macOS failure is distinct from the earlier Ubuntu
+busy/conflict exhaustion. A test-addon-only fixed phase label for
+`readDescriptor` was added to narrow any recurrence; it does not change
+production errors or behavior. See [N03 contention diagnostics](n03-contention-diagnostics.md).
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.
