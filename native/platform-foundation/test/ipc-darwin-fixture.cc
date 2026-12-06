@@ -192,6 +192,30 @@ void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
   acl = acl_init(0); require(acl != nullptr, "empty ACL allocation");
   require(acl_set_link_np(path.c_str(), ACL_TYPE_EXTENDED, acl) == 0 && acl_free(acl) == 0, "restore empty ACL");
   phase("acl-zero-restored");
+  struct stat restored{};
+  errno = 0;
+  const int restored_status = fstatat(p->directory, leaf, &restored, AT_SYMLINK_NOFOLLOW);
+  const int restored_error = errno;
+  errno = 0;
+  acl_t restored_acl = acl_get_link_np(path.c_str(), ACL_TYPE_EXTENDED);
+  const bool restored_has_acl = restored_acl != nullptr;
+  const int restored_acl_error = errno;
+  const ssize_t restored_acl_size = restored_acl ? acl_size(restored_acl) : -1;
+  const int restored_acl_valid = restored_acl ? acl_valid(restored_acl) : -1;
+  acl_entry_t restored_entry{};
+  errno = 0;
+  const int restored_first = restored_acl ? acl_get_entry(restored_acl, ACL_FIRST_ENTRY, &restored_entry) : -2;
+  const int restored_first_error = errno;
+  const int restored_free = restored_acl ? acl_free(restored_acl) : -2;
+  std::printf("OBSERVED restored ACL stat=%d/%d type=%d owner=%d mode=%o identity=%d getter=%d/%d size=%lld valid=%d first=%d/%d free=%d\n",
+    restored_status, restored_error, restored_status == 0 && S_ISSOCK(restored.st_mode),
+    restored_status == 0 && restored.st_uid == st.st_uid,
+    static_cast<unsigned>(restored.st_mode & 0777),
+    restored_status == 0 && restored.st_dev == st.st_dev && restored.st_ino == st.st_ino,
+    restored_has_acl, restored_acl_error, static_cast<long long>(restored_acl_size),
+    restored_acl_valid, restored_first, restored_first_error, restored_free);
+  std::fflush(stdout);
+  if (restored_status == 0) observe_acl_evidence(p, restored);
   verify_socket(p, st);
   phase("acl-zero-verified");
   require(chmod(path.c_str(), 0644) == 0, "change socket mode");
