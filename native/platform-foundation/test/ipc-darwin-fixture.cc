@@ -71,6 +71,50 @@ struct Fixture {
   }
   ~Fixture() { std::error_code error; std::filesystem::remove_all(path, error); }
 };
+void observe_acl_evidence(const std::shared_ptr<ProfileAuthority>& p, const struct stat& socket) {
+  struct statfs filesystem{};
+  errno = 0;
+  const int filesystem_status = fstatfs(p->directory, &filesystem);
+  const int filesystem_error = errno;
+  struct stat mount{};
+  errno = 0;
+  const int mount_status = filesystem_status == 0 ? stat(filesystem.f_mntonname, &mount) : -2;
+  const int mount_error = errno;
+  attrlist volume_request{};
+  volume_request.bitmapcount = ATTR_BIT_MAP_COUNT;
+  volume_request.volattr = ATTR_VOL_INFO | ATTR_VOL_CAPABILITIES;
+  struct VolumeObservation {
+    uint32_t length = 0;
+    vol_capabilities_attr_t capabilities{};
+  } volume;
+  errno = 0;
+  const int volume_status = mount_status == 0 ?
+    getattrlist(filesystem.f_mntonname, &volume_request, &volume, sizeof(volume), 0) : -2;
+  const int volume_error = errno;
+  attrlist leaf_request{};
+  leaf_request.bitmapcount = ATTR_BIT_MAP_COUNT;
+  leaf_request.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_EXTENDED_SECURITY;
+  struct LeafObservation {
+    uint32_t length = 0;
+    attribute_set_t returned{};
+    std::array<unsigned char, ATTR_MAX_BUFFER - sizeof(uint32_t) - sizeof(attribute_set_t)> extra{};
+  } leaf_observation;
+  static_assert(sizeof(leaf_observation) == ATTR_MAX_BUFFER);
+  errno = 0;
+  const int leaf_status = getattrlistat(p->directory, leaf, &leaf_request, &leaf_observation,
+    sizeof(leaf_observation), FSOPT_NOFOLLOW | FSOPT_REPORT_FULLSIZE);
+  const int leaf_error = errno;
+  constexpr auto index = VOL_CAPABILITIES_INTERFACES;
+  constexpr auto mask = VOL_CAP_INT_EXTENDED_SECURITY;
+  std::printf("OBSERVED ACL evidence fs=%d/%d mount=%d/%d device=%d volume=%d/%d length=%u/%zu valid=%d support=%d leaf=%d/%d length=%u/%zu returned=%x\n",
+    filesystem_status, filesystem_error, mount_status, mount_error,
+    mount_status == 0 && mount.st_dev == socket.st_dev, volume_status, volume_error,
+    volume.length, sizeof(volume), volume_status == 0 && (volume.capabilities.valid[index] & mask) != 0,
+    volume_status == 0 && (volume.capabilities.capabilities[index] & mask) != 0,
+    leaf_status, leaf_error, leaf_observation.length, offsetof(LeafObservation, extra),
+    leaf_observation.returned.commonattr);
+  std::fflush(stdout);
+}
 void observe_fresh_socket(const std::shared_ptr<ProfileAuthority>& p) {
   auto channel = socket_channel();
   const auto addr = address(p);
@@ -99,6 +143,7 @@ void observe_fresh_socket(const std::shared_ptr<ProfileAuthority>& p) {
     chmod_status, chmod_error, has_acl ? "present" : "absent", acl_error, static_cast<long long>(bytes),
     validated, first, first_error);
   std::fflush(stdout);
+  observe_acl_evidence(p, updated);
   struct stat checked{};
   verify_socket(p, checked);
   require(checked.st_dev == updated.st_dev && checked.st_ino == updated.st_ino,
