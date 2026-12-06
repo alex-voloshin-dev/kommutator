@@ -1966,3 +1966,20 @@ binary, manifest and stage hashes/results. N03 profiles are linked but their beh
 not exercised by this foundation suite. This is not leak/race/UBSan/NodeV8 instrumentation,
 OS-handle leak, vendor dialogue or production activation qualification; those limits and
 all other acceptance gates remain unchanged. No release or service deployment occurred.
+
+## 2026-12-06 — dormant N04 native IPC target progress
+
+At source `15c1e57d4d1e4de7fe4b874951d0f0cd7808c247`, both hosted macOS 15 ARM64
+and Windows 2022 x64 native primitive jobs passed, including the Darwin socket/ACL
+and unified connect fixtures. Both Linux release-check jobs passed. Ubuntu native
+primitives passed in the PR job but failed in the same-source push job: an unchanged
+N03 concurrent profile-init child exhausted 100 busy/conflict attempts. The cause
+is unknown. [QA round 2](../docs/sdlc/native-private-ipc/qa-2.md) links the exact jobs
+and lists missing negative READY, second-principal, revocation and memory gates.
+
+The ordered local build and typecheck passed, as did protocol53, hub304 and agentd359
+tests. CLI stopped at407/416 after nine unchanged Claude SessionStart fixtures reported
+IPC hello timeouts; bounded trace showed registry commits around143 and234 ms in one
+case. Later packages did not run. Passing hosted jobs do not explain this local failure.
+No local native crash/sanitizer diagnostic was rerun. N04 remains dormant and the PR
+draft; no production release, deployment or native support claim follows.

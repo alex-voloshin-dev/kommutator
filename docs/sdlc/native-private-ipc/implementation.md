@@ -3,7 +3,7 @@ type: implementation
 feature: native-private-ipc
 status: in-progress
 review_decision: changes
-date: 2026-12-05
+date: 2026-12-06
 ---
 
 # N04 implementation candidate
@@ -160,8 +160,27 @@ expire before its required two-connection positive witness under target load;
 the observed trace does not establish a production admission defect. The
 control now uses a 1000-ms client deadline and, only after observing both
 unpublished connections, holds delivery for 1100 ms to test expiry. All native
-runtime limits and production deadlines remain unchanged. Target CI still
-must qualify this revised control.
+runtime limits and production deadlines remain unchanged. Both macOS jobs at
+source `15c1e57` passed this revised control.
+
+At the same source, both hosted macOS and Windows native primitive jobs and
+both Linux release-check jobs passed. Ubuntu native primitives passed in the
+PR job, but the push job failed in the unchanged N03 concurrent fresh-profile
+test: one child exhausted 100 busy/conflict attempts. Its cause is unknown;
+same-head success is not a diagnosis. The exact jobs and remaining platform
+gates are recorded in [QA round 2](qa-2.md). Independent correctness and
+security reviews approved the scoped pending-connect source fix; neither
+approval establishes complete N04 qualification.
+
+The latest ordered local build and typecheck passed, followed by protocol
+53/53, hub 304/304 and agentd 359/359. CLI then stopped at 407/416, with
+nine unchanged Claude hook activity-cwd cases failing at SessionStart.
+Bounded traces showed `ipc.hello` timeouts while two registry commits in one
+fixture took about 143 and 234 ms. Other failed cases showed the same
+category. Later packages did not run. These observations do not establish a
+general storage cause or an N04 regression; the private
+`n04-15c1e57-local-test.log` preserves the failure. No production deadline
+was increased and no local native crash or sanitizer diagnostic was rerun.
 
 ## Checklist and remaining gates
 
@@ -169,11 +188,13 @@ must qualify this revised control.
 - [x] Linux native/control build and initial facade/profile/process corpus observed.
 - [x] Final integrated native build/typecheck/test baseline: 98 pass, 1 Windows-only
   skip, 0 fail on Linux; source frozen for independent review afterward.
-- [ ] Independent full correctness/security review and QA, including concurrency,
-  failure allocation, borrowed authority and Node/libuv lifetime paths.
+- [x] Independent correctness/security review of the latest scoped source and
+  QA round 2 completed. QA verdict remains changes/incomplete.
 - [x] Ordered workspace build → typecheck → test → release:check at initial frozen
   head cb58a84; the revision requires its own final gates.
-- [ ] Actual Windows x64/macOS ARM64 SDK compilation and full Node-API-to-OS fixtures.
+- [x] Actual Windows x64/macOS ARM64 SDK compilation and existing native
+  Node-API-to-OS fixtures passed at source `15c1e57`; this is not complete
+  target or vendor qualification.
 - [ ] Complete remaining fixture coverage: common 256/64/byte/ring partitions and
   credit recovery; prelude malformed/fragmented/coalesced/silent-peer controls;
   delayed-JS receive/EOF ordering and revocation; target PID replacement/denial;
