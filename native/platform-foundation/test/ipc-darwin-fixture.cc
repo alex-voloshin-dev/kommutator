@@ -112,6 +112,12 @@ void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
   acl = acl_init(0); require(acl != nullptr, "empty ACL allocation");
   require(acl_set_link_np(path.c_str(), ACL_TYPE_EXTENDED, acl) == 0 && acl_free(acl) == 0,
     "store zero-entry ACL");
+  struct stat stored_zero{};
+  require(fstatat(p->directory, leaf, &stored_zero, AT_SYMLINK_NOFOLLOW) == 0 &&
+    S_ISSOCK(stored_zero.st_mode) && stored_zero.st_uid == geteuid() &&
+    (stored_zero.st_mode & 0777) == 0600 &&
+    stored_zero.st_dev == owned_device && stored_zero.st_ino == owned_inode,
+    "stored zero-entry ACL retains the same private socket");
   rejects([&] { verify_socket(p, st); }, "profile-unsafe", "reject stored zero-entry ACL marker");
   phase("stored-zero-acl-rejected");
   require(acl_delete_link_np(path.c_str(), ACL_TYPE_EXTENDED) == 0, "delete socket ACL");
