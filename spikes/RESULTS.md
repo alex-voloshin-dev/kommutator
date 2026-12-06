@@ -1983,3 +1983,17 @@ IPC hello timeouts; bounded trace showed registry commits around143 and234 ms in
 case. Later packages did not run. Passing hosted jobs do not explain this local failure.
 No local native crash/sanitizer diagnostic was rerun. N04 remains dormant and the PR
 draft; no production release, deployment or native support claim follows.
+
+The explicit target workflow at source `8439f0e` passed three raw-server
+missing/invalid/delayed READY cases in both macOS and Windows push/PR jobs;
+prior green jobs had silently omitted that file. At source `60bbbc7`, two
+idle-terminal child controls completed but their parent wrappers failed on
+wrong expected output labels in all four target jobs. Corrected source
+`319e08f10d0fa1b6eab048b1a2dd979f9dd5b2a6` passed both profile-revocation
+and empty-stream EOF cases in all four Mac/Windows jobs, with no skips;
+[QA rounds 3–4](../docs/sdlc/native-private-ipc/qa-4.md) retain exact links,
+failure history and remaining gates. Another ordered local run at `39cc538`
+passed build/typecheck, protocol53, hub304 and agentd359, then stopped in CLI
+at414/416 on two unchanged `ipc.hello` timeouts. In the two captured fixtures,
+the pair of sequential registry commits alone consumed about 80–85 ms of the
+90-ms hello budget. The reason for those commit delays is not established.

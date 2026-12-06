@@ -182,6 +182,24 @@ general storage cause or an N04 regression; the private
 `n04-15c1e57-local-test.log` preserves the failure. No production deadline
 was increased and no local native crash or sanitizer diagnostic was rerun.
 
+The next target fixtures were initially omitted by the explicit native CI
+workflow even though `test:target` named them. The workflow now invokes them
+directly. At source `8439f0e`, all three raw-server missing/invalid/delayed
+READY cases passed in both hosted macOS and Windows push/PR jobs, as recorded
+in [QA round 3](qa-3.md). This covers the native client's prelude rejection
+after a verified raw server has received its confirmation; it does not prove
+second-account or vendor conversation authority.
+
+At source `60bbbc7`, both idle-terminal child scenarios completed on Mac and
+Windows but the parent wrapper failed 0/2 because it expected the wrong
+output label. That failure is retained in [QA round 4](qa-4.md). The corrected
+parent matcher at `319e08f` passed both idle profile-revocation and empty-EOF
+target scenarios in all four hosted Mac/Windows jobs. The source did not
+change production timers or transport behavior. Its ordered local build and
+typecheck passed at `39cc538`, then protocol 53/53, hub 304/304, agentd
+359/359 and CLI 414/416; two unchanged Claude SessionStart cases timed out
+in `ipc.hello`. Later packages and local `release:check` did not run.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.
@@ -195,6 +213,8 @@ was increased and no local native crash or sanitizer diagnostic was rerun.
 - [x] Actual Windows x64/macOS ARM64 SDK compilation and existing native
   Node-API-to-OS fixtures passed at source `15c1e57`; this is not complete
   target or vendor qualification.
+- [x] Raw-server client READY rejection and idle profile/empty-EOF terminal
+  target fixtures passed in both Mac/Windows hosted lanes; see QA rounds 3–4.
 - [ ] Complete remaining fixture coverage: common 256/64/byte/ring partitions and
   credit recovery; prelude malformed/fragmented/coalesced/silent-peer controls;
   delayed-JS receive/EOF ordering and revocation; target PID replacement/denial;
