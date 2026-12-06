@@ -121,6 +121,9 @@ jobs:
       - name: Exercise idle EOF and profile-revocation terminal behavior
         if: runner.os != 'Linux'
         run: node --test native/platform-foundation/test/ipc-idle-terminal.test.mjs
+      - name: Retain queued native bytes and credits through invalidation
+        if: runner.os != 'Linux'
+        run: node --test native/platform-foundation/test/ipc-queued-terminal.test.mjs
       - name: Retain experimental binary
         uses: actions/upload-artifact@v4
         with:
