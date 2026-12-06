@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import { makePrivateTestDirectory } from './ipc-test-directory.mjs';
 
 const mode = process.argv[2];
-assert.ok(['missing-ready', 'invalid-ready', 'delayed-ready'].includes(mode));
+assert.ok(['missing-ready', 'invalid-ready', 'delayed-ready', 'ready-with-data'].includes(mode));
 assert.ok(process.platform === 'darwin' || process.platform === 'win32');
 const native = createRequire(import.meta.url)('../dist/foundation.node');
 const directory = makePrivateTestDirectory(join(homedir(), '.kipc-ready-'));
-let profile, server, helper, rawSocket;
+let profile, server, helper, rawSocket, client;
 let helperOutput = '', helperError = '';
 let helperExit;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -85,7 +85,12 @@ async function macServerConversation(socket, profileId, birth) {
     ['kom-native-ipc-v1', 'confirm', nonce]);
   stageMarkers.push('raw-client-confirmation-verified');
   stageResolve();
-  if (mode === 'invalid-ready') {
+  if (mode === 'ready-with-data') {
+    socket.write(Buffer.concat([frame(['kom-native-ipc-v1', 'ready', hello[5], nonce]),
+      Buffer.from([17, 23])]));
+    stageMarkers.push('ready-and-application-bytes-submitted-together');
+    await wait(1300);
+  } else if (mode === 'invalid-ready') {
     const wrong = `${hello[5][0] === '0' ? '1' : '0'}${hello[5].slice(1)}`;
     socket.write(frame(['kom-native-ipc-v1', 'ready', wrong, nonce]));
     stageMarkers.push('invalid-ready-sent');
@@ -147,11 +152,24 @@ try {
     peerPid = helper.pid; peerBirth = ownBirth(peerPid);
   }
   const ticket = native.ipc.connect(profile, peerPid, peerBirth, 1000);
-  let resolved = false;
-  await within(ticket.promise.then(() => { resolved = true; }, error => {
-    assert.equal(error.code, mode === 'invalid-ready' ? 'peer-unverified' : 'timeout');
-  }), 2500, 'native client settlement deadline');
-  assert.equal(resolved, false, 'invalid/missing/late READY must not publish a client stream');
+  if (mode === 'ready-with-data') {
+    client = await within(ticket.promise, 2500, 'native client READY deadline');
+    const bytes = [];
+    while (bytes.length < 2) {
+      const data = await within(client.read(2 - bytes.length, 1000).promise, 1500,
+        'coalesced READY application read deadline');
+      assert.notEqual(data, null, 'coalesced application bytes must precede EOF');
+      bytes.push(...data);
+    }
+    assert.deepEqual(bytes, [17, 23], 'client preserves bytes read ahead with READY');
+    console.log('PASS native client admitted only after READY and delivered coalesced application bytes');
+  } else {
+    let resolved = false;
+    await within(ticket.promise.then(() => { resolved = true; }, error => {
+      assert.equal(error.code, mode === 'invalid-ready' ? 'peer-unverified' : 'timeout');
+    }), 2500, 'native client settlement deadline');
+    assert.equal(resolved, false, 'invalid/missing/late READY must not publish a client stream');
+  }
   if (process.platform === 'darwin') {
     await within(stage, 2000, 'raw server did not reach client confirmation');
     if (mode === 'delayed-ready') await within((async () => {
@@ -159,22 +177,30 @@ try {
     })(), 2000, 'late READY attempt deadline');
     assert.ok(stageMarkers.includes('raw-client-hello-verified'));
     assert.ok(stageMarkers.includes('raw-client-confirmation-verified'));
-    assert.ok(stageMarkers.includes(mode === 'invalid-ready' ? 'invalid-ready-sent' :
+    assert.ok(stageMarkers.includes(mode === 'ready-with-data' ?
+      'ready-and-application-bytes-submitted-together' : mode === 'invalid-ready' ? 'invalid-ready-sent' :
       mode === 'delayed-ready' ? 'late-ready-attempted' : 'ready-withheld-after-confirmation'));
   } else {
     const result = await within(helperExit, 3000, 'raw Windows server exit deadline');
     assert.deepEqual(result, { code: 0, signal: null }, helperError);
     for (const marker of ['raw-client-hello-verified', 'raw-client-confirmation-verified',
-      mode === 'invalid-ready' ? 'invalid-ready-sent' :
+      mode === 'ready-with-data' ? 'ready-and-application-bytes-submitted-together' :
+        mode === 'invalid-ready' ? 'invalid-ready-sent' :
         mode === 'delayed-ready' ? 'late-ready-attempted' : 'ready-withheld-after-confirmation']) {
       assert.ok(helperOutput.includes(`PASS ${marker}`), `missing raw server witness: ${marker}; ${helperOutput}`);
     }
   }
-  console.log(`PASS ${mode} rejected after verified raw client confirmation`);
+  console.log(mode === 'ready-with-data' ?
+    'PASS ready-with-data accepted after verified raw client confirmation' :
+    `PASS ${mode} rejected after verified raw client confirmation`);
 } catch (error) { failure = error;
 } finally {
   const cleanup = [];
   if (rawSocket) rawSocket.destroy();
+  if (client) try {
+    await within(client.close(), 2000, 'native client close deadline');
+    await within(client.closed, 2000, 'native client terminal cleanup deadline');
+  } catch (error) { cleanup.push(error); }
   if (server) try { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
     catch (error) { cleanup.push(error); }
   if (helper && helper.exitCode === null) {

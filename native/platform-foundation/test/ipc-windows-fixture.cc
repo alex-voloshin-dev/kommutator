@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 namespace n04 {
 struct ProfileAuthority { ScopeSnapshot scope; bool live = true; };
@@ -75,8 +76,9 @@ std::vector<unsigned char> raw_frame(const std::string& body) {
   return bytes;
 }
 bool raw_write(PlatformReactor& reactor, const std::shared_ptr<NativeChannel>& channel,
-    const std::string& body, bool allow_closed = false) {
+    const std::string& body, bool allow_closed = false, std::initializer_list<unsigned char> trailing = {}) {
   auto bytes = raw_frame(body);
+  bytes.insert(bytes.end(), trailing.begin(), trailing.end());
   size_t sent = 0;
   const auto deadline = Clock::now() + std::chrono::seconds(3);
   while (sent < bytes.size() && Clock::now() < deadline) {
@@ -116,7 +118,8 @@ std::string raw_read_frame(PlatformReactor& reactor, const std::shared_ptr<Nativ
 }
 void raw_server(const char* mode, const char* profile_id, const char* principal, const char* directory_identity) {
   require(std::strcmp(mode, "missing-ready") == 0 || std::strcmp(mode, "invalid-ready") == 0 ||
-    std::strcmp(mode, "delayed-ready") == 0, "raw server mode");
+    std::strcmp(mode, "delayed-ready") == 0 || std::strcmp(mode, "ready-with-data") == 0,
+    "raw server mode");
   auto own = observe_peer(own_pid());
   auto profile = std::make_shared<ProfileAuthority>();
   profile->scope = {"win32", "windows", principal, directory_identity, profile_id};
@@ -143,7 +146,13 @@ void raw_server(const char* mode, const char* profile_id, const char* principal,
   require(raw_read_frame(*reactor, first.channel) ==
     "[\"kom-native-ipc-v1\",\"confirm\",\"" + server_nonce + "\"]", "raw client confirmation");
   marker("raw-client-confirmation-verified");
-  if (std::strcmp(mode, "invalid-ready") == 0) {
+  if (std::strcmp(mode, "ready-with-data") == 0) {
+    raw_write(*reactor, first.channel,
+      "[\"kom-native-ipc-v1\",\"ready\",\"" + client_nonce + "\",\"" + server_nonce + "\"]",
+      false, {17, 23});
+    marker("ready-and-application-bytes-submitted-together");
+    Sleep(1300);
+  } else if (std::strcmp(mode, "invalid-ready") == 0) {
     auto wrong = client_nonce; wrong[0] = wrong[0] == '0' ? '1' : '0';
     raw_write(*reactor, first.channel, "[\"kom-native-ipc-v1\",\"ready\",\"" + wrong + "\",\"" + server_nonce + "\"]");
     marker("invalid-ready-sent");
