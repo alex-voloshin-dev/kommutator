@@ -230,6 +230,19 @@ settlement. The fixture now waits for a bounded, explicitly zero baseline
 retaining the zero assertion and all later positive witnesses. No production
 credit rule or deadline changed. Target rerun remains required.
 
+At `6419eea`, all four hosted Mac/Windows jobs ran the corrected queued
+fixture (1/1), raw-server READY cases (3/3) and idle-terminal cases (2/2),
+with explicit target job evidence in [QA round 5](qa-5.md). This confirms one
+queued invalidation path; broader saturation and permanently paused consumer
+controls remain open. A new target fixture sends valid READY with application
+bytes in one raw-server write. Its first review found that a single write
+alone could pass even if the OS split the bytes across native reads. The
+revision requires a test-addon-only positive count of bytes captured in the
+client's READY read-ahead buffer and exact application-byte delivery. Hosted
+Mac/Windows execution of this new case is pending; an OS split may make that
+test fail without proving a production defect. No production addon behavior
+changed.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.
