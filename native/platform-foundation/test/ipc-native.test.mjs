@@ -13,7 +13,11 @@ for (const [mode, marker] of [
 ]) test(`native reactor process: ${mode}`, { timeout: 15000 }, () => {
   const result = spawnSync(process.execPath, [child, mode], { encoding: 'utf8', timeout: 10000 });
   const output = `${result.stdout}\n${result.stderr}`;
-  assert.ifError(result.error);
+  if (result.error) {
+    const markers = ['PASS listener-ready', 'PASS peer-prelude', 'PASS transfer-and-witness',
+      'PASS final-close'].filter(value => result.stdout?.includes(value));
+    assert.fail(`native child ${mode} failed: ${result.error.code ?? 'unknown'}; reached=${markers.join(',') || 'none'}`);
+  }
   assert.equal(result.signal, null, output);
   assert.equal(result.status, 0, output);
   assert.ok(result.stdout.includes(`PASS ${marker}`));

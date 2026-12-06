@@ -2008,3 +2008,10 @@ timeouts; the failed SessionStart trace showed registry commits of about
 fixed phase label for `readDescriptor` was added for future evidence, with
 production behavior unchanged. These red jobs remain part of the qualification
 record even if later CI passes.
+
+At source `24274f6`, macOS native job `146236677594` passed the N03 profile
+suite but timed out the unchanged native roundtrip child at its 10-second
+process deadline; the same-head other macOS job passed. The parent did not
+retain child progress markers in the failure. A test-only bounded marker
+summary was added for future recurrence without changing the deadline or
+production transport. The original cause remains unknown.

@@ -212,6 +212,14 @@ busy/conflict exhaustion. A test-addon-only fixed phase label for
 `readDescriptor` was added to narrow any recurrence; it does not change
 production errors or behavior. See [N03 contention diagnostics](n03-contention-diagnostics.md).
 
+The next target run with that diagnostic passed the N03 profile suite in one
+macOS job but stopped in the unchanged native `roundtrip` child after its
+10-second process deadline. The original parent assertion did not retain the
+child's bounded progress markers. A test-only failure message now reports
+which fixed `PASS` milestones were reached, without printing fixture paths,
+payloads or credentials; it does not change the process deadline or native
+behavior. The cause of this roundtrip timeout remains unknown.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.
