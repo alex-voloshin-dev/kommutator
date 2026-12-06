@@ -4,6 +4,8 @@
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
@@ -708,22 +710,35 @@ struct Lease {
   }
   ~Lease() { (void)close_status(); }
 };
-std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std::string& purpose) {
+struct ReadControl {
+  std::chrono::steady_clock::time_point deadline;
+  const std::atomic_bool& cancelled;
+  void check() const {
+    if (cancelled.load()) reject("cancelled");
+    if (std::chrono::steady_clock::now() >= deadline) reject("deadline-expired");
+  }
+};
+std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std::string& purpose,
+                               const ReadControl* control = nullptr) {
 #ifdef KOM_PROFILE_TESTING
   AcquireDiagnostic diagnostic(1);
 #endif
+  if (control) control->check();
   if (leases.fetch_add(1) >= 64) { --leases; reject("resource-limit"); }
   struct Slot { bool transferred = false; ~Slot() { if (!transferred) --leases; } } slot;
   revalidate(*dir);
+  if (control) control->check();
 #ifdef KOM_PROFILE_TESTING
   diagnostic.phase(2);
 #endif
   Owned file = open_file(*dir, lock_name(purpose), true, true);
   if (file.h == invalid) reject("io-unavailable");
+  if (control) control->check();
 #ifdef KOM_PROFILE_TESTING
   diagnostic.phase(3);
 #endif
   private_file(file.h, *dir);
+  if (control) control->check();
 #ifdef KOM_PROFILE_TESTING
   diagnostic.phase(4);
 #endif
@@ -739,22 +754,29 @@ std::unique_ptr<Lease> acquire(const std::shared_ptr<Directory>& dir, const std:
     reject("io-unavailable");
   }
 #endif
+  if (control) control->check();
 #ifdef KOM_PROFILE_TESTING
   diagnostic.phase(5);
 #endif
   revalidate(*dir);
+  if (control) control->check();
   auto lease = std::make_unique<Lease>(dir, std::move(file), purpose);
   slot.transferred = true;
   return lease;
 }
 struct Record { bool present = false; std::string revision; std::vector<unsigned char> payload; };
-Record read(const Directory& dir, const std::string& name, const char* close_fault = "record-close") {
+Record read(const Directory& dir, const std::string& name, const char* close_fault = "record-close",
+            size_t payload_limit = max_payload, const ReadControl* control = nullptr) {
+  if (payload_limit > max_payload) reject("invalid-argument");
+  if (control) control->check();
   Owned file = open_file(dir, name, false);
   if (file.h == invalid) { revalidate(dir); return {}; }
+  if (control) control->check();
   private_file(file.h, dir); const auto before = identity(file.h); const auto before_metadata = metadata(file.h);
   if (name.rfind("record-", 0) == 0) point("reader-open");
-  std::vector<unsigned char> data(max_payload + header_size + 1); size_t count = 0;
+  std::vector<unsigned char> data(payload_limit + header_size + 1); size_t count = 0;
   while (count < data.size()) {
+    if (control) control->check();
 #ifdef _WIN32
     DWORD n = 0;
     if (!ReadFile(file.h, data.data() + count, static_cast<DWORD>(data.size() - count), &n, nullptr)) reject("io-unavailable");
@@ -766,10 +788,12 @@ Record read(const Directory& dir, const std::string& name, const char* close_fau
     if (!n) break;
     count += static_cast<size_t>(n);
   }
-  if (count > max_payload + header_size) reject("record-too-large");
+  if (control) control->check();
+  if (count > payload_limit + header_size) reject("record-too-large");
   if (count < header_size || std::memcmp(data.data(), "KOMREC01", 8) != 0) reject("invalid-record");
   uint32_t length = 0; for (size_t i = 24; i < 28; ++i) length = (length << 8) | data[i];
-  if (length > max_payload || count != header_size + length) reject("invalid-record");
+  if (length > payload_limit) reject(payload_limit == max_payload ? "invalid-record" : "record-too-large");
+  if (count != header_size + length) reject("invalid-record");
   private_file(file.h, dir);
   if (identity(file.h) != before) reject("unsafe-record");
   const auto after_metadata = metadata(file.h);
@@ -787,6 +811,7 @@ Record read(const Directory& dir, const std::string& name, const char* close_fau
   if (before_metadata.st_size != after_metadata.st_size || bm.tv_sec != am.tv_sec || bm.tv_nsec != am.tv_nsec ||
       bc.tv_sec != ac.tv_sec || bc.tv_nsec != ac.tv_nsec) reject("unsafe-record");
 #endif
+  if (control) control->check();
   revalidate(dir);
   Record out{true, encode_hex(data.data() + 8, 16), {data.begin() + header_size, data.begin() + count}};
   file.close_checked(close_fault);
@@ -1273,15 +1298,67 @@ bool valid(const std::shared_ptr<ProfileAuthority>& authority) noexcept {
 bool valid(const std::shared_ptr<DaemonLeaseAuthority>& authority) noexcept {
   return authority && authority->live->load() && valid(authority->profile);
 }
-void revalidate(const std::shared_ptr<ProfileAuthority>& authority) {
+void revalidate_controlled(const std::shared_ptr<ProfileAuthority>& authority,
+    const n03::ReadControl* control) {
   if (!valid(authority)) throw AuthorityError{"profile-closed"};
   try {
+    if (control) control->check();
     n03::revalidate(*authority->snapshot);
-    const auto current = n03::read(*authority->snapshot, n03::descriptor_name);
+    if (control) control->check();
+    // N03's descriptor grammar is capped at 4 KiB. A retained read must not
+    // allocate the generic 1 MiB record buffer just to verify this binding.
+    const auto current = n03::read(*authority->snapshot, n03::descriptor_name,
+      "record-close", 4096, control);
+    if (control) control->check();
     if (!current.present || current.revision != authority->snapshot->bound_revision ||
         current.payload != authority->snapshot->bound_payload) throw AuthorityError{"profile-unsafe"};
-  } catch (const n03::Error&) { throw AuthorityError{"profile-unsafe"}; }
+  } catch (const n03::Error& error) {
+    if (std::strcmp(error.code, "cancelled") == 0 || std::strcmp(error.code, "deadline-expired") == 0)
+      throw AuthorityError{error.code};
+    throw AuthorityError{"profile-unsafe"};
+  }
   if (!valid(authority)) throw AuthorityError{"profile-closed"};
+}
+void revalidate(const std::shared_ptr<ProfileAuthority>& authority) {
+  revalidate_controlled(authority, nullptr);
+}
+ProfileRecordRead read_record_retained(const std::shared_ptr<ProfileAuthority>& authority,
+    std::string_view record_namespace, std::string_view record_key,
+    std::size_t max_payload_bytes, std::chrono::steady_clock::time_point deadline,
+    const std::atomic_bool& cancelled) {
+  // This is intentionally narrower than the N03 public record API. The caller
+  // cannot turn a retained profile into an arbitrary path or larger payload.
+  if (record_namespace != "runtime" || record_key != "selected" || max_payload_bytes != 4096)
+    throw AuthorityError{"invalid-argument"};
+  const n03::ReadControl control{deadline, cancelled};
+  auto check = [&]() {
+    if (!valid(authority)) throw AuthorityError{"profile-closed"};
+    try { control.check(); } catch (const n03::Error& error) { throw AuthorityError{error.code}; }
+  };
+  check();
+  try {
+    // Retain the held directory chain and the writer lock until the worker
+    // actually completes, including after a public timeout or profile close.
+    const auto dir = authority->snapshot;
+    auto lease = n03::acquire(dir, "writer", &control);
+    check();
+    if (!lease) return {ProfileRecordRead::Kind::busy, {}, {}};
+    revalidate_controlled(authority, &control);
+    check();
+    const auto name = n03::record_name("runtime", "selected");
+    auto record = n03::read(*dir, name, "record-close", max_payload_bytes, &control);
+    check();
+    revalidate_controlled(authority, &control);
+    check();
+    lease->close_checked();
+    check();
+    if (!record.present) return {ProfileRecordRead::Kind::missing, {}, {}};
+    return {ProfileRecordRead::Kind::present, std::move(record.revision), std::move(record.payload)};
+  } catch (const n03::Error& error) {
+    if (std::strcmp(error.code, "unsafe-profile") == 0) throw AuthorityError{"profile-unsafe"};
+    if (std::strcmp(error.code, "unsafe-record") == 0) throw AuthorityError{"unsafe-path"};
+    throw AuthorityError{error.code};
+  }
 }
 ScopeSnapshot scope_snapshot(const std::shared_ptr<ProfileAuthority>& authority) {
   if (!valid(authority)) throw AuthorityError{"profile-closed"};
@@ -1309,6 +1386,83 @@ struct AuthorityFixture {
   std::shared_ptr<n04::ProfileAuthority> profile;
   std::shared_ptr<n04::DaemonLeaseAuthority> lease;
 };
+struct RetainedReadTestJob {
+  napi_deferred deferred = nullptr;
+  napi_async_work work = nullptr;
+  std::shared_ptr<n04::ProfileAuthority> profile;
+  std::atomic_bool cancelled{false};
+  std::chrono::steady_clock::time_point deadline;
+  n04::ProfileRecordRead result{};
+  const char* error = nullptr;
+};
+void retained_read_test_execute(napi_env, void* data) noexcept {
+  auto& job = *static_cast<RetainedReadTestJob*>(data);
+  try {
+    job.result = n04::read_record_retained(job.profile, "runtime", "selected", 4096,
+      job.deadline, job.cancelled);
+  } catch (const n04::AuthorityError& error) { job.error = error.code; }
+  catch (...) { job.error = "resource-limit"; }
+}
+void retained_read_test_complete(napi_env env, napi_status status, void* data) noexcept {
+  std::unique_ptr<RetainedReadTestJob> job(static_cast<RetainedReadTestJob*>(data));
+  try {
+    if (status != napi_ok && !job->error) job->error = "resource-limit";
+    if (!job->error && !n04::valid(job->profile)) job->error = "profile-closed";
+    if (!job->error && job->cancelled.load()) job->error = "cancelled";
+    if (!job->error && std::chrono::steady_clock::now() >= job->deadline) job->error = "deadline-expired";
+    if (job->error) {
+      napi_value message = n03::str(env, job->error), error;
+      n03::check(napi_create_error(env, nullptr, message, &error));
+      n03::check(napi_reject_deferred(env, job->deferred, error));
+    } else {
+      const char* kind = job->result.kind == n04::ProfileRecordRead::Kind::present ? "present" :
+        job->result.kind == n04::ProfileRecordRead::Kind::busy ? "busy" : "missing";
+      napi_value out = n03::result(env, kind);
+      if (job->result.kind == n04::ProfileRecordRead::Kind::present) {
+        n03::set(env, out, "revision", n03::str(env, job->result.revision));
+        napi_value buffer, bytes; void* destination = nullptr;
+        n03::check(napi_create_arraybuffer(env, job->result.bytes.size(), &destination, &buffer));
+        if (!job->result.bytes.empty()) std::memcpy(destination, job->result.bytes.data(), job->result.bytes.size());
+        n03::check(napi_create_typedarray(env, napi_uint8_array, job->result.bytes.size(), buffer, 0, &bytes));
+        n03::set(env, out, "bytes", bytes);
+      }
+      n03::check(napi_resolve_deferred(env, job->deferred, out));
+    }
+  } catch (...) {
+    napi_value message, error;
+    if (napi_create_string_utf8(env, "resource-limit", NAPI_AUTO_LENGTH, &message) == napi_ok &&
+        napi_create_error(env, nullptr, message, &error) == napi_ok)
+      (void)napi_reject_deferred(env, job->deferred, error);
+  }
+  (void)napi_delete_async_work(env, job->work);
+}
+napi_value authority_test_read_retained(napi_env env, napi_callback_info info) {
+  const auto values = n03::args(env, info, 2);
+  auto* fixture = n03::receiver<AuthorityFixture>(env, info, authority_test_tag);
+  napi_valuetype first, second;
+  n03::check(napi_typeof(env, values[0], &first)); n03::check(napi_typeof(env, values[1], &second));
+  if (first != napi_boolean || second != napi_number) n03::reject("invalid-argument");
+  bool cancelled = false; double raw_budget = 0;
+  n03::check(napi_get_value_bool(env, values[0], &cancelled));
+  n03::check(napi_get_value_double(env, values[1], &raw_budget));
+  // The test-only harness uses a wider positive budget to avoid treating
+  // machine load as a failed filesystem contract; N05 will cap public reads.
+  if (!std::isfinite(raw_budget) || raw_budget < 0 || raw_budget > 5000 ||
+      std::trunc(raw_budget) != raw_budget || !fixture->profile) n03::reject("invalid-argument");
+  const auto budget = static_cast<std::uint32_t>(raw_budget);
+  auto job = std::make_unique<RetainedReadTestJob>();
+  job->profile = fixture->profile;
+  job->cancelled.store(cancelled);
+  job->deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget);
+  napi_value promise;
+  n03::check(napi_create_promise(env, &job->deferred, &promise));
+  n03::check(napi_create_async_work(env, nullptr, n03::str(env, "retained-record-test"),
+    retained_read_test_execute, retained_read_test_complete, job.get(), &job->work));
+  const napi_status queued = napi_queue_async_work(env, job->work);
+  if (queued != napi_ok) { (void)napi_delete_async_work(env, job->work); n03::reject("resource-limit"); }
+  job.release();
+  return promise;
+}
 napi_value authority_test_close(napi_env env, napi_callback_info info) {
   n03::args(env, info, 0);
   auto* value = n03::receiver<AuthorityFixture>(env, info, authority_test_tag);
@@ -1343,9 +1497,10 @@ napi_value authority_test_retain(napi_env env, napi_callback_info info) {
   napi_property_descriptor methods[] = {
     {"close", nullptr, n03::guard<authority_test_close>, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"valid", nullptr, n03::guard<authority_test_valid>, nullptr, nullptr, nullptr, napi_default, nullptr},
-    {"revalidate", nullptr, n03::guard<authority_test_revalidate>, nullptr, nullptr, nullptr, napi_default, nullptr}
+    {"revalidate", nullptr, n03::guard<authority_test_revalidate>, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"readRetainedTest", nullptr, n03::guard<authority_test_read_retained>, nullptr, nullptr, nullptr, napi_default, nullptr}
   };
-  n03::check(napi_define_properties(env, result, 3, methods));
+  n03::check(napi_define_properties(env, result, 4, methods));
   n03::check(napi_wrap(env, result, value.get(), [](napi_env, void* p, void*) { delete static_cast<AuthorityFixture*>(p); }, nullptr, nullptr));
   value.release(); return result;
 }
