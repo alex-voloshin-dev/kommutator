@@ -172,6 +172,7 @@ struct Connection : Base {
   napi_ref readable_callback = nullptr, eof_callback = nullptr;
   bool server = false, retained_first = false, counted = false, accepted = false;
   bool control_running = false, retiring = false, read_pending = false, write_pending = false;
+  bool connecting = false;
   int phase = 0;
   size_t sent = 0;
   Deadline admission_deadline{}, eof_deadline{};
@@ -521,6 +522,7 @@ void Runtime::connection_step(const std::shared_ptr<Connection>& c) {
     std::atomic_store(&c->profile, std::shared_ptr<ProfileAuthority>{});
     c->reaped = true; wake_js(); return;
   }
+  if (c->connecting) return; // Original admission deadline is checked above.
   if (c->published && c->authentication_credit) { c->authentication_credit.reset(); --authentication_count; }
   if (c->recheck_op && (c->recheck_op->cancelled || now >= c->recheck_op->deadline))
     finish(c->recheck_op, c->recheck_op->cancelled ? "cancelled" : "timeout");
@@ -717,6 +719,18 @@ void Runtime::run() noexcept {
         } }
       for (const auto& event : platform->wait()) for (const auto& connection : connections) {
         if (!connection || connection->id != event.id || connection->state == StreamState::closed) continue;
+        if (connection->connecting) {
+          if (event.writable || event.eof) {
+            const auto result = platform->connect_result(connection->channel, true);
+            if (result.kind == IoResult::failed) { close(connection, "io-unavailable"); continue; }
+            if (result.kind == IoResult::complete) {
+              connection->connecting = false;
+              platform->watch(connection->channel, connection->id, false, false);
+              verify(connection, false);
+            }
+          }
+          continue;
+        }
         if (event.eof && connection->state == StreamState::open) {
 #ifdef KOM_PROFILE_TESTING
           test_pause(8);
@@ -1410,7 +1424,13 @@ napi_value connect(napi_env env, napi_callback_info info) {
   job->finish = [runtime, c](const char* error) {
     c->control_running = false;
     if (error || c->state == StreamState::closed) { runtime->close(c, error ? error : "closed"); return; }
-    try { runtime->platform->watch(c->channel, c->id, false, false); runtime->verify(c, false); } catch (const AuthorityError& e) { runtime->close(c, e.code); }
+    try {
+      const auto result = runtime->platform->connect_result(c->channel, false);
+      if (result.kind == IoResult::failed) throw AuthorityError{"io-unavailable"};
+      c->connecting = result.kind == IoResult::pending;
+      runtime->platform->watch(c->channel, c->id, false, c->connecting);
+      if (!c->connecting) runtime->verify(c, false);
+    } catch (const AuthorityError& e) { runtime->close(c, e.code); }
   };
   napi_value result = ticket(env, op); c->initial = op;
   try { runtime->enqueue_resource(c, [runtime, c, job] {

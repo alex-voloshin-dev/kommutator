@@ -36,6 +36,9 @@ class PlatformReactor {
   virtual std::vector<ReadyEvent> wait() = 0;
   virtual void watch(const std::shared_ptr<NativeChannel>&, uint64_t id, bool read, bool write) = 0;
   virtual void unwatch(const std::shared_ptr<NativeChannel>&) noexcept = 0;
+  // A nonblocking connect is not authenticated until the reactor observes
+  // writability and checks SO_ERROR. `ready=false` never consumes readiness.
+  virtual IoResult connect_result(const std::shared_ptr<NativeChannel>&, bool ready) = 0;
   // Submit once, then harvest exactly once. Pending includes Windows synchronous
   // success with a future IOCP packet. Caller buffers remain stable until terminal
   // harvest or cancellation plus reaped(). Completion events are not readiness.

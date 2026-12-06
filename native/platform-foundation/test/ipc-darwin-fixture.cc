@@ -190,6 +190,34 @@ void ancillary_control() {
   require(::close(descriptor) == 0, "close source descriptor");
   marker("SCM_RIGHTS refused without retaining the received descriptor");
 }
+void connect_completion_control(const std::shared_ptr<ProfileAuthority>& p) {
+  auto endpoint = create_endpoint(p);
+  auto channel = connect_endpoint(p);
+  auto reactor = make_platform_reactor();
+  auto result = reactor->connect_result(channel, false);
+  require(result.kind == IoResult::complete || result.kind == IoResult::pending,
+    "connect returns complete or pending");
+  if (result.kind == IoResult::pending) {
+    reactor->watch(channel, 41, false, true);
+    const auto deadline = Clock::now() + std::chrono::seconds(1);
+    while (result.kind == IoResult::pending && Clock::now() < deadline) {
+      for (const auto& event : reactor->wait()) if (event.id == 41 && (event.writable || event.eof))
+        result = reactor->connect_result(channel, true);
+    }
+    require(result.kind == IoResult::complete, "pending connect completes within original deadline");
+    reactor->unwatch(channel);
+  }
+  require(channel_peer(channel)->pid == own_pid(), "completed connect has verified peer");
+  close_endpoint(endpoint);
+
+  auto invalid = std::make_shared<NativeChannel>(-1);
+  invalid->connecting = true; // Model a pending connect whose descriptor failed before readiness.
+  require(reactor->connect_result(invalid, false).kind == IoResult::pending,
+    "pending connect cannot be accepted before writable observation");
+  require(reactor->connect_result(invalid, true).kind == IoResult::failed,
+    "failed pending connect is never authenticated");
+  marker("nonblocking connect waits for writable SO_ERROR before peer verification");
+}
 }
 int main() {
   try {
@@ -198,6 +226,7 @@ int main() {
     observe_fresh_socket(p);
     acl_controls(p);
     path_controls(p);
+    connect_completion_control(p);
     ancillary_control();
   }
   catch (const n04::AuthorityError& error) { std::fprintf(stderr, "FAIL unexpected authority %s\n", error.code); return 1; }

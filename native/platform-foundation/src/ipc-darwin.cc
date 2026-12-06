@@ -19,6 +19,7 @@ struct NativeChannel {
   int watched_fd = -1;
   uint64_t id = 0;
   bool posted = false;
+  bool connecting = false;
   Deadline accepted_at{};
   int fd = -1;
   explicit NativeChannel(int value) : fd(value) {}
@@ -172,6 +173,17 @@ class DarwinReactor final : public PlatformReactor {
     try { filter(channel->watched_fd, EVFILT_READ, EV_DELETE, 0); filter(channel->watched_fd, EVFILT_WRITE, EV_DELETE, 0); } catch (...) {}
     registered_.erase(channel->watched_fd); channel->watched_fd = -1;
   }
+  IoResult connect_result(const std::shared_ptr<NativeChannel>& channel, bool ready) override {
+    if (!channel->connecting) return {IoResult::complete};
+    if (!ready) return {IoResult::pending};
+    int error = 0; socklen_t size = sizeof(error);
+    if (getsockopt(channel->fd, SOL_SOCKET, SO_ERROR, &error, &size) != 0 || size != sizeof(error))
+      return {IoResult::failed};
+    if (error == EINPROGRESS || error == EALREADY) return {IoResult::pending};
+    if (error != 0) return {IoResult::failed};
+    channel->connecting = false;
+    return {IoResult::complete};
+  }
   IoResult post_accept(const std::shared_ptr<NativeChannel>& channel, uint64_t id) override {
     if (!channel->accepting || channel->posted) return {IoResult::failed, 0};
     channel->id = id; channel->posted = true;
@@ -254,8 +266,10 @@ std::shared_ptr<NativeEndpoint> create_endpoint(const std::shared_ptr<ProfileAut
 std::shared_ptr<NativeChannel> connect_endpoint(const std::shared_ptr<ProfileAuthority>& profile) {
   revalidate(profile); auto addr = address(profile); struct stat before{}; verify_socket(profile, before);
   auto channel = socket_channel();
-  if (connect(channel->fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0 && errno != EINPROGRESS)
-    throw AuthorityError{"io-unavailable"};
+  if (connect(channel->fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0) {
+    if (errno != EINPROGRESS) throw AuthorityError{"io-unavailable"};
+    channel->connecting = true;
+  }
   revalidate(profile); struct stat after{}; verify_socket(profile, after);
   if (before.st_dev != after.st_dev || before.st_ino != after.st_ino) throw AuthorityError{"profile-unsafe"};
   return channel;

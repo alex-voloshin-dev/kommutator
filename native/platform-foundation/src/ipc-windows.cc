@@ -341,6 +341,7 @@ class WindowsReactor final : public PlatformReactor {
   void unwatch(const std::shared_ptr<NativeChannel>& channel) noexcept override {
     channel->read_interest = channel->write_interest = false;
   }
+  IoResult connect_result(const std::shared_ptr<NativeChannel>&, bool) override { return {IoResult::complete}; }
   IoResult post_accept(const std::shared_ptr<NativeChannel>& channel, uint64_t id) override {
     attach(channel, id);
     if (!channel->server || channel->connected || channel->accept.pending || channel->accept.done)

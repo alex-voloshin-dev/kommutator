@@ -61,6 +61,7 @@ class ControlReactor final : public PlatformReactor {
   void unwatch(const std::shared_ptr<NativeChannel>& c) noexcept override {
     for (auto& item : interests_) if (item.channel.lock() == c) item = {};
   }
+  IoResult connect_result(const std::shared_ptr<NativeChannel>&, bool) override { return {IoResult::complete}; }
   IoResult post_accept(const std::shared_ptr<NativeChannel>& c, uint64_t id) override {
     if (!c->accepting || c->posted) return {IoResult::failed};
     c->posted = true; watch(c, id, true, false); return accept_result(c);

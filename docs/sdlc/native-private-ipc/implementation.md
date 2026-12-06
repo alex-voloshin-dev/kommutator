@@ -137,6 +137,17 @@ acceptance and permissive-mode refusal on that new endpoint. The new socket
 is not treated as the old inode. Target execution still requires CI proof;
 no runtime policy was relaxed.
 
+The Darwin client connect path now treats `EINPROGRESS` as a pending transport
+state. The dedicated reactor enables write readiness, checks `SO_ERROR` only
+after a writable/EOF event, and starts the existing peer and birth verification
+only after successful completion. The original admission deadline covers this
+wait; cancellation and expiry use the existing connection retirement path.
+Control workers do not poll or block for connect completion. The Darwin target
+fixture exercises a real local connect, the pending readiness path when the
+kernel reports it, and a failed pending descriptor. Hosted macOS CI is still
+required to verify target execution; the fixture does not force a real
+`EINPROGRESS` result from the kernel.
+
 ## Checklist and remaining gates
 
 - [x] Dormant source layers and integration authored; production remains unchanged.
