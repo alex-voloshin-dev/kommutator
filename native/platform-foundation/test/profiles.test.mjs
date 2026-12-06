@@ -723,6 +723,38 @@ test('IPC retained authority invalidates immediately but keeps daemon lock until
   assert.equal(replacement.kind, 'held'); cleanup(t, () => replacement.lease.close());
 });
 
+test('retained selected-record read runs on a native worker with bounded bytes and held authority', async t => {
+  const { nativeProfileFor } = await import('../dist/profile-access.js');
+  const { profile } = opened(t, directory(t), testServices);
+  const held = testServices.lease.tryAcquire(profile, 'daemon');
+  assert.equal(held.kind, 'held'); cleanup(t, () => held.lease.close());
+  const authority = require('../dist/foundation-test.node').retainIpcAuthorityTest(nativeProfileFor(profile), held.lease);
+  cleanup(t, () => authority.close());
+  assert.deepEqual(await authority.readRetainedTest(false, 5000), { kind: 'missing' });
+  const record = { namespace: 'runtime', key: 'selected' };
+  const payload = Buffer.alloc(4096, 0x61);
+  const published = testServices.files.replaceCAS(profile, record, null, payload);
+  assert.equal(published.kind, 'published');
+  const present = await authority.readRetainedTest(false, 5000);
+  assert.equal(present.kind, 'present');
+  assert.equal(present.revision, published.revision);
+  assert.deepEqual(Buffer.from(present.bytes), payload);
+  const writer = testServices.lease.tryAcquire(profile, 'writer');
+  assert.equal(writer.kind, 'held');
+  assert.deepEqual(await authority.readRetainedTest(false, 5000), { kind: 'busy' });
+  writer.lease.close();
+  const oversized = testServices.files.replaceCAS(profile, record, published.revision, Buffer.alloc(4097, 0x62));
+  assert.equal(oversized.kind, 'published');
+  await assert.rejects(authority.readRetainedTest(false, 5000), { message: 'record-too-large' });
+  await assert.rejects(authority.readRetainedTest(true, 5000), { message: 'cancelled' });
+  await assert.rejects(authority.readRetainedTest(false, 0), { message: 'deadline-expired' });
+  for (const budget of [-1, 0.5, Number.NaN, 5001])
+    code(() => authority.readRetainedTest(false, budget), 'invalid-argument');
+  profile.close();
+  await assert.rejects(authority.readRetainedTest(false, 5000), { message: 'profile-closed' });
+  assert.equal(require('../dist/foundation.node').retainIpcAuthorityTest, undefined);
+});
+
 test('IPC bridge refuses forged, foreign, unbound, wrong-purpose and closed capabilities', async t => {
   const { nativeProfileFor } = await import('../dist/profile-access.js');
   const binding = require('../dist/foundation-test.node');
