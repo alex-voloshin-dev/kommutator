@@ -129,10 +129,13 @@ Subsequent macOS CI isolated a test-fixture error: setting an allocated
 zero-entry ACL on the socket succeeded, while `acl_get_link_np` returned
 `ENOENT` and the no-follow attribute query still reported stored extended
 security (76 bytes). The production verifier correctly refused that ambiguous
-state. The target fixture now asserts this refusal, then calls the documented
-[`acl_delete_link_np`](https://carta.tech/man/acl_delete/3/macos) API to remove
-the test ACL and requires acceptance of the unchanged owned socket afterward.
-Deletion behavior remains a target CI gate. No runtime policy was relaxed.
+state. A subsequent macOS 15 SDK build showed that the historical
+`acl_delete_link_np` API is not declared there, so the fixture does not rely
+on it. Instead, the target fixture asserts refusal, closes and unlinks its
+exact owned socket, creates a new endpoint, then requires absent-ACL
+acceptance and permissive-mode refusal on that new endpoint. The new socket
+is not treated as the old inode. Target execution still requires CI proof;
+no runtime policy was relaxed.
 
 ## Checklist and remaining gates
 

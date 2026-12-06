@@ -120,15 +120,17 @@ void acl_controls(const std::shared_ptr<ProfileAuthority>& p) {
     "stored zero-entry ACL retains the same private socket");
   rejects([&] { verify_socket(p, st); }, "profile-unsafe", "reject stored zero-entry ACL marker");
   phase("stored-zero-acl-rejected");
-  require(acl_delete_link_np(path.c_str(), ACL_TYPE_EXTENDED) == 0, "delete socket ACL");
-  struct stat cleared{}; verify_socket(p, cleared);
-  require(cleared.st_dev == owned_device && cleared.st_ino == owned_inode,
-    "deleted ACL leaves owned socket inode unchanged");
-  phase("deleted-acl-verified");
+  close_endpoint(endpoint);
+  require(access(path.c_str(), F_OK) != 0 && errno == ENOENT,
+    "owned socket with stored zero-entry ACL removed");
+  auto fresh_endpoint = create_endpoint(p);
+  struct stat fresh{}; verify_socket(p, fresh);
+  phase("new-absent-acl-verified");
   require(chmod(path.c_str(), 0644) == 0, "change socket mode");
-  rejects([&] { verify_socket(p, cleared); }, "profile-unsafe", "reject permissive socket mode");
+  rejects([&] { verify_socket(p, fresh); }, "profile-unsafe", "reject permissive socket mode");
   require(chmod(path.c_str(), 0600) == 0, "restore socket mode");
-  close_endpoint(endpoint); require(access(path.c_str(), F_OK) != 0 && errno == ENOENT, "owned socket removed");
+  close_endpoint(fresh_endpoint); require(access(path.c_str(), F_OK) != 0 && errno == ENOENT,
+    "fresh owned socket removed");
   marker("absent ACL accepted; explicit grant, stored zero ACL and permissive mode refused");
 }
 void path_controls(const std::shared_ptr<ProfileAuthority>& p) {
