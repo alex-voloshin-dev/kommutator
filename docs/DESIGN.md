@@ -968,6 +968,164 @@ Unknown-bit tests must prove successful public mutation, changed serialized byte
 classifier refusal; OS refusal to construct a fixture is not classifier evidence. Actual
 home-chain and second-account gates remain required; design approval is not qualification.
 
+**N05 runtime staging and launch recovery amendment (2026-12-06; dormant).** The
+reviewed [N05 design](sdlc/native-runtime-launch/tech-design.md) adds a private,
+worker-backed runtime facade over verified N03 profile authority. It does not
+activate a native client, change active runtime contract **4** or daemon schema
+**6**, or consume reserved **5/7**. N05 cannot publish selection; N06 alone owns
+first-setup and update selection, activation journals, readiness and startup
+authorization. A staged image, selected-record read or launch descriptor grants
+none of those authorities. Windows and each WSL distribution retain separate
+profiles, state and selection; no cross-environment fallback is inferred.
+
+Stage takes the existing nonblocking bootstrap lease, verifies and copies a
+bounded manifest closure into a private temporary directory, and publishes the
+whole directory without replacement. Before rename submission, cancellation or
+deadline rejects without a publication claim; cleanup removes only a provably
+unpublished temporary tree. After rename submission, cancellation, deadline,
+uncertain rename/flush, Windows reopen/reverification or cleanup returns the
+original uncertain stage attempt ID and digest, even if native work later
+completes; the original attempt retains evidence. Final JS delivery checks the
+original deadline, cancellation and live profile generation before resolving
+`staged` or `reused` with an image. A failed check after rename submission
+preserves that uncertain outcome; before submission it rejects without a
+publication claim. That ID is diagnostic correlation, not a durable
+status lookup or permission to restage. Explicit `open(profile, digest)` may
+verify only the currently published tree. Its success is not proof of the
+earlier rename's completion or crash durability, and absence is not proof of
+nonpublication while native work remains. `open` is read-only: cancellation
+or deadline rejects without an image or publication claim; missing/corrupt
+metadata yields `corrupt-payload`, not a staging-uncertain result.
+No startup scan, automatic repair, pruning, overwrite or publication retry is
+authorized. Staging and open leave selection unchanged.
+
+Launch first rereads the selected record through retained N03 native authority
+within its original deadline. The caller's `selectionRevision` must equal the
+reread N03 envelope revision; the opaque verified image separately binds the
+same live profile identity/generation, digest and runtime contract/schema as
+that selection. Missing, busy, stale or unsupported selection prevents
+descriptor mutation and OS creation. N05 then creates one private
+`runtime-launch` record with profile UUID, selection revision/digest and
+activation epoch, using N03 create-if-absent CAS. Its key is a random canonical
+attempt UUID that N06 records with its bound profile, selection revision/digest
+and activation epoch. Before invoking N05 launch, N06 requires an acknowledged
+N03 `published` journal result plus matching read/postchecks; failed, busy or
+uncertain journal publication/verification blocks the call. `published` is
+platform publication, flush and revalidation, not a guarantee of survival
+across every hardware failure. N05 validates the supplied ID but treats it as
+correlation, not authority, and never substitutes a new one. N06 uses that
+exact key for evidence-based reconciliation after JS settlement failure or
+restart, without regenerating an ID or automatically retrying unknown work.
+After a crash, a missing/corrupt journal or inability to recover the exact ID
+blocks new launch for that profile/activation and does not prove descriptor
+absence; offline evidence-based reconciliation is required.
+The record envelope, writer exclusion and uncertain publication semantics
+remain N03's; a later read of the attempted revision cannot establish crash
+durability. A proven N03 no-target-publication conflict may arise before the
+publication syscall or from a destination-exists result with documented
+no-effect semantics after exclusive-create invocation. It returns direct
+`not-created` with fixed reason `descriptor-conflict` only if delivered before
+the logical deadline/cancellation; it proves this attempt created no child,
+is distinct from `busy` and is never retried automatically. Cancellation or
+deadline before CAS submission rejects without descriptor mutation. If either
+wins after syscall submission but before a proven conflict is delivered, the
+original uncertain `LaunchAttempt` and attempted revision persist; later
+`observe` may report proven
+`not-created` with reason `descriptor-conflict`. Other postsubmission
+cancel/deadline/postcheck ambiguity also returns that original uncertain
+attempt and retains its attempted revision in native ownership through JS settlement.
+A JS allocation/settlement failure cannot erase that evidence or imply
+noncommit. No OS creation follows that uncertainty; descriptor presence alone
+is never proof of child creation. A generic publication syscall error cannot
+be treated as conflict or proof of noncommit; other postsubmission failure
+cannot be reported as fresh `busy` or no-side-effect rejection. Once descriptor
+publication succeeds, even a proven OS refusal
+before process creation returns `uncertain` with that same attempt ID, not a
+direct `not-created`; `observe` may then report proven `not-created` with a
+fixed reason. Here `uncertain` preserves descriptor/recovery identity despite
+the known no-child outcome. Direct launch `not-created` is confined to proven
+no-child outcomes before descriptor mutation. No automatic CAS retry,
+descriptor deletion or relaunch follows ambiguity. N06 must separately define
+descriptor consumption and reconciliation
+before activation; this record cannot authorize old-schema restart or migration.
+
+The `LaunchAttempt` ID remains attached to one launch request and offers
+bounded snapshots: pending, unknown, created with exact N02 process identity,
+exited with that identity and observed status, or proven not-created with a
+fixed reason. Descriptor uncertainty may yield not-created with reason
+`descriptor-uncertain` while preserving the descriptor's uncertain commit.
+That observation proves only that this attempt did not create a child.
+`created` proves process creation only, not singleton ownership, readiness,
+registration or hub connectivity. After OS submission, timeout, cancellation,
+resume/postcheck ambiguity or an unavailable process observation remains
+unknown unless retained evidence resolves it; unresolved outcomes
+require N06/manual reconciliation. A process absent now is not proof it never
+ran. A late completion cannot turn a cancelled call into success or start its
+continuation. `observe` is a snapshot, not a wait/retry operation; closing an
+attempt drops public
+observation interest but never kills a possibly running daemon or abandons
+known suspended-child cleanup. On Windows, cancellation/deadline/check failure
+before resume submission, or definitive failure of the exclusively owned
+suspended primary thread's resume (`ResumeThread` returns `(DWORD)-1` or a
+prior suspend count greater than one), requires termination of only that
+retained child and positive exit observation while process/thread handles and
+cleanup credits remain owned. Termination submission alone is not exit. An
+unresolved resume submission, a return of zero, or lost exclusive ownership
+cannot prove the child never executed; retain observation only, without
+terminating or retrying a possibly running shared daemon. Attempt close
+cannot abandon either ownership path. N06 owns evidence-based recovery and
+never automatically retries uncertain application work.
+
+Admission reserves native worker, handle, memory and capability credits before
+work begins. Absolute native monotonic deadlines are set before admission and
+never renewed. Stage admits at most one operation per profile and two per process;
+launch admits at most one pending attempt per profile and four per process,
+without queues. Launch's native deadline is at most 5,000 ms, stage at most 30,000
+ms, read-only `open` at most 30,000 ms, and standalone selection reads and
+`observe` snapshots at most 100 ms. Selection reads reserve at most two
+operations per process and one per profile, sharing the filesystem workers;
+their slot persists through JS delivery even after native worker completion.
+Launch selection reread uses the smaller of its remaining deadline and 100 ms.
+Before resolving a read-only `open` or selection result, check the original
+deadline, cancellation and live profile generation; profile invalidation
+rejects `profile-closed`, and a late result is cleanup only and cannot start
+launch continuation. The N05 process ceilings are two filesystem workers,
+four launch workers, 32 live image facades, eight image backings, 128 retained
+attempts, 64 child reaper slots, 8,192 N05-owned handles/fds, 64 MiB metadata
+and a separate 8 MiB streaming-buffer budget; workers have no unbounded queue.
+Blocked kernel work, retained leases/authority, undelivered completions and
+child observations keep their credits until actual cleanup/reaping, even after
+public timeout, abort or close. Worker completion alone does not release live
+image or attempt ownership. The macOS launch route requires exclusive reaping
+of its exact children, compatible `SIGCHLD` policy and qualification of the
+pinned standalone Node host with unrelated child processes; disable the route
+if those conditions cannot be proven. Its reaper retains exact-child
+responsibility while the standalone parent lives. Windows retains process and
+suspended-child observation and cleanup handles as required. Exhaustion refuses
+admission with
+`busy` for expected contention or `resource-limit` for reservation failure,
+without treating timeout as released capacity.
+
+Public errors use only `cancelled`, `deadline-expired`, `attempt-closed`,
+`invalid-argument`, `invalid-receiver`, `profile-closed`,
+`unsupported-platform`, `untrusted-manifest`, `invalid-manifest`,
+`unsafe-path`, `corrupt-payload`, `resource-limit`, `selection-mismatch`,
+`unsupported-selection` and `io-unavailable`. Diagnostics omit private paths,
+input JSON, environment and credentials. N03's `invalid-argument`,
+`invalid-receiver`, `profile-closed`, `resource-limit` and `io-unavailable`
+retain their fixed meaning; `unsafe-profile`, `unsafe-record` and
+`profile-unsafe` map to `unsafe-path`; N03 `invalid-record` and
+`record-too-large` map to `selection-mismatch` for selection or launch
+descriptor records, as do selection codec shape/version failures;
+`environment-unavailable` and `unsupported-filesystem` map to
+`unsupported-platform`. Unexpected native exceptions map to `io-unavailable`
+without forwarding arbitrary messages.
+Missing, busy and uncertain N03 results remain outcomes, never error aliases or
+evidence of noncommit; an unsupported trusted selected image yields
+`unsupported-selection`. No receipt, replay, board or transaction contract
+changes with this dormant amendment. Native target and vendor qualification
+remain required before production activation.
+
 **Provisioning and activation.** Stage verified immutable payloads outside vendor caches.
 Integrity hashes require a pinned trusted manifest or reviewed publisher identity; another
 publisher's valid signature is insufficient. Ordinary hooks/reconnect never download or
