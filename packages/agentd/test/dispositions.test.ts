@@ -86,6 +86,7 @@ it.each([
   const output = JSON.stringify(preview);
   for (const secret of ["PRIVATE-LEGACY-BODY", "PRIVATE-REJECTION", replay, ...to]) expect(output).not.toContain(secret);
   expect(output.length).toBeLessThan(2000);
+  expect(f.core.status()).toMatchObject({ health: { state: "degraded", issues: ["Outbox has blocked entries; inspect their error before deciding whether to resend."] }, outbox_depth: 1, disposed_count: 0 });
   const calls = f.calls.length;
   const { args, result } = await f.apply(id);
   const audit = f.core.registry.db.prepare("SELECT * FROM outbox_dispositions WHERE outbox_id=?").get(id);

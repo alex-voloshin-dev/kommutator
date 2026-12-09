@@ -65,6 +65,10 @@ up to five oldest blocked examples include an omitted count. `last_error_at` is 
 error evidence, not proof of a current outage. Inspect detailed outbox and `operation_status`;
 old blocked work does not prove non-commit or safe resend. The presentation adds no recovery
 actions; existing background retirement reconciliation and flushing still run on status.
+For an exact blocked row, the local operator can run `kom outbox inspect --id <id>`.
+Only after independent reconciliation and approval for that row may the operator use
+`kom outbox dispose` with the inspected revision and reason `work-reconciled`.
+Disposition stops local attempts; it does not confirm delivery or erase hub history.
 Hooks still fail open: absence of a hook warning is not evidence of successful delivery.
 
 `list_sessions` defaults to live sessions; use `state: gone` only when inspecting history.
@@ -127,13 +131,23 @@ occupancy is tracked by terminal end, not solely the displayed `gone` state.
 
 ## Addressing
 
-- `author@laptop` — one session. `list_sessions` shows who is around and what they do.
+- `author@laptop` — one visible session whose registration has not ended or become
+  `gone`. `list_sessions` shows eligible sessions, but status may change before a send.
 - `@role:executor` — every session with that role.
 - `@project` — other active/idle sessions in your registered project whose hub heartbeat is
   at most 60 seconds old, with project-topic membership. The hub derives the project from
   your owned session; if absent, inspect `whoami` and correct project registration.
 - `topic:project:<key>` — durable project subscribers, including absent/ended peers, excluding
   yourself. `all` — everyone visible (rare; prefer a scoped audience).
+
+For a timer-driven seat that is often `gone`, use a topic it already subscribes to when
+the broader topic audience is appropriate and you are also a member; its topic delivery
+persists until recovery.
+A topic delivery remains tied to the original hub session ID; a replacement identity
+does not inherit it automatically.
+A board entry alone does not deliver a message. Do not substitute a topic after a
+rejected or uncertain direct operation without checking its `operation_status` and the
+intended audience; a new send is a distinct operation and can duplicate earlier work.
 
 `@project` selects recipients at first hub acceptance, including when an offline message is
 accepted later; local enqueue does not freeze the audience. Replays keep the original set,

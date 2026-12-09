@@ -70,7 +70,7 @@ export function statusHealthDetails(result: unknown): unknown {
     caller: record(result.caller) && typeof result.caller.state === "string" ? result.caller.state : "unverified",
     backlog: { total: outbox?.length ?? null, blocked: blocked?.length ?? null,
       oldest_age_ms: oldest(outbox), oldest_blocked_age_ms: oldest(blocked),
-      warning: blocked?.length ? "Blocked work remains unresolved; inspect the detailed outbox and operation_status. Age does not prove a current outage, non-commit or safe resend." : null,
+      warning: blocked?.length ? "Blocked work remains unresolved. Inspect the exact row with kom outbox inspect --id <id> and check operation_status; age does not prove a current outage, non-commit or safe resend. After independent reconciliation, only a local operator may dispose an eligible row using its inspected revision; disposition stops local attempts, not delivery." : null,
       examples, omitted: Math.max(0, (blocked?.length ?? 0) - examples.length) },
     last_error_at: (typeof result.last_error_at === "string" || typeof result.last_error_at === "number" && Number.isFinite(result.last_error_at)) ? result.last_error_at : null,
     last_error_evidence: "historical",
