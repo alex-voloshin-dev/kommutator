@@ -76,9 +76,8 @@ reported as any of those gates.
   including secret scans. The completed local gates below apply to the current
   code and generated catalogs; documentation-only follow-ups need link and
   handoff validation.
-- Scan the final source and exported assets for secrets. Review any raw scan
-  findings against exact bytes rather than silently treating a scanner exit 1
-  as a clean result.
+- Require final exact-head CI secret scans after the evidence commit. The
+  local source/history and artifact scans are recorded below.
 - Publish immutable assets before merging any catalog references to them;
   verify anonymous downloads and real clean Claude/Codex installations.
 - Announce maintenance, stop and drain the deploy timer, verify its lock,
@@ -116,3 +115,11 @@ adjacent `.sha256` sidecars match the archive bytes:
 They are stored privately under
 `~/.local/state/kommutator-release-prep/dec09-0200/` and are **not yet
 published**. The December 2 assets and hashes must not be substituted.
+
+Gitleaks 8.30.1 scanned 74 commits since v0.19.2 and the committed source
+snapshot: both exited 0 with no findings. The raw exported-artifact scan
+exited 1 with two findings, both in the Codex/Claude `runtime/release.json`
+entries for `path-key@3.1.1-path-key-license`. Each value was independently
+matched to the SHA-256 of the corresponding included license bytes. The raw
+scan is **not** described as clean; no scanner exception was added. The
+final evidence-only commit remains subject to CI secret scan.
