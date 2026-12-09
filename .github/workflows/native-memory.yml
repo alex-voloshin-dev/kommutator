@@ -1,0 +1,48 @@
+name: Native memory diagnostics (opt-in)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  address-sanitizer:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            arch: x64
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.0'
+          architecture: ${{ matrix.arch }}
+      - name: Verify diagnostic gates
+        run: node --test native/platform-foundation/memory/control.test.mjs native/platform-foundation/memory/stage.test.mjs native/platform-foundation/memory/compiler.test.mjs native/platform-foundation/memory/sdk-snapshot.test.mjs native/platform-foundation/memory/preload-probe.test.mjs native/platform-foundation/memory/preload-runtime.test.mjs
+      - name: Prepare verified Windows compiler inputs
+        if: runner.os == 'Windows'
+        run: node native/platform-foundation/prepare-windows-build.mjs
+      - name: Windows isolated ASan addon experiment
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          node native/platform-foundation/memory/run.mjs "%RUNNER_TEMP%\native-memory-evidence"
+      - name: macOS isolated ASan addon experiment
+        if: runner.os == 'macOS'
+        run: node native/platform-foundation/memory/run.mjs "$RUNNER_TEMP/native-memory-evidence"
+      - name: Retain bounded diagnostic evidence (never binaries)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-memory-${{ matrix.runner }}-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/native-memory-evidence/*.json
+            ${{ runner.temp }}/native-memory-evidence/*.log
+          if-no-files-found: error
+          retention-days: 7

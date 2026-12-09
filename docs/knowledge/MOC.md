@@ -16,3 +16,4 @@ The map-of-content for this project's knowledge vault. Link notes here under the
 - [[toolchain-and-checks|Toolchain and validation order]]
 - [[hub-deployment-requirements|Hub deployment requirements]]
 - [[autonomous-kommutator-maintenance|Autonomous Kommutator maintenance]]
+- [[windows-wsl-daemon-isolation|Independent Windows and WSL daemons]]

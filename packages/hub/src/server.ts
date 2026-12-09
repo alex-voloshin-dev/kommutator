@@ -15,7 +15,7 @@ import { Ident, MAX_FRAME_BYTES, Notifications } from "@kommutator/protocol";
 import { createHubRuntime, rpcError, type HubRuntime } from "./rpc.js";
 import { diagnostic, observe } from "./phase-recorder.js";
 import { createApi } from "./api.js";
-import type { HubPeer } from "./context.js";
+import { canDeliver, type HubPeer } from "./context.js";
 
 export { dispatch } from "./rpc.js";
 
@@ -84,6 +84,7 @@ export function createHubServer(opts: HubOptions): Server {
     }
   });
 
+  const peers = new WeakMap<WebSocket, HubPeer>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
   wss.on("error", (err) => console.warn("ws server error:", err.message));
   const DeliveryEvent = z.object({ host: Ident, notification: Notifications.deliver });
@@ -92,6 +93,8 @@ export function createHubServer(opts: HubOptions): Server {
     const { host, notification } = DeliveryEvent.parse(event.data);
     const ws = hosts.get(host);
     if (!ws || ws.readyState !== ws.OPEN) return;
+    const peer = peers.get(ws);
+    if (!peer || !canDeliver(runtime.context, peer, notification.session_id)) return;
     if (ws.bufferedAmount > MAX_FRAME_BYTES) { ws.terminate(); return; }
     ws.send(JSON.stringify({ jsonrpc: "2.0", method: "deliver", params: notification }), (error) => {
       if (error) { onConnectionError(error, ws); ws.terminate(); }
@@ -108,6 +111,7 @@ export function createHubServer(opts: HubOptions): Server {
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       const peer: HubPeer = {};
+      peers.set(ws, peer);
       let registeredHost: string | undefined;
       ws.once("close", () => {
         if (peer.host && hosts.get(peer.host) === ws) hosts.delete(peer.host);

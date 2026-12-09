@@ -1,0 +1,74 @@
+{
+  "recorded_date": "2026-12-04",
+  "provenance": "User-pasted tool results and user-confirmed UI modes; not independently captured wire frames. Exact execution timestamps and current app builds not supplied.",
+  "probe_version": "0.1.0",
+  "probe_instance": "e2576b4e-056d-4b85-b089-5a2c20aa75aa",
+  "platform": "win32",
+  "architecture": "x64",
+  "node_version": "v24.23.0",
+  "negotiated_protocol": "2025-11-25",
+  "observations": [
+    {
+      "surface": "Code",
+      "chat": "A",
+      "call_ordinal": 1,
+      "metadata_object": true,
+      "remaining_calls": 99,
+      "any_allowlisted_identity_field_present": false,
+      "authority_established": false
+    },
+    {
+      "surface": "Code",
+      "chat": "B",
+      "call_ordinal": 2,
+      "metadata_object": true,
+      "remaining_calls": 98,
+      "any_allowlisted_identity_field_present": false,
+      "authority_established": false
+    },
+    {
+      "surface": "Code",
+      "chat": "A",
+      "call_ordinal": 3,
+      "metadata_object": true,
+      "remaining_calls": 97,
+      "any_allowlisted_identity_field_present": false,
+      "authority_established": false
+    },
+    {
+      "surface": "Chat",
+      "chat": "A",
+      "call_ordinal": 4,
+      "metadata_object": false,
+      "remaining_calls": 96,
+      "any_allowlisted_identity_field_present": false,
+      "authority_established": false
+    },
+    {
+      "surface": "Chat",
+      "chat": "B",
+      "call_ordinal": 5,
+      "metadata_object": false,
+      "remaining_calls": 95,
+      "any_allowlisted_identity_field_present": false,
+      "authority_established": false
+    },
+    {
+      "surface": "Chat",
+      "chat": "A",
+      "call_ordinal": 6,
+      "metadata_object": false,
+      "remaining_calls": 94,
+      "any_allowlisted_identity_field_present": false,
+      "authority_established": false
+    }
+  ],
+  "limits": [
+    "Same probe_instance and sequential counters support one shared observer across reported Code and Chat conversations.",
+    "metadata_object false does not distinguish absent, null, primitive or array params._meta.",
+    "No values or key names outside the allowlist were recorded; no environment or hook evidence collected.",
+    "remote-devices attribution in model prose is not established by the probe.",
+    "Probe process runtime version is observed; current application build and exact injection route need fresh inventory.",
+    "Shared-extension results do not qualify or reject a separately launched Code stdio integration."
+  ]
+}

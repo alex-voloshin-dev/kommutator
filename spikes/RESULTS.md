@@ -1871,3 +1871,98 @@ The installed baseline remains 0.19.2; unknown production workload excludes live
 See [QA](../docs/sdlc/storage-phase-diagnostics/qa.md),
 [final review](../docs/sdlc/storage-phase-diagnostics/review-change-4.md) and
 [machine evidence](evidence/2026-12-02-storage-phase-qualification.json).
+
+## 2026-12-03 — native desktop diagnostic preparation
+
+A disposable metadata-only MCPB probe passed 16 Linux and 16 native Windows Node 26.13.0
+process tests and MCPB 2.1.2 manifest validation after independent review/QA and external
+review fixes. The signed native runtime is private; no global PATH, production services,
+app MCP configuration or hub credentials changed. Claude 6.28899.6 and OpenAI.Codex
+26.1123.12889.0 were inventoried; app mode and trusted per-chat authority remain unproven.
+Manual A/B/A calls are deferred by the user until December 4. No future job was created.
+
+A reviewed Windows process/lock/pipe experiment remains unexecuted: prerequisite PowerShell
+calls twice failed with WSL UtilAcceptVsock error 110. No execution-policy verdict follows.
+Two ordered repository gates passed build/typecheck but failed in unchanged hub tests
+(270/6 and 274/2); later packages did not run. Earlier focused cancellation and these failures
+remain unexplained. This is diagnostic preparation, not native support or product qualification.
+See [feasibility](../docs/sdlc/desktop-platform-clients/native-feasibility.md),
+[qualification](../docs/sdlc/desktop-platform-clients/probe-qualification.md) and
+[evidence](evidence/2026-12-03-native-desktop-preflight.json).
+
+
+## 2026-12-04 — user-reported Claude Code and Chat shared-extension probe
+
+Six pasted probe0.1.0 results show Code A/B/A ordinals1/2/3 and Chat A/B/A4/5/6 on the
+same instance, win32/x64, Node24.23.0, MCP2025-11-25. Code had object-shaped params._meta
+without allowlisted identity fields; Chat had no object-shaped params._meta. The probe
+does not distinguish missing/null/scalar/array in that result. Current app build and
+execution timestamps were not supplied. No independent wire capture or per-chat authority
+was established. The generated explanation naming remote-devices is not attribution evidence.
+The documented Code-owned stdio/hook route remains a distinct untested alternative.
+See [normalized evidence](evidence/2026-12-04-claude-desktop-authority.json) and
+[research](../docs/sdlc/desktop-platform-clients/research-brief.md).
+
+## 2026-12-04 — Dormant native process and lease foundation
+
+Source `4b7727a6ce84a8c6d97598620e519a2f7ad261c1` passed actual hosted Node 26.13.0
+native builds/tests on Windows x64 (16), macOS ARM64 (14) and Linux x64 (15), zero skips,
+in runs 47463703687 and 47463709807. Independent review/security, external review and
+Linux QA approved the process witness and persistent lease foundation. Full hosted
+release gates 47463703582/47463709831 passed. This package is dormant and outside the
+production workspace; it neither installs nor starts a native daemon.
+
+Windows denial is exercised using the exact shared native process implementation inside
+a separate console fixture with a restricted thread token; it does not exercise the
+exported Node-API denial wrapper or establish standard-user isolation. Original privileged
+fixture/alternate-token launcher failures and local workspace timeouts remain recorded in
+[QA](../docs/sdlc/native-platform-foundation/qa.md). macOS access-denial and further native
+memory/account gates remain open. Native clients, shared Desktop admission, day-long
+messaging, subnet and reboot acceptance are not established by these results.
+
+## 2026-12-04 — Controlled macOS native process denial
+
+Source `51081e2` passed actual macOS ARM64/Darwin24.6.0/Node26.13.0 diagnostic runs
+47465376516 and 47465401433. A live owned target produced normal proc_pidinfo output before
+a test-only sandbox policy, then EPERM and two unknown/null native observations inside it;
+the original target birth remained live afterward. The ordinary addon suite and deadline
+negative controls passed before the diagnostic. Full hosted release gates also passed.
+
+See [QA](../docs/sdlc/macos-process-denial/qa.md). This uses deprecated SBPL only as an
+isolated test mechanism, not a production dependency or a claim of complete native/vendor
+qualification. Other platform/account/memory and end-to-end acceptance gates remain open.
+
+## 2026-12-05 — Dormant verified native profiles and private record CAS
+
+Reviewed source `50c4cf0c5587d9121519e1c0763f8bbd464c3aa4` passed both first automatic
+hosted native runs47546829539/47546821908: Linux x64 profiles26/26, Windows x64
+profiles23/23 and macOS ARM64 profiles25/25, on Node26.13.0. Actual home-chain
+fixtures, bounded ACL exceptions, unknown-bit mutation/serialization refusal,
+private-object controls and record/lease recovery tests passed. Darwin indexed fixtures
+verified actual duplicate and reversed ACE lists before refusal; prior normalization
+failures remain retained. Both full/release runs47546829565/47546821914 passed1132 tests.
+
+See [qualification and limits](../docs/sdlc/native-safe-acl/qualification.md). The earlier
+local1130/2 CLI failures are preserved separately, without causal attribution. These are
+dormant foundation observations, not production activation, N03 ASan behavior, actual
+second-account isolation or vendor/client/reboot qualification. No release was performed.
+
+### 2026-12-05 — native foundation address-sanitizer qualification
+
+The single hosted manual run [47548415840](https://github.com/alex-voloshin-dev/kommutator/actions/runs/47548415840)
+on exact source `50c35086dc8aaab8261ea703c34c5ef4bdd6086e` passed macOS ARM64
+14/14 and Windows x64 16/16 foundation tests, with zero skips. Empty Node baseline,
+real-addon load/close and suite emitted no ASan reports. Direct and ready-descendant
+canaries produced the required heap-buffer-overflow WRITE1 reports; the descendant
+parent deliberately exited zero while its child failed. No assertions were weakened.
+Source branch/PR release gates and native/secret checks passed. Subsequent publication
+is documentation-only with executable/workflow identity checked against this source.
+
+The fixed SDK wrapper and synchronous CJS diagnostic preload address the reproduced
+compiler/descendant initialization problems. Prior failed stages and the separate
+unexplained hook CI failure remain in [the investigation history](../docs/sdlc/native-memory-diagnostics/first-target-run.md).
+[Structured evidence](evidence/2026-12-05-native-memory-qualification.json) records source,
+binary, manifest and stage hashes/results. N03 profiles are linked but their behavior is
+not exercised by this foundation suite. This is not leak/race/UBSan/NodeV8 instrumentation,
+OS-handle leak, vendor dialogue or production activation qualification; those limits and
+all other acceptance gates remain unchanged. No release or service deployment occurred.

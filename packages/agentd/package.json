@@ -17,6 +17,10 @@
     "./process": {
       "types": "./dist/process.d.ts",
       "import": "./dist/process.js"
+    },
+    "./hello-observer": {
+      "types": "./dist/hello-observer.d.ts",
+      "import": "./dist/hello-observer.js"
     }
   },
   "files": [
