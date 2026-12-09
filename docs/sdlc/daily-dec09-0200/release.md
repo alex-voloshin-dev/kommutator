@@ -72,12 +72,9 @@ reported as any of those gates.
 
 ## Pending release gates
 
-- Commit the final catalog hashes and run exact-head branch, PR and tag CI,
-  including secret scans. The completed local gates below apply to the current
-  code and generated catalogs; documentation-only follow-ups need link and
-  handoff validation.
-- Require final exact-head CI secret scans after the evidence commit. The
-  local source/history and artifact scans are recorded below.
+- Run exact-head CI and secret scans for this final evidence-only update,
+  then tag CI at the authorized end-of-day release gate. The local source,
+  history and artifact scans are recorded below.
 - Publish immutable assets before merging any catalog references to them;
   verify anonymous downloads and real clean Claude/Codex installations.
 - Announce maintenance, stop and drain the deploy timer, verify its lock,
@@ -103,6 +100,15 @@ typecheck and workspace tests passed: 53 protocol, 304 hub, 359 agentd and
 catalog regeneration: 1,133 workspace tests, 166 script tests, integrity,
 clean-PATH bootstrap and synthetic exported-plugin E2E. The checks do not
 qualify live vendor dialogues or native clients.
+
+Exact-head PR #58 checks on `b92caac10fd0ebf51cc874b52a2185872959ab54`
+passed: both Linux release checks, both secret scans, and native-foundation
+Windows, Ubuntu and macOS experiment jobs. The first macOS job in run
+`48338269825` ended `cancelled` after 15 minutes with no runner name, steps or
+job log. Its failed-job rerun (attempt 2) completed successfully in 46 seconds.
+The first cancellation is retained as runner-allocation evidence, not reported
+as a passed source test or explained by the successful rerun. These native
+jobs qualify isolated experimental primitives only, not product clients.
 
 Fresh private assets were generated from the refreshed candidate. Both
 adjacent `.sha256` sidecars match the archive bytes:
