@@ -12,6 +12,11 @@ breaking: []
 ---
 # Kommutator 0.20.0 private daily release candidate
 
+**Superseded on 2026-12-09.** The branch has since merged newer `main` source.
+The private assets and exact-head checks recorded below belong only to the
+December 2 commit and must not be published for the current branch head. See
+[the refreshed candidate](../daily-dec09-0200/release.md).
+
 Prepared from merged source `9711c9460fe6af8f6888cfeaaa34d6e9a381a837` on
 `release/daily-dec02-0200`. The AF release summary selected a minor increment from
 0.19.2 to 0.20.0; no breaking changes were identified. This is a private candidate; publication and activation await the remaining gates and
