@@ -26,6 +26,7 @@
 #endif
 
 void initialize_profiles(napi_env env, napi_value exports);
+void initialize_ipc(napi_env env, napi_value exports);
 // N02 and N03 share the addon-image lease limit as well as the daemon lock inode.
 std::atomic<unsigned> native_lease_count{0};
 
@@ -324,6 +325,7 @@ napi_value acquire_lease(napi_env env, napi_callback_info info) {
 }
 napi_value init(napi_env env, napi_value exports) {
   initialize_profiles(env, exports);
+  initialize_ipc(env, exports);
   napi_property_descriptor methods[] = {
     {"openProcess", nullptr, guarded<open_process>, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"acquireLease", nullptr, guarded<acquire_lease>, nullptr, nullptr, nullptr, napi_default, nullptr}

@@ -5,14 +5,26 @@
   "type": "module",
   "license": "MIT",
   "exports": {
-    ".": { "types": "./index.d.ts", "import": "./index.mjs" },
-    "./profiles": { "types": "./dist/profiles.d.ts", "import": "./dist/profiles.js" }
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    },
+    "./profiles": {
+      "types": "./dist/profiles.d.ts",
+      "import": "./dist/profiles.js"
+    },
+    "./ipc": {
+      "types": "./dist/ipc.d.ts",
+      "import": "./dist/ipc.js"
+    }
   },
   "scripts": {
     "build": "node build.mjs && node build-facade.mjs",
     "typecheck": "node build-facade.mjs --noEmit",
-    "test": "node --test test/foundation.test.mjs test/profiles.test.mjs",
-    "test:target": "node --test test/profiles-target.test.mjs"
+    "test": "node --test test/foundation.test.mjs test/profiles.test.mjs test/ipc-facade.test.mjs test/ipc-framing.test.mjs test/ipc-native.test.mjs test/ipc-windows.test.mjs test/ipc-darwin.test.mjs test/ipc-regression.test.mjs",
+    "test:target": "node --test test/profiles-target.test.mjs test/ipc-native.test.mjs test/ipc-windows.test.mjs test/ipc-darwin.test.mjs test/ipc-regression.test.mjs test/ipc-multiprocess.test.mjs test/ipc-prelude.test.mjs test/ipc-client-ready.test.mjs test/ipc-idle-terminal.test.mjs test/ipc-queued-terminal.test.mjs"
   },
-  "engines": { "node": "26.13.0" }
+  "engines": {
+    "node": "26.13.0"
+  }
 }

@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createPlatformServices } from '../dist/profiles-core.js';
 import { acquireLease } from '../index.mjs';
@@ -14,15 +15,30 @@ if (action === 'acl-open') {
   try { const handle = native.openDirectory(directory); handle.close(); emit({ kind: 'opened' }); }
   catch (error) { emit({ code: error.code }); }
 } else if (action === 'initialize') {
+  const started = performance.now();
+  const outcomes = { busy: 0, conflict: 0 };
+  let longestCallMs = 0;
   for (let attempt = 0; attempt < 100; ++attempt) {
+    const callStarted = performance.now();
     const out = services.profile.openVerified({ directory, mode: 'fresh' });
-    if (out.kind === 'busy' || out.kind === 'conflict') { await delay(5); continue; }
+    longestCallMs = Math.max(longestCallMs, performance.now() - callStarted);
+    if (out.kind === 'busy' || out.kind === 'conflict') {
+      outcomes[out.kind]++;
+      await delay(5);
+      continue;
+    }
     if ('profile' in out) {
       emit({ kind: out.kind, descriptor: out.profile.descriptor }); out.profile.close();
     } else emit(out);
     process.exit(0);
   }
-  throw new Error('initialization contention did not settle');
+  throw new Error(`initialization contention did not settle: ${JSON.stringify({
+    attempts: outcomes.busy + outcomes.conflict,
+    busy: outcomes.busy,
+    conflict: outcomes.conflict,
+    elapsed_ms: Math.round(performance.now() - started),
+    longest_call_ms: Math.round(longestCallMs),
+  })}`);
 } else if (action === 'initialize-pause') {
   native.configureTest(barrier, 'pause');
   const out = services.profile.openVerified({ directory, mode: 'fresh' });

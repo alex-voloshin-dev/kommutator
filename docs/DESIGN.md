@@ -909,6 +909,36 @@ framing/backpressure, 256 connections and 64 pending native operations. Linux's 
 transport is not silently replaced. CLI conversation identity remains mandatory; shared mode
 is never a fallback for absent, stale or ambiguous Claude/Codex facts.
 
+**N04 native transport amendment (2026-12-05; dormant).** The
+[reviewed IPC design](sdlc/native-private-ipc/tech-design.md) and
+[reserved prelude specification](PROTOCOL.md#dormant-native-transport-prelude-n04)
+fix native handle ownership, peer principal/PID/exact-birth validation and the four-step
+client/server/confirmation/READY prelude before application bytes. Expected server identity
+comes from later verified lifecycle integration, never endpoint probing. A held verified
+profile and borrowed daemon lease delimit endpoint authority; closing either invalidates
+new work immediately while retained handles and lock ownership survive until cleanup.
+Existing endpoints are never adopted or removed on failed connect; Darwin cleanup can
+unlink only the identity-checked inode created by that listener.
+
+One addon image admits one Node-API environment and owns one dedicated kqueue/IOCP reactor
+plus two control workers. Fixed connection/work/byte/completion limits include cancelled
+but unreaped work. Cancellation cannot undo a partial frame or turn an uncertain operation
+into non-admission. TSFN reference ownership follows live resources and unsettled work;
+import-only and fully drained teardown must exit without a detached worker fallback.
+A whole-frame writer retains its original deadline across all chunks. Hard close fences
+late data/success, whereas orderly EOF freezes new admission and drains preceding eligible
+responses through a bounded receive barrier. Only registered existing responses may settle;
+request dispatch needs an atomic native state/generation claim. Drain expires after 100 ms,
+and invalidation overrides it. No implicit resend, receipt, conversation authority, shared
+source admission, legacy migration or production transport switch is introduced.
+The implementation's private framing helpers burn strictly increasing positive safe-integer
+outgoing request IDs, preventing stale-response adoption after timeout or earlier success.
+Generic wire IDs remain unchanged. Depth 64/value-key-node 65,536 bounds complement the
+logical serialized-byte ledger; the latter is not an exact V8-heap/RSS bound. One charged
+undecoded complete frame may wait for conversion headroom without another read. A public
+owned libuv async handle signals cleanup completion only, using exact Node 26.13.0 inputs;
+no private handles or libuv worker-pool transport are introduced.
+
 **N03 private-record recovery amendment (2026-12-04; dormant).** The independently
 reviewed [private-profile design](sdlc/native-private-profiles/tech-design.md) defines
 opaque held-directory operations, not active agentd integration. Records use a binary

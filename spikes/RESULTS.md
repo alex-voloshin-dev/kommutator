@@ -1966,3 +1966,105 @@ binary, manifest and stage hashes/results. N03 profiles are linked but their beh
 not exercised by this foundation suite. This is not leak/race/UBSan/NodeV8 instrumentation,
 OS-handle leak, vendor dialogue or production activation qualification; those limits and
 all other acceptance gates remain unchanged. No release or service deployment occurred.
+
+## 2026-12-06 — dormant N04 native IPC target progress
+
+At source `15c1e57d4d1e4de7fe4b874951d0f0cd7808c247`, both hosted macOS 15 ARM64
+and Windows 2022 x64 native primitive jobs passed, including the Darwin socket/ACL
+and unified connect fixtures. Both Linux release-check jobs passed. Ubuntu native
+primitives passed in the PR job but failed in the same-source push job: an unchanged
+N03 concurrent profile-init child exhausted 100 busy/conflict attempts. The cause
+is unknown. [QA round 2](../docs/sdlc/native-private-ipc/qa-2.md) links the exact jobs
+and lists missing negative READY, second-principal, revocation and memory gates.
+
+The ordered local build and typecheck passed, as did protocol53, hub304 and agentd359
+tests. CLI stopped at407/416 after nine unchanged Claude SessionStart fixtures reported
+IPC hello timeouts; bounded trace showed registry commits around143 and234 ms in one
+case. Later packages did not run. Passing hosted jobs do not explain this local failure.
+No local native crash/sanitizer diagnostic was rerun. N04 remains dormant and the PR
+draft; no production release, deployment or native support claim follows.
+
+The explicit target workflow at source `8439f0e` passed three raw-server
+missing/invalid/delayed READY cases in both macOS and Windows push/PR jobs;
+prior green jobs had silently omitted that file. At source `60bbbc7`, two
+idle-terminal child controls completed but their parent wrappers failed on
+wrong expected output labels in all four target jobs. Corrected source
+`319e08f10d0fa1b6eab048b1a2dd979f9dd5b2a6` passed both profile-revocation
+and empty-stream EOF cases in all four Mac/Windows jobs, with no skips;
+[QA rounds 3–4](../docs/sdlc/native-private-ipc/qa-4.md) retain exact links,
+failure history and remaining gates. Another ordered local run at `39cc538`
+passed build/typecheck, protocol53, hub304 and agentd359, then stopped in CLI
+at414/416 on two unchanged `ipc.hello` timeouts. In the two captured fixtures,
+the pair of sequential registry commits alone consumed about 80–85 ms of the
+90-ms hello budget. The reason for those commit delays is not established.
+
+At a later docs-only head `77e51e8`, macOS native job `146234819231` failed
+the unchanged six-child N03 fresh-profile test: one child threw
+`io-unavailable` at its first `readDescriptor`, a different path from the
+earlier Ubuntu busy/conflict exhaustion. Linux release job `146234818751`
+stopped at CLI 414/416 on Stop `hook.ack` and Claude SessionStart `ipc.hello`
+timeouts; the failed SessionStart trace showed registry commits of about
+241 and 109 ms. No shared root cause is established. A test-addon-only
+fixed phase label for `readDescriptor` was added for future evidence, with
+production behavior unchanged. These red jobs remain part of the qualification
+record even if later CI passes.
+
+At source `24274f6`, macOS native job `146236677594` passed the N03 profile
+suite but timed out the unchanged native roundtrip child at its 10-second
+process deadline; the same-head other macOS job passed. The parent did not
+retain child progress markers in the failure. A test-only bounded marker
+summary was added for future recurrence without changing the deadline or
+production transport. The original cause remains unknown.
+
+At source `0974a97`, the queued-byte/credit fixture passed on two Windows
+jobs and one macOS job but failed in the other macOS job **before** it reached
+the queued attack: `dataCredits` was 1 immediately after connect/accept
+promises resolved. The reactor releases the authentication credit on a later
+published connection pass. A test-only bounded settled-baseline witness now
+waits for zero `dataCredits`, `authentication` and `completed` before payload;
+it preserves the zero assertion and subsequent credit/reap checks. This is
+fixture setup correction, not evidence of a production credit defect. The
+corrected target run passed 1/1 in all four Mac/Windows push/PR jobs at
+`6419eea`, alongside READY 3/3 and idle-terminal 2/2. See
+`docs/sdlc/native-private-ipc/qa-5.md` for exact job IDs and witness limits.
+
+At the later READY read-ahead candidate, local ordered build and typecheck
+passed; the full workspace run passed 1,132 tests (53 protocol, 304 hub,
+359 agentd, 416 CLI). A subsequent `pnpm release:check` passed frozen
+install, audit, catalog validation, build, typecheck, protocol 53 and hub
+304, then stopped at agentd 358/359: an unchanged legacy-context restart/
+board-history test exceeded its five-second limit (reported 6,475 ms).
+CLI, script, packaging and exported E2E stages were not reached in that
+release gate. The green workspace run does not explain the failure; no
+deadline changed or blind local rerun was made. At source `96dab76`, the
+new test-addon-only READY read-ahead witness passed as part of 4/4 READY
+cases in macOS PR job `146243404389` and both Windows jobs
+`146243420943`/`146243404500`. Mac push job `146243421201` stopped before
+READY on unchanged N03 concurrent profile initialization: 27/28 profiles,
+`readDescriptor` `io-unavailable` at the coarse `acquire` phase. That error
+is distinct from a new READY failure; its exact native step remains unknown.
+See `docs/sdlc/native-private-ipc/qa-6.md`.
+
+The `readDescriptor phase=acquire` label covers five native steps. A
+test-addon-only follow-up at `be544e4` records the subphase (1–5) and
+numeric errno at the actual `io-unavailable` rejection, capped to eight
+lines per thread. This is bounded diagnostic evidence for a future hosted
+recurrence; it cannot explain the earlier job retroactively. A composite
+close/revalidation path may leave errno stale. Production error handling,
+locking and retries are unchanged.
+
+After the N03 test-only diagnostic, local ordered build/typecheck passed,
+then `pnpm -r test` stopped at hub 301/304: three unchanged schema
+migration/backup tests exceeded the five-second limit (6,628, 6,976 and
+5,968 ms reported). Protocol passed 53/53; later packages did not run.
+This is a distinct failure from the earlier agentd 358/359 release gate,
+with no demonstrated N04 cause. No timeout/durability change or blind
+local retry was made.
+
+At source `67795c5`, all ten hosted branch/PR jobs succeeded. Each
+Mac/Windows job explicitly ran READY 4/4, idle terminal 2/2 and queued
+terminal 1/1 with no target skip; see
+`docs/sdlc/native-private-ipc/qa-7.md` for exact job links and limits.
+The new test-only acquire subphase did not reproduce the preceding macOS
+failure. Same-head success leaves that failure and the local timed-out
+workspace/release checks unexplained.

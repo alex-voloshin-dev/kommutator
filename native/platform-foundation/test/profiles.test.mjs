@@ -96,7 +96,11 @@ function child(t, ...args) {
     if (value.exitCode === null && value.signalCode === null) value.kill('SIGKILL');
     await exited; lines.close();
   });
-  return { value, exited, async line() {
+  return { value, exited, diagnostics() {
+    return stderr.split(/\r?\n/).filter(line =>
+      /^n03-acquire phase=[1-5] errno-at-reject=[0-9]+$/.test(line) ||
+      /^n03-read-descriptor phase=acquire$/.test(line)).slice(0, 8);
+  }, async line() {
     const line = await iterator.next(); assert.equal(line.done, false, stderr); return line.value;
   }, async result() { return JSON.parse(await this.line()); } };
 }
@@ -230,9 +234,13 @@ test('held writer blocks reads and writes, survives profile close, and is never 
 test('concurrent fresh callers reuse exactly one descriptor and host', { timeout: 15000 }, async t => {
   const path = directory(t);
   const contenders = Array.from({ length: 6 }, () => child(t, 'initialize', path));
+  const closed = Promise.all(contenders.map(({ value }) => once(value, 'close')));
   const results = await Promise.all(contenders.map(value => value.result()));
-  assert.equal(results.filter(value => value.kind === 'initialized').length, 1);
-  for (const value of results) assert.deepEqual(value.descriptor, results[0].descriptor);
+  await closed;
+  const evidence = JSON.stringify({ outcomes: results.map(value => value.kind),
+    acquire: contenders.map(value => value.diagnostics()) });
+  assert.equal(results.filter(value => value.kind === 'initialized').length, 1, evidence);
+  for (const value of results) assert.deepEqual(value.descriptor, results[0].descriptor, evidence);
 });
 
 test('write/flush failures preserve old state and post-publication failure is explicitly uncertain', t => {
@@ -690,3 +698,62 @@ if (process.platform === 'darwin') {
     }
   });
 }
+
+// The retained IPC bridge is exercised through the unshipped test addon only.
+test('IPC retained authority invalidates immediately but keeps daemon lock until reaped', async t => {
+  const { nativeProfileFor } = await import('../dist/profile-access.js');
+  const { profile, path } = opened(t, directory(t), testServices);
+  const held = testServices.lease.tryAcquire(profile, 'daemon');
+  assert.equal(held.kind, 'held'); cleanup(t, () => held.lease.close());
+  const authority = require('../dist/foundation-test.node').retainIpcAuthorityTest(nativeProfileFor(profile), held.lease);
+  cleanup(t, () => authority.close());
+  assert.deepEqual(authority.valid(), { profile: true, lease: true });
+  authority.revalidate();
+  held.lease.close();
+  assert.deepEqual(authority.valid(), { profile: true, lease: false });
+  const observer = services.profile.openVerified({ directory: path, mode: 'existing' });
+  assert.ok('profile' in observer); cleanup(t, () => observer.profile.close());
+  assert.equal(services.lease.tryAcquire(observer.profile, 'daemon').kind, 'busy');
+  profile.close();
+  assert.deepEqual(authority.valid(), { profile: false, lease: false });
+  code(() => authority.revalidate(), 'profile-closed');
+  assert.equal(services.lease.tryAcquire(observer.profile, 'daemon').kind, 'busy');
+  authority.close(); authority.close();
+  const replacement = services.lease.tryAcquire(observer.profile, 'daemon');
+  assert.equal(replacement.kind, 'held'); cleanup(t, () => replacement.lease.close());
+});
+
+test('IPC bridge refuses forged, foreign, unbound, wrong-purpose and closed capabilities', async t => {
+  const { nativeProfileFor } = await import('../dist/profile-access.js');
+  const binding = require('../dist/foundation-test.node');
+  const { profile } = opened(t, directory(t), testServices);
+  const raw = nativeProfileFor(profile);
+  const held = testServices.lease.tryAcquire(profile, 'daemon');
+  assert.equal(held.kind, 'held'); cleanup(t, () => held.lease.close());
+  code(() => binding.retainIpcAuthorityTest({}, held.lease), 'invalid-argument');
+  code(() => binding.retainIpcAuthorityTest(raw, {}), 'invalid-argument');
+  const foreign = opened(t);
+  code(() => binding.retainIpcAuthorityTest(nativeProfileFor(foreign.profile), held.lease), 'invalid-argument');
+  const other = opened(t, directory(t), testServices);
+  code(() => binding.retainIpcAuthorityTest(nativeProfileFor(other.profile), held.lease), 'lease-unheld');
+  const writer = testServices.lease.tryAcquire(profile, 'writer');
+  assert.equal(writer.kind, 'held'); cleanup(t, () => writer.lease.close());
+  code(() => binding.retainIpcAuthorityTest(raw, writer.lease), 'lease-unheld');
+  writer.lease.close(); held.lease.close();
+  code(() => binding.retainIpcAuthorityTest(raw, held.lease), 'lease-unheld');
+  const unbound = binding.profiles.openDirectory(directory(t)); cleanup(t, () => unbound.close());
+  code(() => binding.retainIpcAuthorityTest(unbound, held.lease), 'profile-unsafe');
+  profile.close();
+  code(() => binding.retainIpcAuthorityTest(raw, held.lease), 'profile-closed');
+});
+
+test('IPC profile accessor preserves private construction and receiver checks', async t => {
+  const { nativeProfileFor, ProfileHandle } = await import('../dist/profile-access.js');
+  const { profile } = opened(t);
+  code(() => nativeProfileFor(Object.create(ProfileHandle.prototype)), 'profile-closed');
+  code(() => nativeProfileFor({}), 'invalid-receiver');
+  code(() => new ProfileHandle(Symbol('verified-profile'), {}, {}, {}), 'invalid-receiver');
+  profile.close();
+  code(() => nativeProfileFor(profile), 'profile-closed');
+  assert.equal(require('../dist/foundation.node').retainIpcAuthorityTest, undefined);
+});

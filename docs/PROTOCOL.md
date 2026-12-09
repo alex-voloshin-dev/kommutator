@@ -462,6 +462,56 @@ This is error guidance, not a new RPC or authority-recovery path; see DESIGN §1
 
 ## Reserved native-client contracts
 
+
+### Dormant native transport prelude (N04)
+
+The [reviewed native IPC design](sdlc/native-private-ipc/tech-design.md) fixes a
+native-only prelude before any application bytes. Each body has an unsigned big-endian
+four-byte length (1..512), followed by the exact ASCII JSON serialization of an array:
+
+- Client: `["kom-native-ipc-v1","client",profileUuid,pid,birth,clientNonceHex]`.
+- Server: `["kom-native-ipc-v1","server",profileUuid,pid,birth,clientNonceHex,serverNonceHex]`.
+- Confirmation: `["kom-native-ipc-v1","confirm",serverNonceHex]`.
+- READY: `["kom-native-ipc-v1","ready",clientNonceHex,serverNonceHex]`.
+
+UUIDs are canonical lowercase, nonces are 32 OS-random bytes encoded as 64 lowercase
+hex digits, and birth matches the exact native tagged grammar. There are no extensions,
+noncanonical whitespace, JSON escapes or fallback identities. Incremental parsing handles
+fragmentation and preserves read-ahead bytes under the byte budget. Unknown or mismatched
+OS principal/PID/birth/profile, wrong order/echo/READY, or deadline expiry closes the peer
+before exposing application bytes. Connect resolves only after validated READY and final
+witness/profile checks; accept resolves only after complete local READY submission and
+final checks. READY is transport readiness, never application admission or a read receipt.
+
+Windows clients request individual read/write-data and attribute/synchronization rights,
+excluding `FILE_CREATE_PIPE_INSTANCE`; server instance creation remains same-account code
+inside the documented trust boundary. Both ends own native handles, never private Node
+properties. Windows and WSL are independent. Existing Linux JSON-RPC remains unchanged.
+
+The native transport has 256 total connection reservations, 8 listeners, 64 pending work
+reservations partitioned 8 accept/8 control/48 data, 8 authenticating or ready-undelivered
+peers, 16-KiB chunks, 2-MiB incoming/outgoing per connection and 32-MiB total retention.
+Operation deadlines are 1..5000 ms and never restart at a chunk or prelude transition.
+Cancellation closes logical epochs; kernel-owned buffers/credits remain until completion
+is reaped. No cancellation or close establishes non-admission of previously sent work.
+
+Framing retains the 1-MiB UTF-8 frame limit plus newline, single whole-frame writer,
+16 queued frames per connection/64 process-wide, and at most 64 registered responses.
+A partially submitted frame can never be followed by another frame on that connection.
+Orderly EOF freezes request/writer admission and permits only preceding complete, valid
+responses matching calls already registered on that connection. A native admission claim
+fences request dispatch. Invalid trailing UTF-8 or missing newline is truncated-frame;
+EOF drainage has one 100-ms native deadline. Hard authority invalidation overrides drain.
+Private outbound `send`/`request` helpers require strictly increasing positive safe-integer
+IDs per connection, burned on admission; generic incoming IDs retain existing semantics.
+JSON framing additionally caps container depth at 64 and value/key nodes at 65,536.
+The byte accounts are logical native/serialized retention, not exact V8 heap or RSS.
+One charged completed undecoded frame may wait for existing request consumption to
+release conversion headroom. The complete ownership, completion ordering, TSFN and
+EOF-barrier contract remains in the reviewed design. No daemon integration or active schema/runtime version change follows
+from this dormant transport amendment.
+
+
 The [N10 hub wire amendment](sdlc/shared-source-hub/tech-design.md) defines active
 `session.shared.upsert` and optional hello `capabilities` (up to 32 strings, 1–64 characters).
 The hub advertises `shared-desktop-source-v1`; a connection must offer it with protocol 1

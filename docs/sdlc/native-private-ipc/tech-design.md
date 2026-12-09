@@ -711,6 +711,38 @@ actual JSON wire change is subsequently proposed. No active schema/runtime-contr
 is implied by this dormant design. Shared-source auth remains N11/N12; neither prelude
 profile equality nor an OS peer witness admits shared RPC methods.
 
+
+### Implementation framing and cleanup constraints (2026-12-05)
+
+The private outbound framing helpers share one positive safe-integer request-ID
+high-water mark per connection across `send` and `request`. IDs increase strictly
+and are burned on admission even if later serialization, submission or response
+fails; no reset, retry or automatic reconnect is implied. Generic inbound JSON-RPC
+IDs and responses to inbound string IDs retain their existing wire semantics.
+This private helper restriction changes no executable production schema.
+
+Incremental framing bounds JSON container depth to 64 and total value/key nodes to
+65,536 before admitting decoded data. Its 32-MiB process and 2-MiB directional
+accounts are logical native/serialized-byte retention ledgers, not exact V8 heap,
+UTF-16 string, object, allocator or RSS bounds. Those representations and runtime
+costs still require measurement/security review; no total-process-RAM promise is made.
+Reads request at most `min(16384, 1048577 - partialBytes)`. On a complete line, the
+adapter reserves and compacts any read-ahead carry before dropping consumed backing
+storage and converting the completed frame. Earlier queued requests retain their
+credits. Insufficient headroom pauses pulling/conversion, retaining at most one
+charged complete undecoded frame, until consumption or EOF disposal frees capacity.
+No promise queue or deadline renewal is introduced. EOF still discards unadmitted
+requests and preserves only matching already-registered responses.
+
+Environment cleanup uses one owned public `uv_async_t` solely to signal cleanup
+completion back to the Node loop; it does not carry transport bytes, use libuv's
+worker pool or expose a private Node handle. The existing reactor joins control
+workers and reaps native I/O before signaling. The loop callback removes the async
+cleanup hook and closes that owned signal without invoking JavaScript. Runtime
+ownership extends through late native wrapper/credit finalization. The build uses
+public libuv headers/symbols from the exact pinned Node 26.13.0 distribution; this is
+not a claim of arbitrary-version Node-API-only ABI portability.
+
 ## Traceability, validation and open gates
 
 | Parent requirements | N04 contribution or explicit allocation |

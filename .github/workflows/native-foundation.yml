@@ -107,6 +107,23 @@ jobs:
         run: node --test native/platform-foundation/test/foundation.test.mjs
       - name: Exercise ordinary native profile and file fixtures
         run: node --test native/platform-foundation/test/profiles.test.mjs
+      - name: Exercise dormant IPC controls and actual target transports
+        run: node --test native/platform-foundation/test/ipc-facade.test.mjs native/platform-foundation/test/ipc-framing.test.mjs native/platform-foundation/test/ipc-native.test.mjs native/platform-foundation/test/ipc-windows.test.mjs native/platform-foundation/test/ipc-darwin.test.mjs native/platform-foundation/test/ipc-regression.test.mjs
+      - name: Exercise two independent processes with the ordinary addon
+        if: runner.os != 'Linux'
+        run: node --test native/platform-foundation/test/ipc-multiprocess.test.mjs
+      - name: Exercise malformed and fragmented native preludes
+        if: runner.os != 'Linux'
+        run: node --test native/platform-foundation/test/ipc-prelude.test.mjs
+      - name: Reject missing, invalid and delayed READY from raw target servers
+        if: runner.os != 'Linux'
+        run: node --test native/platform-foundation/test/ipc-client-ready.test.mjs
+      - name: Exercise idle EOF and profile-revocation terminal behavior
+        if: runner.os != 'Linux'
+        run: node --test native/platform-foundation/test/ipc-idle-terminal.test.mjs
+      - name: Retain queued native bytes and credits through invalidation
+        if: runner.os != 'Linux'
+        run: node --test native/platform-foundation/test/ipc-queued-terminal.test.mjs
       - name: Retain experimental binary
         uses: actions/upload-artifact@v4
         with:
