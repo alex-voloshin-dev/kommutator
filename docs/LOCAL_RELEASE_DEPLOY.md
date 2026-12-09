@@ -209,6 +209,24 @@ rolls back the migration; preserve the blocked checkpoint and investigate. Older
 binaries reject schema 8: fix forward, never restore old history after new operations.
 Deploy the hub before daemons; old daemons retain legacy burst behavior until upgraded.
 
+### Hub schema 9 shared-source transition
+
+The hub migrates supported schemas 5–8 to 9 in one transaction. Existing sessions
+retain `identity_scope=session` and a null `source_kind`; the migration adds
+constraints for the dormant shared-source identity. It does not rewrite message,
+membership, sequence or board history. Before activation, preserve the usual
+`VACUUM INTO` backup and verify its `quick_check` and original `user_version`.
+After activation, verify the current hub database has `user_version=9`, passes
+`quick_check`, retains `deliveries_unread_session_seq` and
+`message_targets_message_id`, and has the new `sessions_shared_insert` and
+`sessions_scope_update` triggers. Check the backup separately. Keep the old hub
+runtime and backup as evidence, but do not start old hub code against schema 9 or
+restore the older database after new operations; investigate and fix forward.
+
+This migration does not activate a Desktop client or establish chat-level
+identity. A passing database check does not qualify native Windows/macOS or
+Desktop delivery.
+
 ## Local state schema 6 disposition transition
 
 Schema 6 adds retained local disposition audit records without changing hub schema

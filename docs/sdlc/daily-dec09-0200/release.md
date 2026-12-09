@@ -15,7 +15,8 @@ breaking: []
 # Kommutator 0.20.0 refreshed daily candidate
 
 Prepared on 2026-12-09 from the private December 2 candidate plus merged
-`origin/main` `86c8d8c7275c81dc5ccc5b454b3855bdee8311a2`. This draft is not
+`origin/main` through the independently reviewed feedback guidance PR #80
+(`020c2471beef9e57e1750216ed1fa3c898d88e94`). This draft is not
 qualified for publication. The previous private archives and their checksums
 were produced from a different source head and are invalid for this candidate.
 There is no public tag or release for 0.20.0. Follow the one-release-per-
@@ -71,14 +72,13 @@ reported as any of those gates.
 
 ## Pending release gates
 
-- Merge the independently reviewed 2026-12-09 feedback guidance candidate
-  after its exact-head CI passes, then requalify this refreshed release head.
-- Rebuild and run ordered build, typecheck and workspace tests on the final
-  exact source head. Run `pnpm release:check`, audit/integrity, clean-PATH and
-  exported synthetic E2E. Preserve any first failures and their causes as
-  unknown until evidence explains them.
-- Obtain independent review/QA and exact-head branch, PR and tag CI/secret
-  checks. Generate new matching archives and checksums from that head.
+- Commit the final catalog hashes and run exact-head branch, PR and tag CI,
+  including secret scans. The completed local gates below apply to the current
+  code and generated catalogs; documentation-only follow-ups need link and
+  handoff validation.
+- Scan the final source and exported assets for secrets. Review any raw scan
+  findings against exact bytes rather than silently treating a scanner exit 1
+  as a clean result.
 - Publish immutable assets before merging any catalog references to them;
   verify anonymous downloads and real clean Claude/Codex installations.
 - Announce maintenance, stop and drain the deploy timer, verify its lock,
@@ -89,3 +89,30 @@ reported as any of those gates.
 The December 2 [candidate](../daily-dec02-0200/release.md) documents the
 earlier passed gates and false-positive artifact scan, but none of its private
 archive hashes or exact-head qualification applies to this refreshed source.
+
+## Local qualification and private assets
+
+The final feedback guidance PR #80 passed branch and PR release checks and
+secret scans on `b671198811c312fce81b549a3278b7a357a44bb4`; independent
+correctness, security, external review and QA approved it. The optional
+hosted Codex Review could not start because the account's code-review usage
+limit was exhausted; this is not a reviewer approval.
+
+After merging PR #80 into this candidate, frozen installation, ordered build,
+typecheck and workspace tests passed: 53 protocol, 304 hub, 359 agentd and
+417 CLI tests, **1,133 total**. `pnpm release:check` passed before and after
+catalog regeneration: 1,133 workspace tests, 166 script tests, integrity,
+clean-PATH bootstrap and synthetic exported-plugin E2E. The checks do not
+qualify live vendor dialogues or native clients.
+
+Fresh private assets were generated from the refreshed candidate. Both
+adjacent `.sha256` sidecars match the archive bytes:
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `kommutator-v0.20.0-linux-x64.tar.gz` | 100027358 | `4841c79ba9cc847aa4c968b1300454aa5c66454bdb18ec5409ef242548acf6c9` |
+| `kommutator-v0.20.0-claude-linux-x64.zip` | 49769847 | `fd8c8dd75dc54c22bceaeb72fdc8393a1ff970e29014b3dc7b404eacee40f97b` |
+
+They are stored privately under
+`~/.local/state/kommutator-release-prep/dec09-0200/` and are **not yet
+published**. The December 2 assets and hashes must not be substituted.

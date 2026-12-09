@@ -3,7 +3,7 @@
 set -eu
 umask 077
 vendor='codex'
-expected='7560325af6da0e8c65fe7fc028a90e92729acd41079706c91641d9e2a8f69cf3'
+expected='4841c79ba9cc847aa4c968b1300454aa5c66454bdb18ec5409ef242548acf6c9'
 url='https://github.com/alex-voloshin-dev/kommutator/releases/download/v0.20.0/kommutator-v0.20.0-linux-x64.tar.gz'
 mode=${1:-mcp}
 [ "$#" -eq 0 ] || shift
