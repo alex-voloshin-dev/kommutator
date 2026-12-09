@@ -37,6 +37,10 @@ native delivery. Codex M2 supports independent root sessions in hook mode; see [
 `kom status` reports daemon/hub health, outbox and local sessions. A queued send is already
 stored: restore connectivity and allow replay; do not resend it. Historical errors do not
 by themselves establish a current outage. Use their timestamps and current hub/queue state.
+Blocked rows continue to degrade aggregate health until separately reconciled; a connected
+hub does not resolve them. Use [exact-row inspection and operator-controlled disposition](#stop-reconciled-blocked-work-locally)
+only after checking the retained outcome. Disposition stops local attempts; it does not
+prove delivery or remove a hub message.
 `kom logs` prints the latest 100 complete JSONL records; `--lines` accepts 0–10000. Its
 initial read is capped at the last 4 MiB, so a large log can yield fewer requested lines.
 An absent or empty log produces no records. `-f` waits for creation and follows append,

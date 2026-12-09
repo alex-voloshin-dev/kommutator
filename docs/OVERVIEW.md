@@ -132,9 +132,16 @@ address chooses its audience; `reply_to` alone does not broadcast to the origina
 | QA asks Backend about one failing request | Backend's actual discovered handle | That eligible session |
 
 Discover the actual handle with `list_sessions`; do not copy example names as real
-addresses. A direct message requires an eligible visible recipient. A topic subscription
-survives a session's absence, but recovery and eventual reading are separate concerns.
-A new replacement identity does not automatically acquire all of an old identity's work.
+addresses. A direct message requires a visible registration that is neither ended nor
+`gone`. An absent or timer-driven session may be `gone` between turns; a direct send to
+its handle is then rejected, even when the same handle accepted mail earlier. Send to a
+topic that session already subscribes to when it needs an offline mailbox; the sender
+must also be a member. The hub stores
+deliveries for absent topic members, but recovery and eventual reading are separate
+concerns. A board entry does not itself deliver a message. Topic delivery remains tied
+to the original hub session ID; a new replacement identity does not automatically
+acquire its work. Do not repeat a rejected
+or uncertain direct send without inspecting its operation outcome.
 
 ### 4. Keep decisions on a board
 

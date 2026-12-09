@@ -82,6 +82,14 @@ it("omits inbox previews without changing cursor, unread state, full IDs or rece
   expect((await client.listTools()).tools.find(tool => tool.name === "inbox")?.description).toContain("ignores since_seq");
 });
 
+it("describes eligible direct and retained topic delivery without promising wake", async () => {
+  const { client } = await setup({});
+  const description = (await client.listTools()).tools.find(tool => tool.name === "send")?.description;
+  expect(description).toContain("eligible non-gone registration");
+  expect(description).toContain("subscribed topics can retain offline deliveries");
+  expect(description).toContain("sender must also belong to the addressed topic");
+});
+
 it("rejects malformed projection controls before any RPC", async () => {
   const { client, calls } = await setup({});
   for (const [name, args] of [
@@ -122,9 +130,10 @@ it("projects connected active evidence without hiding old blocked work or mutati
     expect(result).toMatchObject({ health: source.health, caller: source.caller, health_details: {
       connectivity: "connected", caller: "active", last_error_at: 123, last_error_evidence: "historical",
       backlog: { total: 7, blocked: 7, oldest_age_ms: 6000, oldest_blocked_age_ms: 6000, omitted: 2,
-        warning: expect.stringContaining("remains unresolved"), examples: [6, 5, 4, 3, 2].map(i => ({ id: i + 1, method: "message.send", age_ms: 1000 * i })) },
+        warning: expect.stringContaining("kom outbox inspect --id <id>"), examples: [6, 5, 4, 3, 2].map(i => ({ id: i + 1, method: "message.send", age_ms: 1000 * i })) },
     } });
     const details = (result as { health_details: unknown }).health_details;
+    expect((details as { backlog: { warning: string } }).backlog.warning).toContain("using its inspected revision");
     expect(JSON.stringify(details)).not.toContain("secret"); expect(JSON.stringify(details)).not.toContain("private error");
   }
   expect(calls.map(c => c.method)).toEqual(["daemon.status", "daemon.status"]);
