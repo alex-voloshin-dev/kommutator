@@ -1966,3 +1966,40 @@ binary, manifest and stage hashes/results. N03 profiles are linked but their beh
 not exercised by this foundation suite. This is not leak/race/UBSan/NodeV8 instrumentation,
 OS-handle leak, vendor dialogue or production activation qualification; those limits and
 all other acceptance gates remain unchanged. No release or service deployment occurred.
+
+## 2026-12-10 — Kommutator 0.20.0 publication and local cutover
+
+Tag `v0.20.0` resolves to `108b3bfe1aeb60582bc98c416019d7b480e94e5d`.
+The exact-head tag Release checks `48540619230`, Secret scan `48540619269`
+and native-foundation matrix `48540619369` passed. Local ordered build,
+typecheck and 1,133 workspace tests passed; the complete local release gate
+also passed 166 script tests, export integrity, clean-PATH and synthetic E2E.
+The first PR macOS matrix attempt was cancelled without runner/steps evidence;
+the failed-job rerun passed. The raw artifact scan exited 1 on two verified
+license SHA-256 path-key values; it was not a clean scanner result.
+
+The Linux x64 tarball and Claude ZIP were anonymously downloaded from the
+published release and matched their pinned SHA-256 values. Independent clean
+Claude/Codex CLI installations launched MCP 0.20.0; private setup returned
+HTTP 200 and a foreign Origin returned 403. These probes used synthetic
+clients, not real model conversations or native Windows/macOS product installs.
+The matching assets were public before PR #58 merged its catalogs.
+
+The local pinned updater completed without reconciliation after the announced
+maintenance window. Docker hub and shared daemon run 0.20.0, runtime contract
+4; the live Codex MCP reported 0.20.0 after reload. `hub.connected=true`,
+caller active, aggregate healthy and active outbox depth zero were observed.
+Current daemon schema 6/hub schema 9 and pre-cutover daemon schema 6/hub
+schema 8 backups passed read-only `quick_check`; required hub indexes and
+shared-source triggers were present. The updater checkpoint was idle with
+`appliedVersion=0.20.0` and the timer was active. All five Codex Kommutator
+hooks pointed to installed 0.20.0 and showed trusted/enabled. This does not
+verify every new hook execution or upgrade already-running Claude sessions.
+See [structured evidence](evidence/2026-12-10-release-rollout.json) and the
+[release report](../docs/sdlc/daily-dec09-0200/release.md).
+
+No production native client, Desktop chat identity, day-long delivery,
+physical subnet denial, unattended Windows reboot or native idle wake gate
+was closed. Issues #9, #19, #22 and #25 remain open; hub diagnostics do not
+establish their historical causes. Retained disposed rows remain uncertain
+remote outcomes, not delivery confirmations.

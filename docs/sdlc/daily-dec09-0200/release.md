@@ -1,7 +1,7 @@
 ---
 type: release
 feature: daily-dec09-0200
-status: draft
+status: released
 version: 0.20.0
 changelog:
   - "Add opt-in bounded hub phase diagnostics and dormant native client foundations."
@@ -12,15 +12,16 @@ changelog:
 breaking: []
 ---
 
-# Kommutator 0.20.0 refreshed daily candidate
+# Kommutator 0.20.0 release
 
 Prepared on 2026-12-09 from the private December 2 candidate plus merged
 `origin/main` through the independently reviewed feedback guidance PR #80
-(`020c2471beef9e57e1750216ed1fa3c898d88e94`). This draft is not
-qualified for publication. The previous private archives and their checksums
-were produced from a different source head and are invalid for this candidate.
-There is no public tag or release for 0.20.0. Follow the one-release-per-
-America/New_York-day rule and publish only at the end-of-day decision.
+(`020c2471beef9e57e1750216ed1fa3c898d88e94`). Published on 2026-12-10
+after explicit user authorization. Tag `v0.20.0` points to
+`108b3bfe1aeb60582bc98c416019d7b480e94e5d`; PR #58 merged as
+`464d872b5d28c365df1790b9cf6df4f2564e51af`. The previous private
+December 2 archives and checksums were produced from a different source head
+and were not published.
 
 ## Added
 
@@ -70,17 +71,26 @@ other-platform release bundle execution, real Desktop conversations and native
 idle wake remain unvalidated. A passing exported synthetic E2E must not be
 reported as any of those gates.
 
-## Pending release gates
+## Completed release gates
 
-- Run exact-head CI and secret scans for this final evidence-only update,
-  then tag CI at the authorized end-of-day release gate. The local source,
-  history and artifact scans are recorded below.
-- Publish immutable assets before merging any catalog references to them;
-  verify anonymous downloads and real clean Claude/Codex installations.
-- Announce maintenance, stop and drain the deploy timer, verify its lock,
-  execute pinned local cutover, check hub/daemon/MCP versions, contract,
-  database and backup integrity, connectivity, caller and queue, then restore
-  the timer. Announce the actual result in `kommutator-feedback`.
+- Exact-head branch/PR and tag Release checks, Secret scans and isolated
+  native-foundation matrix checks passed on the tagged source. Tag runs:
+  Release checks `48540619230`, Secret scan `48540619269`, native foundation
+  `48540619369`. The local source, history and artifact scans are recorded below.
+- Immutable assets were published before PR #58 merged its catalog references.
+  Anonymous downloads matched their SHA-256 values. Real clean Claude and Codex
+  CLI installations launched MCP 0.20.0, returned private setup HTTP 200 and
+  rejected a foreign Origin with HTTP 403. These are synthetic clients, not
+  real vendor conversations.
+- Maintenance was announced before the local cutover. The updater timer was
+  stopped, its service inactive and its lock free. Pinned cutover completed
+  without manual reconciliation; hub, shared daemon and live Codex MCP are
+  0.20.0, runtime contract 4, hub connected, caller active and active outbox
+  empty. Current daemon schema 6/hub schema 9 and pre-cutover daemon schema 6/
+  hub schema 8 backups passed `quick_check`; required hub indexes and triggers
+  were verified. Checkpoint is idle/appliedVersion 0.20.0 and timer active.
+  The observed result was announced in `kommutator-feedback` as message
+  `811965c4-73cb-489a-899d-828dcaea822f`.
 
 The December 2 [candidate](../daily-dec02-0200/release.md) documents the
 earlier passed gates and false-positive artifact scan, but none of its private
@@ -118,9 +128,9 @@ adjacent `.sha256` sidecars match the archive bytes:
 | `kommutator-v0.20.0-linux-x64.tar.gz` | 100027358 | `4841c79ba9cc847aa4c968b1300454aa5c66454bdb18ec5409ef242548acf6c9` |
 | `kommutator-v0.20.0-claude-linux-x64.zip` | 49769847 | `fd8c8dd75dc54c22bceaeb72fdc8393a1ff970e29014b3dc7b404eacee40f97b` |
 
-They are stored privately under
-`~/.local/state/kommutator-release-prep/dec09-0200/` and are **not yet
-published**. The December 2 assets and hashes must not be substituted.
+The published assets were anonymously downloaded and verified against these
+private originals under `~/.local/state/kommutator-release-prep/dec09-0200/`.
+The December 2 assets and hashes were not substituted.
 
 Gitleaks 8.30.1 scanned 74 commits since v0.19.2 and the committed source
 snapshot: both exited 0 with no findings. The raw exported-artifact scan
@@ -128,4 +138,4 @@ exited 1 with two findings, both in the Codex/Claude `runtime/release.json`
 entries for `path-key@3.1.1-path-key-license`. Each value was independently
 matched to the SHA-256 of the corresponding included license bytes. The raw
 scan is **not** described as clean; no scanner exception was added. The
-final evidence-only commit remains subject to CI secret scan.
+final evidence-only commit passed branch, PR and tag CI secret scans.

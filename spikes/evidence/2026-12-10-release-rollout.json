@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-10",
+  "version": "0.20.0",
+  "tag_commit": "108b3bfe1aeb60582bc98c416019d7b480e94e5d",
+  "merge_commit": "464d872b5d28c365df1790b9cf6df4f2564e51af",
+  "tag_ci": {
+    "release_checks": { "run": 48540619230, "conclusion": "success" },
+    "secret_scan": { "run": 48540619269, "conclusion": "success" },
+    "native_foundation": { "run": 48540619369, "conclusion": "success", "scope": "isolated experimental primitives" }
+  },
+  "qualification": {
+    "workspace_tests": 1133,
+    "script_tests": 166,
+    "ordered_build_typecheck_tests": "passed",
+    "release_check": "passed",
+    "first_pr_macos_attempt": "cancelled without runner, steps or job log; rerun passed",
+    "raw_artifact_scan": "exit 1; two verified license SHA-256 path-key values, not a clean scanner run"
+  },
+  "published_assets": {
+    "linux_x64_tar_sha256": "4841c79ba9cc847aa4c968b1300454aa5c66454bdb18ec5409ef242548acf6c9",
+    "claude_zip_sha256": "fd8c8dd75dc54c22bceaeb72fdc8393a1ff970e29014b3dc7b404eacee40f97b",
+    "anonymous_download_and_hash": "passed",
+    "published_before_catalog_merge": true
+  },
+  "clean_install_probes": {
+    "vendors": ["claude-code", "codex"],
+    "installed_mcp_version": "0.20.0",
+    "private_setup_http": 200,
+    "foreign_origin_http": 403,
+    "client_kind": "synthetic MCP client following real vendor CLI installation"
+  },
+  "local_rollout": {
+    "hub_image": "kommutator-hub:release-0.20.0",
+    "hub_health": "healthy",
+    "daemon_version": "0.20.0",
+    "daemon_pid_at_observation": 2331476,
+    "loaded_codex_mcp_version": "0.20.0",
+    "runtime_contract": 4,
+    "hub_connected": true,
+    "caller_state": "active",
+    "aggregate_health": "healthy",
+    "active_outbox_depth": 0,
+    "disposed_count": 3,
+    "current_database_schemas": { "daemon": 6, "hub": 9 },
+    "pre_cutover_backup_schemas": { "daemon": 6, "hub": 8 },
+    "all_four_database_quick_checks": "ok",
+    "hub_indexes": ["deliveries_unread_session_seq", "message_targets_message_id"],
+    "hub_triggers": ["sessions_shared_insert", "sessions_scope_update"],
+    "updater_checkpoint": "idle/appliedVersion=0.20.0",
+    "updater_timer": "active",
+    "codex_kommutator_hooks": "five trusted/enabled paths to installed 0.20.0"
+  },
+  "announcement_message_id": "811965c4-73cb-489a-899d-828dcaea822f",
+  "limits": [
+    "remote daemons were not upgraded",
+    "already-running Claude MCP processes were not verified",
+    "no real native Windows/macOS client or Desktop chat acceptance",
+    "no day-long delivery, physical subnet deny, unattended reboot or native idle wake acceptance",
+    "issues 9, 19, 22 and 25 remain open",
+    "disposed rows retain uncertain remote outcomes"
+  ]
+}
