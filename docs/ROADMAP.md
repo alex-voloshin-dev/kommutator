@@ -1,14 +1,38 @@
 # Current roadmap
 
-Updated 2026-12-02. Released baseline: [0.19.2](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.19.2).
+Updated 2026-12-10. Released baseline: [0.20.0](https://github.com/alex-voloshin-dev/kommutator/releases/tag/v0.20.0).
 This roadmap separates implemented behavior, remaining acceptance and deferred product work.
 Historical task order remains in [MVP_PLAN](MVP_PLAN.md); current recovery and scope decisions
 are in [DESIGN §17–19](DESIGN.md). Observed execution is recorded in [spikes/RESULTS](../spikes/RESULTS.md).
+Older release sections below retain their observation dates; their then-current versions
+and queue states are historical snapshots.
 
 Issue #15 is complete in 0.12.3: deterministic reset regression, independent reviews,
 full release qualification and ordinary local updater completion are recorded in
 [RESULTS](../spikes/RESULTS.md). The previous chat MCP was compatible 0.12.2;
 clean-profile installed MCP probes verified 0.12.3.
+
+## Released 0.20.0 and current recovery work
+
+[0.20.0](sdlc/daily-dec09-0200/release.md) ships opt-in bounded hub phase
+diagnostics, explicit disposition eligibility for otherwise coherent historical
+malformed-address sends, offline routing guidance, dependency fixes and dormant
+Windows/macOS and shared Desktop source foundations. The latter do not activate
+native clients or establish per-chat Desktop identity. Exact-head branch/PR/tag
+checks and secret scans passed. Public Linux x64 assets matched SHA-256 and clean
+Claude/Codex installations launched MCP 0.20.0. The local hub, shared daemon and
+live Codex MCP are 0.20.0, contract 4, connected and healthy, with an empty active
+outbox. Hub schema 9/daemon schema 6 and pre-cutover backups passed `quick_check`;
+the updater timer is active. Remote daemons need their own upgrade.
+
+The local owner-approved dispositions of rows 644, 936 and 941 stopped those
+attempts while retaining the rows, replay keys and audit. They do not prove
+remote non-commit or delivery. Eight historical malformed-address rows on
+f4ai-think need a compatible daemon, fresh exact-row inspection and separate
+operator approval; do not edit the database or bulk-dispose. [Issue #81](https://github.com/alex-voloshin-dev/kommutator/issues/81)
+tracks clearer separation of live hub/caller availability from retained-work
+attention and safer self-service diagnostics. Issues #9, #19, #22 and #25 remain
+open; hub phase diagnostics do not establish a common cause for #22.
 
 ## December 2 source work and qualification
 
@@ -42,8 +66,8 @@ and a new full-duration attempt preserved the original failure and earlier valid
 
 Five paired overhead runs passed: median p95 +1.81306% and achieved-throughput loss
 0.00014184%, within the 10%/5% thresholds. Two pairs had p99 increases of about 13%;
-CPU rose about 6–7%. These costs remain disclosed in QA. Released/deployed baseline remains
-0.19.2; merged source work and candidate tests do not imply a new release or live activation.
+CPU rose about 6–7%. These costs remain disclosed in QA. This source work was
+released in 0.20.0; its production recorder remains disabled by default.
 Production capture is not enabled, and unknown production load/burstiness/mix remains an
 independent exclusion. No common historical storage cause or availability repair is
 established; worker, kernel and durability changes remain outside this increment.
@@ -333,7 +357,7 @@ outside-subnet denial and unattended reboot acceptance remain separate.
 | 1 | Blocked operation diagnostics | Completed in 0.15.2: retained blocked evidence and allowlisted reasons; safe queue disposition remains separate |
 | Done | Updater readiness and MCP argument guidance | Released0.16.1; controlled baseline regressions, independent gates and normal local rollout with old blocked work retained |
 | 2 | Historical inbox/read rejection | Two pre-0.16.0 reports lack exact IDs/caller evidence; controls pass, original cause not established. No authorization bypass |
-| 2 | Safe blocked-outbox disposition | Released 0.19.0 implements reviewed local preview/CAS/audit, retains original work and excludes stopped attempts from active health. Qualification and rollout completed; production disposition still requires exact-row approval after inspect and none has been performed |
+| 2 | Safe blocked-outbox disposition | Released 0.19.0 provides local preview/CAS/audit; 0.20.0 permits otherwise coherent historical malformed-address rows. On 2026-12-09 local owners explicitly approved disposition of rows 644, 936 and 941 after inspection. Rows and replay keys remain; remote outcomes are uncertain. Each further row requires its own approval |
 | 1 | [#19: intermittent lifecycle registration fixture failure](https://github.com/alex-voloshin-dev/kommutator/issues/19) | Controlled accepted-registration race fixed in 0.12.6; old core fails and delayed process control passes. CI captures queue/birth/local-save phases; original historical trigger and separate missing-generation failures remain unproven. Preserve deadlines, fences and single attempts |
 | 2 | [#9: hook startup latency](https://github.com/alex-voloshin-dev/kommutator/issues/9) | Reopened on 2026-11-14 after a 450.480 ms non-stalled IPC Stop in exact-version candidate qualification; original cause remains unproven. Natural traced 207.380 ms sample measured 54.349 ms main-thread scheduler wait; untraced 310.501 ms cause unknown. Capture equivalent CI phase evidence; retain the temporary 300 ms cap, 200 ms target and unchanged 140/90 ms internal timers |
 | 1 | [#22: recurrent hub availability](https://github.com/alex-voloshin-dev/kommutator/issues/22) | 0.13.0 adds request-specific send/ack reconciliation, not an availability fix. Correlate simultaneous endpoint/resource/kernel observations; local disposition has an independent reviewed contract and does not repair availability. No blanket queue deletion or kernel tuning |
@@ -354,10 +378,10 @@ exact caller, message IDs, arguments and returned counts if it recurs.
 | Core and identity | Hub, daemon, MCP/hooks, boards and dashboard; live macOS two-Claude native exchange; same-host identity and resume fencing; 0.12.2 durable retirement recovery and pre-enqueue address validation | Preserve these contracts; synthetic recovery coverage is separate from every vendor/environment combination |
 | Toolchain | Node 26.13.0 and pnpm 12.18.0 pinned; Linux x64 source, bundled runtime and local Docker deployment qualified | Execute other supported target platforms before claiming their bundled runtime support |
 | Operability | Doctor/status, bounded logs, dashboard filters/freshness and topic/subscriber visibility; durable outbox and nonblocking compatibility diagnostics | A recorded full day of real use without manual database repair; capacity measurements |
-| WSL/Docker | Persistent isolated hub, private key/database, local release updater with backups and health gates; hub/daemon 0.17.0 deployed; ordinary updater retained the old blocked-work warning | Actual Windows reboot/logon recovery remains open. The earlier emergency-host recovery is not unattended reboot acceptance |
-| Codex integration | Per-call root metadata, hooks, exact-hash trust, mixed-vendor exchange and hub restart recovery; current session MCP 0.17.0 verified | Actual Work desktop UI and native idle wake; hook delivery does not establish native wake |
+| WSL/Docker | Persistent isolated hub, private key/database, local release updater with backups and health gates; hub/daemon 0.20.0 deployed and current/backup databases verified | Actual Windows reboot/logon recovery remains open. The earlier emergency-host recovery is not unattended reboot acceptance |
+| Codex integration | Per-call root metadata, hooks, exact-hash trust, mixed-vendor exchange and hub restart recovery; current session MCP 0.20.0 verified | Actual Work desktop UI and native idle wake; hook delivery does not establish native wake |
 | LAN | Fixed port 8787; opt-in single explicit subnet; effective-rule and host-local checks observed | Independent physical allowed- and denied-subnet clients; WSL NAT/host-local probes cannot substitute |
-| Client distribution | Public GitHub marketplace, immutable Linux x64 release assets, anonymous hash verification, real Claude/Codex CLI installation and MCP/private-setup probes through 0.17.0 | Record real model exchange after manual-to-plugin migration; execute other OS/architecture artifacts |
+| Client distribution | Public GitHub marketplace, immutable Linux x64 release assets, anonymous hash verification, real Claude/Codex CLI installation and MCP/private-setup probes through 0.20.0 | Record real model exchange after manual-to-plugin migration; execute other OS/architecture artifacts |
 | Publication | Public MIT repository, secret scanning and hosted CI; versioned client releases and local hub images | Public GHCR hub image and official vendor catalog submissions remain separate work; no npm or official marketplace approval is implied |
 
 ## Acceptance work that needs a suitable environment
