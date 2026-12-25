@@ -3,3 +3,7 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+overrides:
+  'vite@>=7.0.0 <7.3.8': 7.3.8
+  'hono@<4.13.26': 4.13.26

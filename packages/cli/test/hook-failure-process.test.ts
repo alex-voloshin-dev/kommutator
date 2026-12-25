@@ -34,7 +34,7 @@ it.each([false, true])("keeps a compiled rejected hook fail-open with observatio
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(join(home, "agentd.sock"), resolve); });
     const started = performance.now();
     const child = spawn(process.execPath, [...(stallObservation ? ["--import", observationStall] : []), fileURLToPath(new URL("../dist/index.js", import.meta.url)), "hook", "UserPromptSubmit", "--vendor", "codex"], {
-      env: { PATH: process.env.PATH ?? "", KOM_HOME: home }, stdio: ["pipe", "pipe", "pipe"],
+      env: { PATH: process.env.PATH ?? "", TMPDIR: tmpdir(), KOM_HOME: home }, stdio: ["pipe", "pipe", "pipe"],
     });
     let stdout = "", stderr = "";
     child.stdout.on("data", chunk => { stdout += String(chunk); });
