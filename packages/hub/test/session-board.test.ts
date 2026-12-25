@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Ident, LIMITS, MAX_FRAME_BYTES, Methods, PROTOCOL_VERSION, Results, Session } from "@kommutator/protocol";
 import type { z } from "zod";
-import { boardHistory, getBoard, putBoard } from "../src/board.js";
+import { boardKeys, boardHistory, getBoard, putBoard } from "../src/board.js";
 import { errors, type HubContext, type HubPeer } from "../src/context.js";
 import { openDatabase } from "../src/db.js";
 import { HubEvents, type HubEvent } from "../src/events.js";
@@ -437,6 +437,7 @@ describe("versioned boards", () => {
     expect(getBoard(ctx, peer, { session_id: author.id, topic: "project:one" })).toEqual({ entries: [entry.entry] });
     expect(getBoard(ctx, peer, { session_id: author.id, topic: "project:one", key: "absent" })).toEqual({ entries: [] });
     for (const action of [
+      () => boardKeys(ctx, peer, { session_id: outsider.id, topic: "project:one", limit: 1 }),
       () => getBoard(ctx, peer, { session_id: outsider.id, topic: "project:one" }),
       () => boardHistory(ctx, peer, Methods["board.history"].parse({ session_id: outsider.id, topic: "project:one", key: "decisions" })),
       () => putBoard(ctx, peer, { session_id: outsider.id, topic: "project:one", key: "decisions", body: "x", op_id: "operation-2" }),
@@ -515,6 +516,27 @@ describe("versioned boards", () => {
     putBoard(ctx, peer, params);
     ctx.db.prepare("UPDATE board_versions SET author_session = NULL WHERE op_id = ?").run(params.op_id);
     expect(() => putBoard(ctx, peer, params)).toThrowError(expect.objectContaining({ code: errors.conflict }));
+  });
+
+  it("discovers every key once without bodies when the full board exceeds one frame", () => {
+    const params = { session_id: register().id, topic: "global" };
+    const expected = Array.from({ length: 66 }, (_, i) => "k" + String(i).padStart(2, "0") + "\0tail");
+    for (const key of expected.toReversed()) {
+      putBoard(ctx, peer, { ...params, key, body: "a".repeat(LIMITS.boardBody), op_id: "operation-" + key.slice(0, 3) });
+    }
+    expect(Buffer.byteLength(JSON.stringify(getBoard(ctx, peer, params)))).toBeGreaterThan(MAX_FRAME_BYTES);
+    const seen: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const page = boardKeys(ctx, peer, Methods["board.keys"].parse({ ...params, limit: 11, after_key: seen.at(-1) }));
+      expect(Results["board.keys"].parse(page)).toEqual({
+        keys: expected.slice(i * 11, i * 11 + 11), more: i < 5, next_after_key: i < 5 ? expected[i * 11 + 10] : null,
+      });
+      expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(MAX_FRAME_BYTES);
+      seen.push(...page.keys);
+    }
+    expect(seen).toEqual(expected);
+    expect(getBoard(ctx, peer, { ...params, key: seen[0]! }).entries[0]?.body).toHaveLength(LIMITS.boardBody);
+    expect(Methods["board.keys"].safeParse({ ...params, limit: 101 }).success).toBe(false);
   });
 
   it("pages through 65 maximum-size versions without missing or duplicate entries and stays within the frame limit", () => {

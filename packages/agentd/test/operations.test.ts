@@ -249,10 +249,10 @@ it("expires confirmation without changing replay authority and requires an extan
 it("compacts oversized send confirmation at the UTF-8 boundary into a typed result", async () => {
   const f = await fixture(); const peer = await f.shim(); f.transport.connected = false;
   const id = randomUUID(); await f.submit(peer, id); const entry = f.core.registry.outbox()[0]; if (!entry) throw new Error("missing entry");
-  const result = { id: "message", replayed: false, deliveries: Object.fromEntries(Array.from({ length: 4000 }, (_, i) => [`session-${i}`, "unread"])) };
+  const result = { id: "message", wake_suppressed: "hop-limit", replayed: false, deliveries: Object.fromEntries(Array.from({ length: 4000 }, (_, i) => [`session-${i}`, "unread"])) };
   expect(Buffer.byteLength(JSON.stringify(result))).toBeGreaterThan(RESULT_BYTES);
   f.core.registry.transaction(() => { f.core.operations.confirm(entry.id, result, 100); f.core.registry.remove(entry.id); });
-  expect(await f.status(peer, id)).toMatchObject({ outcome: "confirmed", result: { id: "message", replayed: false, deliveries_omitted: true } });
+  expect(await f.status(peer, id)).toMatchObject({ outcome: "confirmed", result: { id: "message", wake_suppressed: "hop-limit", replayed: false, deliveries_omitted: true } });
 });
 
 it("rejects new tracked work atomically when unresolved observations fill capacity", async () => {

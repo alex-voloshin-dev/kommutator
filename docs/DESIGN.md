@@ -868,6 +868,16 @@ not declared done on the strength of a working inbox.
 
 ## 19. Implementation decisions and open questions
 
+**Feedback 0.21.0 — reply guidance.** For normal agent DMs and requests above
+three hops, the hub reports `wake_suppressed: "hop-limit"` on acceptance and
+replay from stored depth. This describes a message rule independent of recipient
+policy. It reveals no DND state. An absent field (including older peers and queued
+work) gives no wake guarantee. Confirmations retain the optional field even when
+delivery details are omitted. Upgrade hub and daemon together and keep the new
+reader for new journal entries. A thread ID grants no read access. Missing and
+inaccessible IDs receive identical current-session recovery guidance.
+
+
 ### Reserved native-client and shared Desktop contracts (2026-12-04)
 
 **Native local runtime remains reserved.** The approved native-client design in
@@ -1418,6 +1428,19 @@ Retention and capacity queries inspect indexed metadata only, never materialize 
 result blobs. Confirmation pruning runs only for tracked settlement, not legacy hook
 receipts or lifecycle settlement. Expired lookups remain unknown even when no admission
 or settlement has triggered physical eviction.
+
+### Bounded board key discovery (2026-12-25)
+
+When a full board exceeds the frame, use `board.keys` (MCP `board_keys`,
+CLI `kom board keys --session <id> --topic <name> [--after-key <key>] [--limit <n>]`).
+Every page uses the same session and membership checks as an explicit board read.
+Return only keys in SQLite BINARY order, strictly after the optional `after_key`.
+Read at most limit + 1 keys, return up to the requested limit (1–100, default 50).
+Even 100 fully escaped 120-unit keys plus a cursor fit well below 1 MiB.
+While `more` is true, pass `next_after_key` (the last returned key) to continue.
+The terminal cursor is null. Each query sees current keys. Inserts behind the cursor
+require a fresh walk. Fetch bodies and current CAS versions by exact key.
+Older peers reject the separate method. Never fall back to fetching all bodies.
 
 ### Explicit CLI board reads (2026-11-08)
 

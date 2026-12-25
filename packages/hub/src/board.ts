@@ -23,6 +23,19 @@ function boardRecord(topic: string, row: BoardRow): BoardEntry {
   };
 }
 
+export function boardKeys(
+  ctx: HubContext, peer: HubPeer, params: z.output<typeof Methods["board.keys"]>,
+): z.output<typeof Results["board.keys"]> {
+  requireSession(ctx, peer, params.session_id);
+  const topicId = requireMembership(ctx, params.session_id, params.topic);
+  const rows = ctx.db.prepare(`SELECT key FROM board_entries
+    WHERE topic_id = ? AND key > ? ORDER BY key LIMIT ?`)
+    .all(topicId, params.after_key ?? "", params.limit + 1) as unknown as Pick<BoardRow, "key">[];
+  const more = rows.length > params.limit;
+  const keys = rows.slice(0, params.limit).map(row => row.key);
+  return { keys, more, next_after_key: more ? keys.at(-1) ?? null : null };
+}
+
 export function getBoard(ctx: HubContext, peer: HubPeer, params: z.output<typeof Methods["board.get"]>) {
   requireSession(ctx, peer, params.session_id);
   const topicId = requireMembership(ctx, params.session_id, params.topic);

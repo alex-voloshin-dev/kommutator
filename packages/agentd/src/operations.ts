@@ -83,7 +83,8 @@ export class Operations {
     let value: unknown = row.method === "message.send" ? Results["message.send"].parse(result) : Results["receipt.mark"].parse(result);
     if (Buffer.byteLength(JSON.stringify(value), "utf8") > RESULT_BYTES) {
       const send = Results["message.send"].parse(value);
-      value = { id: send.id, replayed: send.replayed, deliveries_omitted: true };
+      value = { id: send.id, replayed: send.replayed, deliveries_omitted: true,
+        ...(send.wake_suppressed && { wake_suppressed: send.wake_suppressed }) };
     }
     this.registry.db.prepare("UPDATE mutation_observations SET outcome='confirmed',result=?,error=NULL,observed_at=? WHERE outbox_id=?")
       .run(JSON.stringify(value), now, outbox);

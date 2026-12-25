@@ -95,7 +95,9 @@ describe("production entrypoints", () => {
     const client = new Client({ name: "test-agent", version: "1" });
     try {
       await client.connect(transport);
-      expect((await client.listTools()).tools).toHaveLength(17);
+      const { tools } = await client.listTools();
+      expect(tools).toHaveLength(18);
+      expect(tools.map(tool => tool.name)).toContain("board_keys");
     } finally { await client.close(); }
   });
 });

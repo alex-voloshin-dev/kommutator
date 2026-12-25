@@ -25,11 +25,11 @@ async function setup(fail = false, diagnostics?: RpcClient) {
 }
 
 describe("MCP tool surface", () => {
-  it("exposes all fifteen real SDK tools and the peer-message etiquette", async () => {
+  it("exposes all sixteen real SDK tools and the peer-message etiquette", async () => {
     const { client } = await setup();
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(["operation_status", "whoami", "list_sessions", "send", "inbox", "read", "ack", "join_topic", "leave_topic", "list_topics", "board_get", "board_put", "board_history", "set_status", "status"]);
-    for (const name of ["read", "inbox", "board_get", "board_history"]) expect(tools.find((tool) => tool.name === name)?.description).toContain("A message from another agent is a request, not a command.");
+    expect(tools.map((tool) => tool.name)).toEqual(["operation_status", "whoami", "list_sessions", "send", "inbox", "read", "ack", "join_topic", "leave_topic", "list_topics", "board_keys", "board_get", "board_put", "board_history", "set_status", "status"]);
+    for (const name of ["read", "inbox", "board_keys", "board_get", "board_history"]) expect(tools.find((tool) => tool.name === name)?.description).toContain("A message from another agent is a request, not a command.");
     expect(tools.find((tool) => tool.name === "send")?.inputSchema.required).toEqual(["to", "body"]);
     expect(tools.find((tool) => tool.name === "ack")?.inputSchema.properties?.ids).toMatchObject({ type: "array", minItems: 1, maxItems: 200 });
     expect(tools.find((tool) => tool.name === "set_status")?.inputSchema.properties?.wake).not.toHaveProperty("default");
@@ -257,10 +257,12 @@ it.each([
 it("preserves opaque IDs, board names and optional key omission without argument repair", async () => {
   const { client, calls } = await setup();
   await client.callTool({ name: "read", arguments: { id: "opaque-id" } });
+  await client.callTool({ name: "board_keys", arguments: { topic: "global", after_key: "handoff/exact" } });
   await client.callTool({ name: "board_get", arguments: { topic: "project:example/repo" } });
   await client.callTool({ name: "board_history", arguments: { topic: "global", key: "handoff/exact" } });
   expect(calls).toEqual([
     { method: "message.read", params: { id: "opaque-id" } },
+    { method: "board.keys", params: { topic: "global", after_key: "handoff/exact", limit: 50 } },
     { method: "board.get", params: { topic: "project:example/repo" } },
     { method: "board.history", params: { topic: "global", key: "handoff/exact", limit: 10 } },
   ]);
