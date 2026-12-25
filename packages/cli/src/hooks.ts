@@ -14,7 +14,7 @@ export async function handleHook(event: HookEvent, raw: unknown, client: RpcClie
   const payload = Payload.parse(raw);
   if (event === "SessionEnd") { await client.call("session.gone"); return; }
   if (event === "SessionStart") { await client.call("whoami"); return; }
-  const { MessageHeader, packHeaders } = await import("@kommutator/protocol");
+  const { MessageHeader, packHeaders } = await import("@kommutator/protocol/headers");
   const Poll = z.object({ headers: z.array(MessageHeader), block: z.boolean(), more: z.boolean().optional() });
   const polled = Poll.parse(await client.call("hook.poll", { event, ...(payload.stop_hook_active === undefined ? {} : { stop_hook_active: payload.stop_hook_active }) }));
   if (event === "Stop" && !polled.block) return;

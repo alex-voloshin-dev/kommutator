@@ -38,3 +38,9 @@ typecheck and all 1,166 workspace tests passed with TMPDIR on tmpfs.
 Both package digests match the generated marketplace pins. Gitleaks found
 no matches in the baseline history. The two exported manifest matches are
 independently verified SHA-256 digests for the path-key license.
+
+The first packaging rerun missed a Codex Stop preview under contention,
+with empty stdout and a fixture socket reset. Hook polling now imports a
+narrow headers entrypoint. Independent review confirmed that the same field
+definitions, packing and receipt rules are used. A built process test rejects
+the full RPC schema graph while requiring a displayed header and exact ack.

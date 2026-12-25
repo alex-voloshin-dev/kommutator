@@ -9,7 +9,7 @@
       "source": {
         "source": "archive",
         "url": "https://github.com/alex-voloshin-dev/kommutator/releases/download/v0.22.0/kommutator-v0.22.0-claude-linux-x64.zip",
-        "sha256": "db37c75512d30943dcd66e03bbbda89e3a3981bde63a9287213c1b20280d5699"
+        "sha256": "aa86674302ccf0eae419efbfdf7be70489f0b49cb2e3b02f6e47f931584825d9"
       },
       "version": "0.22.0"
     }

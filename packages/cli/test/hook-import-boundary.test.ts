@@ -25,6 +25,13 @@ it("delivers and acknowledges a hook header without loading daemon-only dependen
         throw new Error('Daemon-only dependency reached the hook');
       }
       return nextResolve(specifier, context);
+    }, load(url, context, nextLoad) {
+      const result = nextLoad(url, context);
+      if (String(result.source).includes('"session.upsert":')) {
+        appendFileSync(process.env.KOM_DENIED_IMPORTS, 'full RPC schemas\\n');
+        throw new Error('Full protocol reached hook delivery');
+      }
+      return result;
     } });
   `);
   const sockets = new Set<Socket>();

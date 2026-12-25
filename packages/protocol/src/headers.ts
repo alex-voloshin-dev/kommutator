@@ -8,7 +8,7 @@
 // output is in UTF-16 units, which is why `injectionBudget` leaves a wide margin.
 
 import * as z from "zod";
-import { LIMITS, MessageId, MessageKind, Priority, ReceiptState } from "./schemas.js";
+import { LIMITS, MessageId, MessageKind, Priority, ReceiptState } from "./header-fields.js";
 
 export function codePoints(s: string): number {
   return Array.from(s).length;
