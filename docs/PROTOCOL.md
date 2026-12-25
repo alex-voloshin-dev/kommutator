@@ -42,13 +42,23 @@ Codex root; an existing Codex root retains its project across reload/resume. Exi
 authors, versions, generation/birth/retirement fences and predecessor eligibility are unchanged.
 
 
+During daemon startup, up to 32 early IPC connections wait for local initialization
+before frame dispatch. Failed startup closes waiting sockets. Each connection
+still requires its own hello within the existing client deadlines.
+
 `ipc.hello` (shim, hook or CLI → agentd, once per IPC connection) carries the facts that binding
 needs: `client` (`shim` | `hook` | `cli`), `pid` (the shim's own pid, which dies with the agent; a
 hook's own pid), `ppid`, `cwd`, `vendor`, `vendor_session_id`, MCP `client_info` (shim),
 optional caller `project_key` (`KOM_PROJECT`) and, for Claude Code hooks, `endpoint`, `token`,
 `permission_mode`, `inbound_policy`. Vendor facts stay host-local; the resolved project key
 is part of the public session. Claude binding requires both `vendor_session_id` and
-observed process ownership (`ppid` plus its process birth). The hook's payload `session_id`
+observed process ownership (`ppid` plus its process birth). Claude hooks with a top-level
+`agent_id` are ignored before local authority changes, polling or acknowledgement.
+An `agent_type` alone can describe the root. An optional `hook_event: "SessionStart"`
+hint on a Claude hook permits a local `bound: true, pending: true` reply after durable
+admission without a hub session ID. The following `whoami` flushes the registration
+and verifies the owner. Disconnect leaves the same durable work eligible for flush.
+The hook's payload `session_id`
 is authoritative for the current conversation. The shim's launch
 `CLAUDE_CODE_SESSION_ID` is a legacy hint that can become stale after interactive resume;
 concurrent Claude processes can also share the same conversation ID. Each provable live owner gets its
@@ -160,7 +170,7 @@ Local IPC helpers are not forwarded verbatim to the hub:
 | `hook.ack` | `{ ids }` → queued read receipts for headers already flushed to stdout |
 | `daemon.status` / `status` | Local daemon/queue health and hub reachability; optional CLI-only `caller` selector adds read-only exact-owner registration health; excludes vendor credentials |
 | `daemon.diagnostics` | CLI-only read-only checks of live registered Claude socket presence and Codex shim liveness/observed hook polls; returns `claude_sessions` and `codex_sessions` (`id`, `shim_alive` as true/false/null for alive/dead/unverified, `hook_events`), never socket paths or tokens |
-| `daemon.runtime` | CLI-only strict `{}`; pure bounded version/runtime-contract check used by plugin lookup preparation, with no reconciliation, flush or hub work |
+| `daemon.runtime` | CLI-only strict `{}`; pure bounded version/runtime-contract check used by plugin lookup preparation and hook preflight except SessionEnd, with no reconciliation, flush or hub work |
 | `daemon.shutdown` | CLI-only graceful shutdown; CLI restart confirms listener absence after a reset before spawning (DESIGN §19) |
 | `session.dnd` | CLI-only `{ wake, session? }`; target local ID/handle or all live local sessions |
 | `human.send` | CLI-only `{ message }`; human origin requires the CLI's stdin TTY, otherwise agent origin and no force wake |
@@ -321,7 +331,13 @@ No projection prunes history, changes membership, authorizes offline reads or cr
 ## Tracked MCP mutation observations
 
 MCP send and explicit ack generate a fresh operation UUID before resolving the client.
-Transport errors expose that UUID with `outcome: unknown` and lookup guidance. Old daemons
+After a submit request timeout, transport loss or explicit unknown result, the
+shim can look up the same operation once through the original client. It waits up
+to five seconds for a validated matching UUID and method. Confirmed observations
+supply the recorded result, queued observations carry `status: "queued"` and
+blocked observations keep their rejection guidance. If uncertainty remains, the
+shim returns that UUID with `outcome: unknown` and lookup guidance. It never
+automatically resends the mutation. Old daemons
 reject the dedicated local methods; the shim requests a local upgrade and never falls back
 by sending an untracked mutation. Legacy clients and hub methods remain unchanged.
 

@@ -59,14 +59,24 @@ async function recoveryLock(path: string): Promise<() => Promise<void>> {
 
 export async function startIpc(options: {
   path: string;
+  deferAccept?: boolean;
   helloObserver?: HelloObserver;
   peer(): IpcPeer;
   disconnect(peer: IpcPeer): void;
   request(peer: IpcPeer, method: string, params: unknown): Promise<unknown>;
 }) {
   const sockets = new Set<Socket>();
-  const server = createServer((socket) => {
+  let ready = !options.deferAccept;
+  const server = createServer(socket => {
+    socket.on("error", () => { socket.destroy(); });
+    if (!ready && sockets.size >= 32) { socket.destroy(); return; }
     sockets.add(socket);
+    socket.once("close", () => { sockets.delete(socket); });
+    // Leave the stream paused until the local registry and ownership checks are ready.
+    if (ready) accept(socket);
+  });
+  function accept(socket: Socket): void {
+    if (socket.destroyed) return;
     let peer: IpcPeer;
     try { peer = options.peer(); } catch { sockets.delete(socket); socket.destroy(); return; }
     let buffer = Buffer.alloc(0);
@@ -74,8 +84,7 @@ export async function startIpc(options: {
     let lookupQueue = Promise.resolve();
     let lookupPending = 0;
     let helloCompleted = false;
-    socket.on("error", () => { socket.destroy(); });
-    socket.once("close", () => { sockets.delete(socket); options.disconnect(peer); });
+    socket.once("close", () => { options.disconnect(peer); });
     const reply = (value: Response, hello = false) => {
       if (socket.destroyed) return;
       if (socket.writableLength > MAX_FRAME_BYTES) { socket.destroy(); return; }
@@ -135,7 +144,7 @@ export async function startIpc(options: {
       }
       if (buffer.length > MAX_FRAME_BYTES) socket.destroy();
     });
-  });
+  }
   try { await listen(server, options.path); }
   catch (error) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "EADDRINUSE") throw error;
@@ -156,6 +165,11 @@ export async function startIpc(options: {
   server.on("error", () => { for (const socket of sockets) socket.destroy(); });
   return {
     server,
+    activate(): void {
+      if (ready) return;
+      ready = true;
+      for (const socket of sockets) accept(socket);
+    },
     async close(): Promise<void> {
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

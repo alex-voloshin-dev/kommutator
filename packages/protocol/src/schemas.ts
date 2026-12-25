@@ -272,8 +272,7 @@ export const Notifications = {
   }),
 } as const;
 
-/** Maximum size of one JSON-RPC frame on either hop, in bytes. */
-export const MAX_FRAME_BYTES = 1_048_576;
+export { MAX_FRAME_BYTES } from "./hello.js";
 
 /** Read-only local diagnostics selector; never grants a session binding. */
 export const DaemonStatusParams = z.object({

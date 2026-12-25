@@ -9,6 +9,11 @@ export const Payload = z.object({
   session_id: z.string().min(1).max(200), cwd: z.string().max(1024).optional(),
   permission_mode: z.string().max(40).optional(), stop_hook_active: z.boolean().optional(),
 });
+// agent_type alone can also describe a root launched with --agent.
+export function isNestedClaudeHook(raw: unknown): boolean {
+  return raw !== null && typeof raw === "object" && Object.hasOwn(raw, "agent_id");
+}
+
 export function hookHello(payload: z.infer<typeof Payload>, env: NodeJS.ProcessEnv = process.env, vendor?: "codex"): Hello {
   return IpcHello.parse({
     client: "hook", protocol_version: PROTOCOL_VERSION, runtime_contract: RUNTIME_CONTRACT, pid: process.pid, ppid: process.ppid,
@@ -37,7 +42,9 @@ export interface HookPreparation { payload: unknown; observed?: ActiveClaudeRegi
 export async function prepareHook(rawEvent: string | undefined, args: string[]): Promise<HookPreparation> {
   const event = HookEvent.parse(rawEvent);
   if (args.length !== 0 && !(args.length === 2 && args[0] === "--vendor" && args[1] === "codex")) throw new Error("Invalid hook vendor");
-  const payload = Payload.parse(await readInput());
+  const input = await readInput();
+  if (!args.length && isNestedClaudeHook(input)) throw new Error("Nested Claude hook");
+  const payload = Payload.parse(input);
   if (event === "SessionStart" && args.length === 0 && process.env.KOM_PLUGIN_PROFILE === "claude-code") {
     const observed = await saveClaudeRegistration(hookHello(payload));
     return { payload, ...(observed ? { observed } : {}) };

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../src/ipc-client.js", () => ({
   IpcClient: class { call = mocks.call; close = mocks.close; }, spawnDaemon: vi.fn(),
 }));
-vi.mock("../src/plugin-daemon.js", () => ({ pluginDaemonStatus: mocks.status }));
+vi.mock("../src/plugin-daemon.js", () => ({ hookDaemonStatus: mocks.status, pluginDaemonStatus: mocks.status }));
 vi.mock("../src/plugin-conflicts.js", () => ({ pluginConflicts: async () => [] }));
 vi.mock("../src/plugin-context.js", () => ({
   activeClaudeRegistration: mocks.active, forgetClaudeRegistration: mocks.forget,

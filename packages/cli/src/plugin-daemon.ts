@@ -1,4 +1,4 @@
-import { RELEASE_VERSION, RUNTIME_CONTRACT } from "@kommutator/protocol";
+import { RELEASE_VERSION, RUNTIME_CONTRACT } from "@kommutator/protocol/hello";
 import * as z from "zod";
 import { IpcError, IpcClient, cliHello } from "./ipc-client.js";
 
@@ -69,6 +69,22 @@ export async function pluginDaemonDiagnostics(lazyStart = false, timeoutMs = 500
     return diagnostics(code === "ENOENT" || code === "ECONNREFUSED" ? "stopped" : "unavailable", undefined, probeFailure(error));
   } finally { client.close(); }
 }
+/** A hook needs the contract only. Full status schedules unrelated retirement work. */
+export async function hookDaemonStatus(): Promise<DaemonState> {
+  const client = new IpcClient({ hello: cliHello, lazyStart: false, timeoutMs: 35, retries: 0 });
+  try {
+    const value = await client.call("daemon.runtime", {}).catch(error => {
+      if (error instanceof IpcError && error.diagnostic?.phase === "ipc-request" && (error.code === -32601 || error.code === -32020)) {
+        return client.call("daemon.status");
+      }
+      throw error;
+    });
+    const observed = ObservedRuntime.safeParse(value);
+    return observed.success && observed.data.runtime_contract === expectedRuntimeContract ? "compatible" : "incompatible";
+  } catch { return "unavailable"; }
+  finally { client.close(); }
+}
+
 export async function pluginDaemonStatus(lazyStart = false, timeoutMs = 500, waitForHubMs = 0): Promise<DaemonState> {
   return (await pluginDaemonDiagnostics(lazyStart, timeoutMs, waitForHubMs)).daemon;
 }

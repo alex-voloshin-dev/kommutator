@@ -224,7 +224,7 @@ async function fixture() {
         mark("hook-input");
       });
       expect({ code: result.code, stdout: result.stdout }).toEqual({ code: 0, stdout: "" });
-      const observations = (await readHookObservations(vendorId, home)).map(({ event, outcome, at }) => ({ event, outcome, at }));
+      const observations = (await readHookObservations(vendorId, home)).map(({ event, outcome, at, phase, reason }) => ({ event, outcome, at, phase, reason }));
       return { ...result, vendorId, observations };
     },
   };

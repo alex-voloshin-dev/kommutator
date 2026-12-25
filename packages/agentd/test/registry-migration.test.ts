@@ -80,3 +80,21 @@ it("preserves schema4 owner, outbox and observation bytes when installing schema
     expect(current.db.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 6 }); current.close();
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+it("reads only the selected session and rejects a mismatched embedded identity", () => {
+  const registry = new Registry(":memory:");
+  try {
+    const session = Session.parse({ host: "host", name: "owner", vendor: "claude-code" });
+    registry.save({ key: "root", session, acked: 2, stopBlocked: false });
+    registry.db.exec("INSERT INTO sessions(local_key, record) SELECT 'other', record FROM sessions WHERE local_key='root'");
+    expect(registry.get("missing")).toBeUndefined();
+    expect(registry.get("root")).toMatchObject({ key: "root", acked: 2 });
+    expect(() => registry.get("other")).toThrow("Session key mismatch");
+    registry.save({ key: "root:�", session, acked: 0, stopBlocked: false });
+    expect(() => registry.get("root:\ud800")).toThrow("Invalid session key");
+    expect(() => registry.save({ key: "root:\ud800", session, acked: 3, stopBlocked: false })).toThrow("Invalid session key");
+    expect(registry.get("root:�")?.acked).toBe(0);
+    registry.save({ key: "root:🚀", session, acked: 1, stopBlocked: false });
+    expect(registry.get("root:🚀")?.acked).toBe(1);
+  } finally { registry.close(); }
+});

@@ -58,6 +58,7 @@ export class DaemonCore {
   lastError: string | undefined;
   private lastErrorAt: number | undefined;
   private readonly adapters: Map<Session["vendor"], Adapter>;
+  private readonly pendingStarts = new WeakSet<IpcPeer>();
   private readonly peers = new Set<IpcPeer>();
   private flushing: Promise<void> | undefined;
   private readonly outcomes = new Map<number, { result?: unknown; error?: RpcError }>();
@@ -93,6 +94,9 @@ export class DaemonCore {
   peer(): IpcPeer { const peer: IpcPeer = {}; this.peers.add(peer); return peer; }
   disconnect(peer: IpcPeer): void {
     this.peers.delete(peer);
+    if (this.pendingStarts.delete(peer) && !this.closed) {
+      void this.flush().catch(() => this.report("pending registration flush failed"));
+    }
     for (const waiter of this.operationWaiters.values()) if (waiter.peer === peer) waiter.cancel(new RpcError(-32020, "IPC peer disconnected; inspect operation status without resubmitting"));
     for (const cancel of this.registrationWaiters.get(peer) ?? []) cancel();
   }
@@ -313,7 +317,8 @@ export class DaemonCore {
       if (!vendorId || !pid || !birth) throw new RpcError(-32020, "Claude process ownership unavailable; restart this session with trusted hooks");
       await this.reconcileRetirements(record => record.session.vendor === vendor && record.pid === pid && record.processStartedAt === birth);
       this.requireOpen();
-      if (this.registry.all().some(record => record.session.vendor === vendor && record.pid === pid &&
+      const snapshot = this.registry.all();
+      if (snapshot.some(record => record.session.vendor === vendor && record.pid === pid &&
         compareProcessBirth(record.processStartedAt, birth) === "unverified")) {
         throw new RpcError(-32020, "Legacy Claude owner requires a new OS process after upgrading all hooks and MCP; use /exit, then claude --resume");
       }
@@ -327,9 +332,9 @@ export class DaemonCore {
         return latest;
       };
       const generation = hello.owner_generation ?? 0;
-      let owned = this.registry.all().filter(record => record.session.vendor === vendor && record.pid === pid && record.processStartedAt === birth);
+      let owned = snapshot.filter(record => record.session.vendor === vendor && record.pid === pid && record.processStartedAt === birth);
       let latestGeneration = validateGeneration(owned);
-      const candidates = this.registry.all().filter(record => record.session.vendor === vendor && record.session.vendor_session_id === vendorId);
+      const candidates = snapshot.filter(record => record.session.vendor === vendor && record.session.vendor_session_id === vendorId);
       const sameOwner = candidates.filter(record => record.pid === pid && record.processStartedAt === birth);
       if (sameOwner.length > 1) throw new RpcError(-32020, "ambiguous Claude process ownership");
       existing = sameOwner[0];
@@ -585,6 +590,14 @@ export class DaemonCore {
         if (record.pid !== undefined) peer.ownerPid = record.pid;
         if (record.processStartedAt !== undefined) peer.ownerBirth = record.processStartedAt;
         if (record.ownerGeneration !== undefined) peer.ownerGeneration = record.ownerGeneration;
+        // Admission is durable. Let whoami perform settlement under its own request budget.
+        if (parsed.data.vendor === "claude-code" && parsed.data.hook_event === "SessionStart" &&
+            !record.session.id && this.peers.has(peer)) {
+          this.requireOpen();
+          this.currentOwner(peer, record);
+          this.pendingStarts.add(peer);
+          return { bound: true, pending: true };
+        }
       } else if (!parsed.data.vendor_session_id && (!parsed.data.vendor || parsed.data.vendor === "other")) {
         const record = await this.register(parsed.data);
         peer.key = record.key;
@@ -747,6 +760,7 @@ export class DaemonCore {
     }
     if (method === "whoami") {
       await this.flush();
+      this.pendingStarts.delete(peer);
       const current = this.currentOwner(peer, record);
       if (!current.session.id) throw new RpcError(-32021, "session registration is pending hub connectivity");
       const topics = Results["topic.list"].parse(await this.transport.request("topic.list", { session_id: current.session.id }));

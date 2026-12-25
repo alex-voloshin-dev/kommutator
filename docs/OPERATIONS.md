@@ -304,7 +304,28 @@ observations for the intended session; missing evidence remains unknown. With ca
 `hook`, delivery waits for the next supported hook opportunity. An inbox header's `wake`
 flag records the hub's decision, not an idle turn starting or a delivery acknowledgement.
 
+## Optional MCP message length reminders
+
+Set `KOM_SEND_SOFT_LIMITS` in the MCP process environment and restart the client.
+For example, to advise on a team topic, a project topic and the dynamic project address:
+
+```sh
+export KOM_SEND_SOFT_LIMITS='{"topic:team":500,"topic:project:org/repo":800,"@project":600}'
+```
+
+The explicit address determines the rule. The smallest matching limit applies to
+a mixed audience. A confirmed, non-replayed send over that limit includes
+`length_warning` with body `length` and `limit` in UTF-16 code units. Delivery
+is unchanged. The warning contains no audience count or token estimate. The
+default is off. Use integers from 1 through 64000 and a JSON map no longer than
+16384 code units. Invalid configuration disables the entire map with a generic
+stderr warning.
+
 ## Reconcile an uncertain MCP send or ack
+
+The shim now checks the local operation journal once after an uncertain submit
+response, subject to the original owner checks. This can take up to five extra
+seconds. It issues no second send or acknowledgement.
 
 Keep the returned `operation_id`, including when the tool reports a timeout. Call
 `operation_status({ operation_id })` from the same session owner. The lookup is local;

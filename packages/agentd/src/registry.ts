@@ -29,6 +29,11 @@ export interface LocalRecord extends LocalSession {
   lastWake?: number;
   stopBlocked: boolean;
 }
+const SessionRow = z.object({ record: z.string() });
+// SQLite converts lone surrogates to replacement characters on UTF-8 binding.
+function checkKey(key: string): void {
+  if (/[\uD800-\uDFFF]/u.test(key)) throw new Error("Invalid session key");
+}
 const OutboxRow = z.object({
   id: z.number(), local_key: z.string(), method: z.string(), params: z.string(), created_at: z.number(),
   error: z.string().nullable(),
@@ -82,26 +87,36 @@ export class Registry {
     try { const result = run(); this.db.exec("COMMIT"); return result; }
     catch (error) { this.db.exec("ROLLBACK"); throw error; }
   }
-  all(): LocalRecord[] {
-    return this.db.prepare("SELECT record FROM sessions").all().map((row) => {
-      const value = LocalRecordSchema.parse(JSON.parse(z.object({ record: z.string() }).parse(row).record));
-      return {
-        key: value.key, session: value.session, acked: value.acked, stopBlocked: value.stopBlocked, lifecycleEpoch: value.lifecycleEpoch,
-        ...(value.ownerGeneration !== undefined ? { ownerGeneration: value.ownerGeneration } : {}),
-        ...(value.goneReason !== undefined ? { goneReason: value.goneReason } : {}),
-        ...(value.pid !== undefined ? { pid: value.pid } : {}),
-        ...(value.processStartedAt !== undefined ? { processStartedAt: value.processStartedAt } : {}),
-        ...(value.endpoint !== undefined ? { endpoint: value.endpoint } : {}),
-        ...(value.token !== undefined ? { token: value.token } : {}),
-        ...(value.permissionMode !== undefined ? { permissionMode: value.permissionMode } : {}),
-        ...(value.inboundPolicy !== undefined ? { inboundPolicy: value.inboundPolicy } : {}),
-        ...(value.lastWake !== undefined ? { lastWake: value.lastWake } : {}),
-      };
-    });
+  private decode(row: unknown): LocalRecord {
+    const { record } = SessionRow.parse(row);
+    const value = LocalRecordSchema.parse(JSON.parse(record));
+    return {
+      key: value.key, session: value.session, acked: value.acked, stopBlocked: value.stopBlocked, lifecycleEpoch: value.lifecycleEpoch,
+      ...(value.ownerGeneration !== undefined ? { ownerGeneration: value.ownerGeneration } : {}),
+      ...(value.goneReason !== undefined ? { goneReason: value.goneReason } : {}),
+      ...(value.pid !== undefined ? { pid: value.pid } : {}),
+      ...(value.processStartedAt !== undefined ? { processStartedAt: value.processStartedAt } : {}),
+      ...(value.endpoint !== undefined ? { endpoint: value.endpoint } : {}),
+      ...(value.token !== undefined ? { token: value.token } : {}),
+      ...(value.permissionMode !== undefined ? { permissionMode: value.permissionMode } : {}),
+      ...(value.inboundPolicy !== undefined ? { inboundPolicy: value.inboundPolicy } : {}),
+      ...(value.lastWake !== undefined ? { lastWake: value.lastWake } : {}),
+    };
   }
-  get(key: string): LocalRecord | undefined { return this.all().find((r) => r.key === key); }
+  all(): LocalRecord[] {
+    return this.db.prepare("SELECT record FROM sessions").all().map(row => this.decode(row));
+  }
+  get(key: string): LocalRecord | undefined {
+    checkKey(key);
+    const row = this.db.prepare("SELECT record FROM sessions WHERE local_key = ?").get(key);
+    if (!row) return undefined;
+    const value = this.decode(row);
+    if (value.key !== key) throw new Error("Session key mismatch");
+    return value;
+  }
   byId(id: string): LocalRecord | undefined { return this.all().find((r) => r.session.id === id); }
   save(record: LocalRecord): void {
+    checkKey(record.key);
     this.db.prepare("INSERT INTO sessions(local_key,record) VALUES(?,?) ON CONFLICT(local_key) DO UPDATE SET record=excluded.record").run(record.key, JSON.stringify(record));
   }
   enqueue(key: string, method: string, params: unknown, now: number): number {

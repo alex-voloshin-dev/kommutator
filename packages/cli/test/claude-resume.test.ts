@@ -160,6 +160,46 @@ it("looks up an operation locally without whoami or registration recovery and fe
   client.close();
 });
 
+it("reconciles a timed-out submit on its original Claude client only while the generation is unchanged", async () => {
+  await saveClaudeRegistration(hello("A"));
+  const calls: string[] = [];
+  const client = new ClaudePluginClient({
+    resolve: () => activeClaudeRegistration(process.pid, "A"), prepare: async () => {},
+    shim: () => ({ close() {}, async call(method) {
+      calls.push(method);
+      if (method === "operation.submit") throw new IpcError("timed out", undefined, { phase: "ipc-request", reason: "timeout" });
+      return { outcome: "confirmed" };
+    } }),
+    hook() { throw new Error("reconciliation must never recover registration"); },
+  });
+  await expect(client.call("operation.submit", { operation_id: "local-id" })).rejects.toThrow("timed out");
+  expect(await client.statusForSubmit("local-id")).toEqual({ outcome: "confirmed" });
+  expect(calls).toEqual(["operation.status", "operation.submit", "operation.status"]);
+  await expect(client.statusForSubmit("local-id")).rejects.toThrow("not dispatched");
+  client.close();
+});
+
+it("does not cross Claude generations to reconcile a timed-out submit", async () => {
+  await saveClaudeRegistration(hello("A"));
+  const calls: string[] = [];
+  const client = new ClaudePluginClient({
+    resolve: () => activeClaudeRegistration(process.pid, "A"), prepare: async () => {},
+    shim: () => ({ close() {}, async call(method) {
+      calls.push(method);
+      if (method === "operation.submit") throw Object.assign(new Error("write failed"), {
+        code: "EPIPE", diagnostic: { phase: "ipc-request", reason: "transport-error" },
+      });
+      return { outcome: "unknown" };
+    } }),
+    hook() { throw new Error("reconciliation must never recover registration"); },
+  });
+  await expect(client.call("operation.submit", { operation_id: "local-id" })).rejects.toThrow("write failed");
+  await saveClaudeRegistration(hello("B"));
+  await expect(client.statusForSubmit("local-id")).rejects.toThrow(/conversation changed/);
+  expect(calls).toEqual(["operation.status", "operation.submit"]);
+  client.close();
+});
+
 
 it("commits Linux authority synchronously before timers or microtasks can interrupt publication", async () => {
   if (process.platform !== "linux") return;
