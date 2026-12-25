@@ -63,7 +63,7 @@ export function readMessage(
     if (!delivery) {
       const authored = ctx.db.prepare("SELECT 1 FROM messages WHERE id = ? AND from_session = ?")
         .get(params.id, params.session_id);
-      if (!authored) throw new RpcFault(errors.notFound, "message is not in this session's inbox");
+      if (!authored) throw new RpcFault(errors.notFound, "message is not in this session's inbox. Check whoami and use the full id from inbox. A thread alone does not grant access. If needed, ask the author to address this session.");
     }
     const message = getStoredMessage(ctx, params.id);
     if (!message) throw new RpcFault(errors.notFound, "message not found");

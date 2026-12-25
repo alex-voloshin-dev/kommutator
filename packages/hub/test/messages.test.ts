@@ -436,7 +436,10 @@ describe("message routing and inbox", () => {
     for (let hop = 1; hop <= 4; hop++) {
       const sender = hop % 2 === 1 ? "b" : "a";
       const to = sender === "a" ? "b@laptop" : "a@laptop";
-      const reply = sendMessage(ctx, peer, params([to], { reply_to: parentId, thread_id: "forged-thread", hops: 0 }, sender));
+      const input = params([to], { reply_to: parentId, thread_id: "forged-thread", hops: 0 }, sender);
+      const reply = sendMessage(ctx, peer, input);
+      expect(reply.wake_suppressed).toBe(hop > 3 ? "hop-limit" : undefined);
+      expect(sendMessage(ctx, peer, input)).toEqual({ ...reply, replayed: true });
       expect(stored(reply.id)).toMatchObject({ thread_id: root.id, reply_to: parentId, hops: hop });
       parentId = reply.id;
     }
@@ -474,7 +477,21 @@ describe("message routing and inbox", () => {
     const onlyC = sendMessage(ctx, peer, params(["c@server"]));
     expect(readMessage(ctx, peer, { session_id: "a", id: first.id })).toEqual({ message: stored(first.id), state: "read" });
     expect(inbox("b", { unread_only: true }).headers.map(header => header.id)).toEqual([first.id]);
-    expect(() => readMessage(ctx, peer, { session_id: "b", id: onlyC.id })).toThrow("not in this session's inbox");
+    const rejection = (id: string) => {
+      try { readMessage(ctx, peer, { session_id: "b", id }); }
+      catch (error) {
+        expect(error).toBeInstanceOf(RpcFault);
+        const fault = error as RpcFault;
+        return { code: fault.code, message: fault.message };
+      }
+      throw new Error("read unexpectedly succeeded");
+    };
+    const inaccessible = rejection(onlyC.id);
+    expect(inaccessible).toMatchObject({ code: errors.notFound,
+      message: expect.stringMatching(/not in this session's inbox.*whoami.*full id from inbox.*ask the author/),
+    });
+    expect(rejection("missing")).toEqual(inaccessible);
+    expect(inbox("c", { unread_only: true }).headers.map(header => header.id)).toContain(onlyC.id);
     expect(readMessage(ctx, peer, { session_id: "b", id: first.id })).toEqual({ message: stored(first.id), state: "read" });
     const eventCount = events.length;
     readMessage(ctx, peer, { session_id: "b", id: first.id });

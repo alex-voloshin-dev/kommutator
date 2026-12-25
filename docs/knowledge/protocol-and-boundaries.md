@@ -47,9 +47,13 @@ current DND without allocating another sequence or marking anything read. Stop m
 recheck current DND. The adapter/scheduler are wired; a durable per-sequence ledger
 prevents duplicate wake and avoids skipping holes in the resync cursor.
 
-board.history pages newest first, at most ten versions, with an exclusive version cursor.
-RPC results above 1 MiB UTF-8 return -32011; narrow or page the query rather than accepting
-truncation. See [PROTOCOL](../PROTOCOL.md) and [DESIGN §19](../DESIGN.md#19-implementation-decisions-and-open-questions).
+board.keys pages current key names in BINARY order without bodies; fetch content and CAS
+versions through board.get with an exact key. board.history pages newest first, at most
+ten versions, with an exclusive version cursor. RPC results above 1 MiB UTF-8 return
+-32011; narrow or page the query rather than accepting truncation. message.read grants
+access only to the author or a delivery recipient; sharing a thread ID grants none.
+Unknown and inaccessible message IDs return the same recovery guidance. See
+[PROTOCOL](../PROTOCOL.md) and [DESIGN §19](../DESIGN.md#19-implementation-decisions-and-open-questions).
 
 Claude in-process resume resolves the current owner-scoped hook generation rather than the
 MCP launch environment ID. Immutable registration generations and end tombstones survive

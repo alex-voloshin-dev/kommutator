@@ -17,6 +17,16 @@ const entry = { topic: "kommutator-feedback", key: "decisions", body: "Board bod
 const selection = ["--session", "session-id", "--topic", "kommutator-feedback"];
 
 describe("board CLI", () => {
+  it("passes the exclusive board cursor and limit and prints only a key page", async () => {
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const page = { keys: ["b"], next_after_key: "b", more: true };
+    ipc.call.mockResolvedValue(page);
+    await runCommand(boardCommand, { rawArgs: ["keys", ...selection, "--after-key", "a", "--limit", "1"] });
+    expect(ipc.call).toHaveBeenCalledExactlyOnceWith("board.keys", {
+      session_id: "session-id", topic: entry.topic, after_key: "a", limit: 1,
+    });
+    expect(JSON.parse(output.mock.calls[0]![0] as string)).toEqual(page);
+  });
   it.each(["get", "list"])("%s reads validated JSON without starting a daemon", async command => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     ipc.call.mockResolvedValue({ entries: [entry] });

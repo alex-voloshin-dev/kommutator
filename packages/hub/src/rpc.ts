@@ -5,7 +5,7 @@ import { defaultId, RpcFault, type HubContext, type HubPeer } from "./context.js
 import { HubEvents } from "./events.js";
 import { hello, upsertSession, upsertSharedSession, heartbeatSession, goneSession, listSessions } from "./sessions.js";
 import { joinTopic, leaveTopic, listTopics } from "./topics.js";
-import { getBoard, putBoard, boardHistory } from "./board.js";
+import { boardKeys, getBoard, putBoard, boardHistory } from "./board.js";
 import { sendMessage } from "./routing.js";
 import { watchTopic, listInbox, readMessage, markReceipt, resyncDeliveries, resyncDeliveryPage } from "./inbox.js";
 import type { DatabaseSync } from "node:sqlite";
@@ -60,6 +60,7 @@ export function createHubRuntime(opts: HubRuntimeOptions) {
       case "topic.join": return joinTopic(ctx, peer, params(method, input));
       case "topic.leave": return leaveTopic(ctx, peer, params(method, input));
       case "topic.list": return listTopics(ctx, peer, params(method, input));
+      case "board.keys": return boardKeys(ctx, peer, params(method, input));
       case "board.get": return getBoard(ctx, peer, params(method, input));
       case "board.put": return putBoard(ctx, peer, params(method, input));
       case "board.history": return boardHistory(ctx, peer, params(method, input));

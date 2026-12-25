@@ -55,7 +55,7 @@ describe("method params", () => {
   });
 
   it("every session-scoped method requires session_id", () => {
-    for (const name of ["session.list", "message.send", "inbox.list", "message.read", "receipt.mark", "topic.join", "topic.leave", "topic.list", "board.get", "board.put", "board.history"] as const) {
+    for (const name of ["session.list", "message.send", "inbox.list", "message.read", "receipt.mark", "topic.join", "topic.leave", "topic.list", "board.keys", "board.get", "board.put", "board.history"] as const) {
       expect(Methods[name].shape, name).toHaveProperty("session_id");
     }
   });

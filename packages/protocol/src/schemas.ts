@@ -229,6 +229,10 @@ export const Methods = {
   "topic.list": z.object({ session_id: SessionId, discover: z.boolean().optional() }),
   // CLI management may explicitly select an existing live local session; the hub still
   // enforces host ownership and topic membership. Shims cannot supply session_id.
+  "board.keys": z.object({
+    session_id: SessionId, topic: TopicName, after_key: BoardKey.optional(),
+    limit: z.number().int().min(1).max(100).default(50),
+  }).strict(),
   "board.get": z.object({ session_id: SessionId, topic: TopicName, key: BoardKey.optional() }),
   "board.put": z.object({
     session_id: SessionId,

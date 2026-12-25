@@ -43,7 +43,7 @@ export interface CoreOptions {
 const ObjectParams = z.record(z.string(), z.unknown());
 const Poll = z.object({ event: z.enum(["PostToolUse", "UserPromptSubmit", "Stop"]), stop_hook_active: z.boolean().optional() });
 const REPLAY_HORIZON = 7 * 24 * 60 * 60 * 1000;
-const READ_METHODS = new Set(["session.list", "inbox.list", "message.read", "topic.list", "board.get", "board.history"]);
+const READ_METHODS = new Set(["session.list", "inbox.list", "message.read", "topic.list", "board.get", "board.keys", "board.history"]);
 const WRITE_METHODS = new Set(["message.send", "board.put", "receipt.mark", "topic.join", "topic.leave", "session.upsert", "session.gone", "session.heartbeat"]);
 
 export class DaemonCore {
@@ -639,13 +639,13 @@ export class DaemonCore {
       void this.reconcileRetirements().then(() => this.flush()).catch(() => this.report("retirement reconciliation failed"));
       return this.statusForCaller(parsed.data.caller);
     }
-    if (method === "board.get" && peer.hello.client === "cli") {
-      const params = Methods["board.get"].strict().parse(value);
+    if ((method === "board.get" || method === "board.keys") && peer.hello.client === "cli") {
+      const params = Methods[method].strict().parse(value);
       const records = this.registry.all().filter(record => record.session.id === params.session_id);
       const record = records.length === 1 ? records[0] : undefined;
       if (!record || record.session.state === "gone") throw new RpcError(-32020, "Board read requires an exact existing live local session ID");
       const epoch = record.lifecycleEpoch;
-      const result = Results["board.get"].parse(await this.transport.request("board.get", params));
+      const result = Results[method].parse(await this.transport.request(method, params));
       const current = this.registry.get(record.key);
       if (!current || current.session.id !== params.session_id || current.session.state === "gone" || current.lifecycleEpoch !== epoch) {
         throw new RpcError(-32020, "Board read session changed; select an existing live local session ID");
@@ -799,6 +799,7 @@ export class DaemonCore {
       const parsed = this.validate(method, { ...params, session_id: current.session.id });
       const response = await this.transport.request(method, parsed);
       const latest = this.currentOwner(peer, record);
+      if (method === "board.keys") return Results[method].parse(response);
       if (method === "message.read") {
         const body = Results["message.read"].parse(response);
         this.markActedIds(latest, [body.message.id]);

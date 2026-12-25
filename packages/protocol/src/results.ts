@@ -1,7 +1,7 @@
 // Result shapes for the methods whose answers clients depend on (DESIGN.md §7).
 import * as z from "zod";
 import { MessageHeader } from "./headers.js";
-import { BoardEntry, LIMITS, Notifications, RESYNC_PAGE_COUNT, MessageId, ReceiptState, SharedSourceSession, Session, SessionId, StoredMessage, TopicName } from "./schemas.js";
+import { BoardEntry, BoardKey, LIMITS, Notifications, RESYNC_PAGE_COUNT, MessageId, ReceiptState, SharedSourceSession, Session, SessionId, StoredMessage, TopicName } from "./schemas.js";
 import { Ident } from "./ident.js";
 
 export const RegisteredSharedSession = SharedSourceSession.extend({ vendor_session_id: z.never().optional(), cwd: z.never().optional(), id: SessionId, handle: z.string().min(3).max(127) })
@@ -36,6 +36,9 @@ export const Results = {
     cursor: z.number().int().nonnegative(), more: z.boolean(),
     deliveries: z.array(Notifications.deliver).max(RESYNC_PAGE_COUNT),
   }).strict(),
+  "board.keys": z.object({
+    keys: z.array(BoardKey).max(100), more: z.boolean(), next_after_key: BoardKey.nullable(),
+  }).strict().refine(page => page.next_after_key === (page.more ? page.keys.at(-1) : null)),
   "board.get": z.object({ entries: z.array(BoardEntry) }),
   "board.history": z.object({
     entries: z.array(BoardEntry), more: z.boolean(),
@@ -59,6 +62,7 @@ export const Results = {
   /** Hub's answer to message.send. */
   "message.send": z.object({
     id: MessageId,
+    wake_suppressed: z.literal("hop-limit").optional(),
     /** Per recipient session id: the delivery state the hub holds right after the send. */
     deliveries: z.record(SessionId, ReceiptState),
     /** True when this idempotency key had been seen before and nothing was created. */
@@ -68,7 +72,7 @@ export const Results = {
    *  the local outbox entry while the hub is unreachable. `queued` is not a failure and must
    *  not be retried by sending again — the entry is delivered when the hub is back. */
   "send.local": z.discriminatedUnion("status", [
-    z.object({ status: z.literal("sent"), id: MessageId, deliveries: z.record(SessionId, ReceiptState), replayed: z.boolean() }),
+    z.object({ status: z.literal("sent"), wake_suppressed: z.literal("hop-limit").optional(), id: MessageId, deliveries: z.record(SessionId, ReceiptState), replayed: z.boolean() }),
     z.object({ status: z.literal("queued"), idempotency_key: z.string(), outbox_depth: z.number().int().nonnegative() }),
   ]),
   "board.put": z.object({

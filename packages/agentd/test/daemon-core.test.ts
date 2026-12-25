@@ -1328,8 +1328,10 @@ describe("explicit CLI board reads", () => {
     expect(await core.request(manager, "board.get", { ...params, key: "missing" })).toEqual({ entries: [] });
     expect(core.registry.all()).toEqual(before);
     expect(core.registry.outbox().length).toBe(outbox);
-    expect(transport.calls.map(call => call.method)).toEqual(["board.get", "board.get"]);
+    expect(await core.request(manager, "board.keys", params)).toEqual({ keys: ["decisions"], more: false, next_after_key: null });
+    expect(transport.calls.map(call => call.method)).toEqual(["board.get", "board.get", "board.keys"]);
     await core.request(peer, "topic.leave", { name: "board-read-test" });
+    await expect(core.request(manager, "board.keys", params)).rejects.toThrow("membership");
     await expect(core.request(manager, "board.get", params)).rejects.toThrow("membership");
   });
 

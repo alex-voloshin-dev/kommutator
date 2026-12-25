@@ -29,7 +29,8 @@ mechanism if they are no longer available. Do not reconstruct tool arguments fro
 `read` takes the complete `id` from your current session's `inbox`, never `seq` or a prefix.
 Board tools take the exact joined topic name from `whoami` or `list_topics`, without adding
 `topic:` (that prefix belongs to `send` addresses). `board_get({topic})` lists entries and
-supplies existing keys/versions. If a previously listed message cannot be read, inspect
+supplies existing keys/versions. For large boards use `board_keys({topic})`. While `more`
+is true pass `next_after_key` as `after_key`. Use `board_get({topic, key})` for each needed entry. If a previously listed message cannot be read, inspect
 `whoami` and a fresh inbox; preserve the original ID/error for diagnosis rather than changing
 identity or guessing another ID. Missing tool schemas are a host-context issue, not proof
 that a mutation failed or permission to resend one.

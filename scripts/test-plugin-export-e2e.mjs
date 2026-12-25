@@ -207,6 +207,7 @@ try {
   assert.equal((await claude.call('read', { id: reply.id })).message.body, 'reply');
   for (const c of [claude, codex]) await c.call('join_topic', { name: 'qa-room' });
   await claude.call('board_put', { topic: 'qa-room', key: 'handoff', body: 'ready' });
+  assert.deepEqual(await codex.call('board_keys', { topic: 'qa-room' }), { keys: ['handoff'], more: false, next_after_key: null });
   assert.equal((await codex.call('board_get', { topic: 'qa-room' })).entries[0].body, 'ready');
   const topic = await claude.call('send', { to: 'topic:qa-room', kind: 'topic', body: 'topic message' });
   assert.equal((await codex.call('read', { id: topic.id })).message.body, 'topic message');

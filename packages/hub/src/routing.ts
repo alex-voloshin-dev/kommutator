@@ -43,6 +43,14 @@ interface MessageRow {
 interface TargetRow { target_type: Address["kind"]; target_id: string }
 interface DeliveryRow { session_id: string; state: "unread" | "read" }
 
+const MAX_WAKE_HOPS = 3;
+
+function wakeNotice(message: Pick<Message, "origin" | "kind" | "priority" | "hops">) {
+  return message.origin === "agent" && (message.kind === "dm" || message.kind === "request")
+    && message.priority === "normal" && message.hops > MAX_WAKE_HOPS
+    ? { wake_suppressed: "hop-limit" as const } : {};
+}
+
 /** Topic traffic never wakes; a human override still respects the recipient's DND. */
 export function shouldWake(
   session: Pick<Session, "wake">,
@@ -50,7 +58,7 @@ export function shouldWake(
 ): boolean {
   if (session.wake === "off" || (message.kind !== "dm" && message.kind !== "request")) return false;
   return (message.origin === "human" && message.force_wake)
-    || (message.priority !== "fyi" && message.hops <= 3);
+    || (message.priority !== "fyi" && message.hops <= MAX_WAKE_HOPS);
 }
 
 function targetsFor(ctx: HubContext, id: string): string[] {
@@ -176,7 +184,7 @@ export function sendMessage(
       if (previous.from_session !== sender.id || !matchesReplay(ctx, previous, params.message, targets)) {
         throw new RpcFault(errors.conflict, "idempotency key already used for a different message");
       }
-      return { result: Results["message.send"].parse({ id: previous.id, deliveries: deliveryStates(ctx, previous.id), replayed: true }) };
+      return { result: Results["message.send"].parse({ ...wakeNotice(previous), id: previous.id, deliveries: deliveryStates(ctx, previous.id), replayed: true }) };
     }
 
     let parent: MessageRow | undefined;
@@ -224,7 +232,7 @@ export function sendMessage(
       nextSequence.run(recipient.id);
     }
     return {
-      result: Results["message.send"].parse({ id: message.id, deliveries: deliveryStates(ctx, message.id), replayed: false }),
+      result: Results["message.send"].parse({ ...wakeNotice(message), id: message.id, deliveries: deliveryStates(ctx, message.id), replayed: false }),
       message,
       recipients,
     };
