@@ -296,3 +296,18 @@ it("rejects a wrong conversation and a stale generation without serving unread h
   expect(f.output).toEqual([]);
   expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
 }));
+
+it("leaves previews and receipts to the root even with a custom agent type", diagnosticTest(async () => {
+  const f = await fixture();
+  const root = { session_id: "fixture-conversation", cwd: f.repoA, agent_type: "reviewer" };
+  for (const event of ["PostToolUse", "Stop", "SessionEnd", "SessionStart"]) {
+    await runHook(event, [], { payload: { ...root, agent_id: "nested" } });
+  }
+  expect(f.requests).not.toHaveBeenCalled();
+  expect(f.output).toEqual([]);
+  expect(await activeClaudeRegistration(process.ppid)).toEqual(f.active);
+  expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "unread" }]);
+  await runHook("PostToolUse", [], { payload: root });
+  expect(f.output.join("")).toContain("synthetic unread hook message");
+  expect(f.hub.db.prepare("SELECT state FROM deliveries").all()).toEqual([{ state: "read" }]);
+}));

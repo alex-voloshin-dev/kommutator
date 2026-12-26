@@ -1,5 +1,8 @@
 import * as z from "zod";
 
+export { RELEASE_VERSION } from "./release.js";
+/** Maximum size of one JSON-RPC frame on either hop, in bytes. */
+export const MAX_FRAME_BYTES = 1_048_576;
 export const PROTOCOL_VERSION = 1;
 export const RUNTIME_CONTRACT = 4;
 export const Vendor = z.enum(["claude-code", "codex", "chatgpt-work", "other"]);
@@ -16,6 +19,8 @@ export const IpcHello = z.object({
   /** Caller-scoped KOM_PROJECT fallback; daemon may prefer a normalized Git remote. */
   project_key: z.string().min(1).max(300).optional(),
   vendor: Vendor.optional(),
+  /** Local scheduling hint only, never evidence of ownership. */
+  hook_event: z.literal("SessionStart").optional(),
   /**
    * The vendor's own session id. A hook always has it (`session_id` in the payload). A shim
    * reads it from the environment Claude Code gives its MCP servers (`CLAUDE_CODE_SESSION_ID`,

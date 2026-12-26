@@ -6,11 +6,11 @@ export const HELLO_PHASES = [...HELLO_IPC_PHASES, "daemon-hello", "daemon-flush"
   "project-key", "registration-result", "registry-transaction", "registry-begin", "registry-body", "registry-commit"] as const;
 type Phase = typeof HELLO_PHASES[number];
 type Event = { span: number; phase: Phase; edge: "begin" | "end" | "failure"; at_ms: number; budget_ms?: number };
-// daemon.status also schedules a retirement flush before hook hello and whoami flushes.
+// daemon.runtime is read-only. Only whoami flushes pending SessionStart.
 export const COLD_HELLO_COVERAGE = {
   "client-hello-timeout": 0, "client-connect": 2, "client-hello-wait": 2, "client-hello-receive": 2,
   "server-hello-dispatch": 2, "server-hello-reply": 2, "daemon-hello": 2,
-  "daemon-flush": 3, "process-birth": 2, "project-key": 1, "registration-result": 1,
+  "daemon-flush": 1, "process-birth": 2, "project-key": 1, "registration-result": 1,
   "registry-transaction": 2, "registry-begin": 2, "registry-body": 2, "registry-commit": 2,
 } satisfies Partial<Record<Phase, number>>;
 

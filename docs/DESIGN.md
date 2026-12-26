@@ -868,6 +868,24 @@ not declared done on the strength of a working inbox.
 
 ## 19. Implementation decisions and open questions
 
+**MCP uncertain submit lookup (2026-12-25).** A tracked MCP send or ack may lose its
+outer IPC response after local admission or hub settlement. On an `operation.submit`
+request timeout or transport loss, or an explicit `outcome: unknown` submit result,
+the shim makes at most one read-only `operation.status` call for the same generated
+operation UUID through the same pinned client. The entire lookup wait is capped at
+five seconds; a late lookup response is ignored. It never resubmits, re-resolves a
+caller, starts a daemon for lookup, changes a hook deadline or alters replay keys.
+For Claude, the wrapper retains the exact client and observed generation used for
+the dispatched submit; a changed generation or a failure before dispatch cannot
+borrow a successor's lookup authority.
+Only a validated lookup for that UUID and method can replace the unknown response:
+confirmed returns the recorded send or ack result, blocked returns the existing
+blocked guidance, and queued reports retained local work without claiming a hub
+commit. Missing, mismatched, failed or timed-out lookup leaves unknown with the UUID
+and existing manual `operation_status` guidance. A returned result is evidence of
+the status at lookup time, not proof of when the original IPC response was lost or
+when the hub committed; issue #87 still needs bounded exact-occurrence phase evidence.
+
 **Feedback 0.21.0 — reply guidance.** For normal agent DMs and requests above
 three hops, the hub reports `wake_suppressed: "hop-limit"` on acceptance and
 replay from stored depth. This describes a message rule independent of recipient
@@ -2505,3 +2523,48 @@ Manual hooks and Codex are outside this projection. Keep the 140/90 ms timers, f
 output, `packHeaders` and shown-header-only receipts unchanged. This reviewed clarification
 requires implementation qualification; it does not establish the
 cause of historical report 550. See [design](sdlc/claude-hook-activity-cwd/tech-design.md).
+
+### Hook isolation and registration work (2026-12-25)
+
+A Claude hook with a top-level agent_id belongs to a subagent or in-process
+teammate. Ignore it before lifecycle capture, retirement, IPC, inbox output or
+receipt changes. The agent_type field alone can identify a custom root agent
+and does not suppress delivery. Unmarked events retain the existing session
+tree semantics. Codex keeps its independent identity rules.
+
+Session lookups use the SQLite primary key and verify the embedded key.
+Claude generation and ownership checks may share one synchronous snapshot,
+but must refresh after any asynchronous predecessor probe. Keep both durable
+registration transactions, IPC and entrypoint deadlines unchanged.
+
+Except for SessionEnd, hooks probe daemon.runtime on the local CLI connection before binding. This avoids
+the retirement scans and background flush scheduled by full daemon.status. Fall
+back to daemon.status only on explicit unsupported-method errors from older
+daemons. Never infer compatibility from a transport error or a missing contract.
+
+SessionEnd retains full daemon.status so retirement reconciliation can flush
+a locally ended owner even when the following hook hello is rejected.
+For Claude SessionStart only, the optional hook_event hint allows ipc.hello
+to return bound/pending after durable local registration when there is no
+session ID yet. This response grants no hub identity. The subsequent whoami
+performs its existing flush and owner recheck, so SQLite admission and
+settlement need not share one IPC budget. On disconnect before whoami the
+daemon triggers a flush of the same durable outbox, including when the peer
+closed during admission. Ordinary sweeps and restart recovery still apply.
+Older daemons strip the hint. No hint changes binding or replay authority.
+
+### Optional MCP send advisory (2026-12-25)
+
+The local MCP process may read KOM_SEND_SOFT_LIMITS at startup. Apply the
+strictest configured explicit topic or @project address limit to body length
+in UTF-16 code units. Only a successful, non-replayed send may carry a
+length_warning with length and limit. Never request recipient counts, infer
+read state, reject valid sends, or change wire payloads and operation records.
+
+### Local IPC startup (2026-12-25)
+
+Retain the exclusive socket bind before opening the registry. While the daemon
+initializes, hold up to 32 early sockets without reading frames or creating peers.
+Activate them once after local startup succeeds. A failed startup closes waiting
+connections. This removes a window where a connecting CLI could have its first
+hello reset before a core existed. Client deadlines and retry rules stay unchanged.

@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:net";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { pluginDaemonDiagnostics, pluginDaemonStatus, requirePluginDaemon, requirePluginDaemonForLookup } from "../src/plugin-daemon.js";
+import { hookDaemonStatus, pluginDaemonDiagnostics, pluginDaemonStatus, requirePluginDaemon, requirePluginDaemonForLookup } from "../src/plugin-daemon.js";
 import { PrivateSetup } from "../src/setup.js";
 import { RELEASE_VERSION } from "@kommutator/protocol";
 let home: string;
@@ -11,7 +11,7 @@ let server: Server | undefined;
 const oldHome = process.env.KOM_HOME;
 beforeEach(async () => { home = await mkdtemp(join(tmpdir(), "kom-contract-")); process.env.KOM_HOME = home; });
 afterEach(async () => { if (server) await new Promise<void>(resolve => server!.close(() => resolve())); server = undefined; await rm(home, { recursive: true, force: true }); if (oldHome === undefined) delete process.env.KOM_HOME; else process.env.KOM_HOME = oldHome; });
-async function daemon(status: unknown) {
+async function daemon(status: unknown, runtimeError?: number) {
   const methods: string[] = [];
   server = createServer(socket => {
     let buffer = "";
@@ -21,6 +21,10 @@ async function daemon(status: unknown) {
       while ((end = buffer.indexOf("\n")) >= 0) {
         const request = JSON.parse(buffer.slice(0,end)); buffer = buffer.slice(end + 1);
         methods.push(request.method);
+        if (request.method === "daemon.runtime" && runtimeError !== undefined) {
+          socket.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: runtimeError, message: "rejected" } }) + "\n");
+          continue;
+        }
         socket.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: ["daemon.status", "daemon.runtime"].includes(request.method) ? (typeof status === "function" ? status() : status) : { bound: false } }) + "\n");
       }
     });
@@ -28,6 +32,26 @@ async function daemon(status: unknown) {
   await new Promise<void>(resolve => server!.listen(join(home, "agentd.sock"), resolve));
   return methods;
 }
+it.each([-32601, -32020])("falls back to status once for legacy hook runtime rejection %i", async code => {
+  const calls = await daemon({ runtime_contract: 4 }, code);
+  expect(await hookDaemonStatus()).toBe("compatible");
+  expect(calls).toEqual(["ipc.hello", "daemon.runtime", "daemon.status"]);
+});
+
+it.each([
+  [4, "compatible"], [5, "incompatible"], ["4", "incompatible"],
+] as const)("uses only the hook runtime probe for contract %j", async (runtime_contract, state) => {
+  const calls = await daemon({ runtime_contract });
+  expect(await hookDaemonStatus()).toBe(state);
+  expect(calls).toEqual(["ipc.hello", "daemon.runtime"]);
+});
+
+it("does not hide a hook runtime failure behind a compatible status response", async () => {
+  const calls = await daemon({ runtime_contract: 4 }, -32031);
+  expect(await hookDaemonStatus()).toBe("unavailable");
+  expect(calls).toEqual(["ipc.hello", "daemon.runtime"]);
+});
+
 it("reports stopped without starting a daemon", async () => { expect(await pluginDaemonStatus()).toBe("stopped"); });
 it("rejects a legacy daemon without shutdown or session registration", async () => {
   const calls = await daemon({ daemon: { version: "0.0.0" } });

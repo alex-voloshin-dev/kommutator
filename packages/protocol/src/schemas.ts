@@ -6,37 +6,16 @@ import { Ident } from "./ident.js";
 import { AddressError, parseAddress } from "./address.js";
 import { IpcHello, Vendor } from "./hello.js";
 
+import { MessageKind, Priority, ReceiptState, MessageId, LIMITS } from "./header-fields.js";
+export { MessageKind, Priority, ReceiptState, MessageId, LIMITS } from "./header-fields.js";
 export { Vendor } from "./hello.js";
 export const SessionState = z.enum(["active", "idle", "gone", "unknown"]);
 export const Capability = z.enum(["native", "hook", "none"]);
-export const MessageKind = z.enum(["dm", "topic", "broadcast", "request"]);
-export const Priority = z.enum(["normal", "fyi"]);
 export const Origin = z.enum(["agent", "human"]);
-export const ReceiptState = z.enum(["unread", "read"]);
 
-// Limits (characters, i.e. JS string length — not bytes). Enforced on both the
-// write methods and the records they produce.
 export const RESYNC_PAGE_BYTES = 512 * 1024;
 export const RESYNC_PAGE_COUNT = 32;
 export const RESYNC_PAGE_CAPABILITY = "resync-page-v1";
-
-export const LIMITS = {
-  statusLine: 200,
-  subject: 200,
-  body: 64_000,
-  boardKey: 120,
-  boardBody: 16_384,
-  topicName: 120,
-  recipients: 20,
-  receiptIds: 200,
-  listLimit: 200,
-  /** Characters of the body's first line shown in a header. */
-  preview: 200,
-  /** Headers injected per hook invocation. */
-  headersPerInjection: 5,
-  /** Characters of injected text per hook invocation, trailer included (vendor cap is 10,000). */
-  injectionBudget: 4_000,
-} as const;
 
 export const TopicName = z.string().min(1).max(LIMITS.topicName)
   .describe("Topic name. New ad-hoc topics use hyphens between words and contain no whitespace; legacy names remain readable.");
@@ -45,7 +24,6 @@ export const NewTopicName = TopicName.refine((name) => !/[\s\p{White_Space}]/u.t
 export const BoardKey = z.string().min(1).max(LIMITS.boardKey);
 export const BoardBody = z.string().max(LIMITS.boardBody);
 export const SessionId = z.string().min(1).max(64);
-export const MessageId = z.string().min(1).max(64);
 
 export const Session = z.object({
   id: SessionId.optional(), // assigned by the hub on first upsert
@@ -272,8 +250,7 @@ export const Notifications = {
   }),
 } as const;
 
-/** Maximum size of one JSON-RPC frame on either hop, in bytes. */
-export const MAX_FRAME_BYTES = 1_048_576;
+export { MAX_FRAME_BYTES } from "./hello.js";
 
 /** Read-only local diagnostics selector; never grants a session binding. */
 export const DaemonStatusParams = z.object({

@@ -1,7 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/hello.ts", "src/experimental-native.ts"],
+  entry: ["src/index.ts", "src/hello.ts", "src/headers.ts", "src/experimental-native.ts"],
   format: ["esm"],
   target: "node26",
   dts: true,

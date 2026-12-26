@@ -2296,3 +2296,24 @@ it("rejects a predecessor retired during its probe without superseding the curre
   expect(core.registry.get(active.peer.key!)?.session.state).toBe("active");
   expect(core.registry.get(prior.peer.key!)?.session.state).toBe("gone");
 });
+
+it.each(["whoami", "disconnect", "early disconnect"])("settles one durable cold Claude registration on %s", async mode => {
+  const { core, transport } = await fixture();
+  const peer = core.peer();
+  const hello = core.request(peer, "ipc.hello", { client: "hook", protocol_version: 1, runtime_contract: 4,
+    pid: 1000, ppid: 55, vendor: "claude-code", vendor_session_id: "cold", cwd: "/repo", hook_event: "SessionStart" });
+  if (mode === "early disconnect") core.disconnect(peer);
+  const result = await hello;
+  if (mode !== "early disconnect") {
+    expect(result).toEqual({ bound: true, pending: true });
+    expect(core.registry.outbox().map(entry => entry.method)).toEqual(["session.upsert"]);
+    expect(transport.calls).toHaveLength(0);
+    if (mode === "whoami") {
+      expect(Identity.parse(await core.request(peer, "whoami", {})).session.vendor_session_id).toBe("cold");
+    }
+    core.disconnect(peer);
+  }
+  await expect.poll(() => core.registry.outbox().length).toBe(0);
+  expect(transport.calls.filter(call => call.method === "session.upsert")).toHaveLength(1);
+  expect(core.registry.all()[0]?.session.id).toBeTruthy();
+});

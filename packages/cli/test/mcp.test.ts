@@ -4,6 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer, McpLifecycle, registerSetupTools } from "../src/mcp.js";
 import { ClaudeStatusClient } from "../src/claude-status.js";
+import { IpcError } from "../src/ipc-client.js";
 import type { RpcClient } from "../src/ipc-client.js";
 
 const close: (() => Promise<void>)[] = [];
@@ -23,6 +24,87 @@ async function setup(fail = false, diagnostics?: RpcClient) {
   close.push(() => client.close(), () => server.close());
   return { client, calls };
 }
+
+async function setupRpc(rpc: RpcClient) {
+  const server = createMcpServer(rpc);
+  const client = new Client({ name: "claude-code", version: "test" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  close.push(() => client.close(), () => server.close());
+  return client;
+}
+
+it("reconciles a lost submit response through one local lookup without a second mutation", async () => {
+  const calls: string[] = [];
+  const client = await setupRpc({ close() {}, async call(method, params) {
+    calls.push(method);
+    if (method === "operation.submit") throw new IpcError("response lost", undefined, { phase: "ipc-request", reason: "timeout" });
+    return { operation_id: params?.operation_id, method: "message.send", outcome: "confirmed",
+      created_at: 1, observed_at: 2, result: { id: "message-1", deliveries: {}, replayed: false } };
+  } });
+  const reply = await client.callTool({ name: "send", arguments: { to: "reader@host", body: "hello" } });
+  expect(reply.isError).not.toBe(true);
+  const body = reply.content[0];
+  if (body?.type !== "text") throw new Error("expected text result");
+  expect(JSON.parse(body.text)).toMatchObject({ status: "sent", id: "message-1", operation_id: expect.any(String) });
+  expect(calls).toEqual(["operation.submit", "operation.status"]);
+});
+
+it("preserves compact send evidence and confirmed ack counts from a reconciled lookup", async () => {
+  for (const [tool, arguments_, method, result] of [
+    ["send", { to: "reader@host", body: "hello" }, "message.send",
+      { id: "message-1", replayed: false, deliveries_omitted: true, wake_suppressed: "hop-limit" }],
+    ["ack", { ids: ["message-1"] }, "receipt.mark",
+      { ok: true, counts: { requested: 1, matched: 1, marked_read: 1, already_read: 0, unmatched: 0 } }],
+  ] as const) {
+    const calls: string[] = [];
+    const client = await setupRpc({ close() {}, async call(rpcMethod, params) {
+      calls.push(rpcMethod);
+      if (rpcMethod === "operation.submit") throw new IpcError("response lost", undefined, { phase: "ipc-request", reason: "timeout" });
+      return { operation_id: params?.operation_id, method, outcome: "confirmed", created_at: 1, observed_at: 2, result };
+    } });
+    const reply = await client.callTool({ name: tool, arguments: arguments_ });
+    expect(reply.isError).not.toBe(true);
+    const body = reply.content[0];
+    if (body?.type !== "text") throw new Error("expected text result");
+    expect(JSON.parse(body.text)).toMatchObject({ ...result, ...(method === "message.send" ? { status: "sent" } : {}), operation_id: expect.any(String) });
+    expect(calls).toEqual(["operation.submit", "operation.status"]);
+  }
+});
+
+it("reports queued work when processing has not settled by lookup, without resubmission", async () => {
+  const calls: string[] = [];
+  const client = await setupRpc({ close() {}, async call(method, params) {
+    calls.push(method);
+    if (method === "operation.submit") return { operation_id: params?.operation_id, outcome: "unknown" };
+    return { operation_id: params?.operation_id, method: "receipt.mark", outcome: "queued", created_at: 1, observed_at: 2 };
+  } });
+  const reply = await client.callTool({ name: "ack", arguments: { ids: ["message-1"] } });
+  expect(reply.isError).not.toBe(true);
+  const body = reply.content[0];
+  if (body?.type !== "text") throw new Error("expected text result");
+  expect(JSON.parse(body.text)).toMatchObject({ outcome: "queued", guidance: expect.stringContaining("do not resend") });
+  expect(calls).toEqual(["operation.submit", "operation.status"]);
+});
+
+it("keeps unknown when lookup evidence belongs to another operation", async () => {
+  const calls: string[] = [];
+  const client = await setupRpc({ close() {}, async call(method) {
+    calls.push(method);
+    if (method === "operation.submit") throw Object.assign(new Error("response lost"), {
+      code: "ECONNRESET", diagnostic: { phase: "ipc-request", reason: "transport-error" },
+    });
+    return { operation_id: "00000000-0000-4000-8000-000000000000", method: "message.send", outcome: "confirmed",
+      created_at: 1, observed_at: 2, result: { id: "message-1", deliveries: {}, replayed: false } };
+  } });
+  const reply = await client.callTool({ name: "send", arguments: { to: "reader@host", body: "hello" } });
+  expect(reply.isError).toBe(true);
+  const body = reply.content[0];
+  if (body?.type !== "text") throw new Error("expected text result");
+  expect(JSON.parse(body.text)).toMatchObject({ outcome: "unknown", operation_id: expect.any(String) });
+  expect(calls).toEqual(["operation.submit", "operation.status"]);
+});
 
 describe("MCP tool surface", () => {
   it("exposes all sixteen real SDK tools and the peer-message etiquette", async () => {

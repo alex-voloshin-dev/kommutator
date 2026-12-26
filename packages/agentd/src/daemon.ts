@@ -33,7 +33,7 @@ export async function startDaemon(options: DaemonOptions = {}) {
   };
   let core: DaemonCore | undefined;
   const ipc = await startIpc({
-    path: paths.ipc,
+    path: paths.ipc, deferAccept: true,
     ...(options.helloObserver ? { helloObserver: options.helloObserver } : {}),
     peer: () => { if (!core) throw new Error("daemon is starting"); return core.peer(); },
     disconnect: (peer) => core?.disconnect(peer),
@@ -59,6 +59,7 @@ export async function startDaemon(options: DaemonOptions = {}) {
     await chmod(paths.stateDb, 0o600);
     await core.start();
     await writeFile(paths.daemonInfo, JSON.stringify({ pid: process.pid, version: RELEASE_VERSION, started_at: new Date().toISOString(), endpoint: paths.ipc }) + "\n", { mode: 0o600 });
+    ipc.activate();
     let sweeping = false;
     sweep = setInterval(() => {
       if (sweeping || !core || stopped) return;

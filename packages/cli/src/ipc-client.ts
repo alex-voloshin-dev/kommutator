@@ -1,12 +1,12 @@
 import { beginHelloPhase, type HelloObserver, type HelloPhaseEnd } from "@kommutator/agentd/hello-observer";
 import { connect, type Socket } from "node:net";
 import { spawn } from "node:child_process";
-import { MAX_FRAME_BYTES, Methods, PROTOCOL_VERSION, RUNTIME_CONTRACT } from "@kommutator/protocol";
+import { MAX_FRAME_BYTES, IpcHello, PROTOCOL_VERSION, RUNTIME_CONTRACT } from "@kommutator/protocol/hello";
 import { pathsFor } from "@kommutator/agentd/paths";
 import * as z from "zod";
 import { isCodexClient } from "./codex.js";
 
-export type Hello = z.input<typeof Methods["ipc.hello"]>;
+export type Hello = z.input<typeof IpcHello>;
 export interface RpcClient {
   call(method: string, params?: Record<string, unknown>): Promise<unknown>;
   close(): void;
@@ -20,6 +20,13 @@ export interface IpcDiagnostic {
 }
 export class IpcError extends Error {
   constructor(message: string, readonly code?: number, readonly diagnostic?: IpcDiagnostic) { super(message); }
+}
+
+export function isUncertainIpcRequest(error: unknown): boolean {
+  if (!(error instanceof Error) || !("diagnostic" in error)) return false;
+  const diagnostic = error.diagnostic;
+  return diagnostic !== null && typeof diagnostic === "object" && "phase" in diagnostic && "reason" in diagnostic &&
+    diagnostic.phase === "ipc-request" && (diagnostic.reason === "timeout" || diagnostic.reason === "transport-error");
 }
 
 const Reply = z.object({ jsonrpc: z.literal("2.0"), id: z.number().int(),
@@ -48,7 +55,7 @@ export function shimHello(clientInfo?: { name: string; version?: string }): Hell
   const codex = isCodexClient(clientInfo);
   const claude = !codex && /claude/i.test(clientInfo?.name ?? "");
   const vendorId = claude ? process.env.CLAUDE_CODE_SESSION_ID : undefined;
-  return Methods["ipc.hello"].parse({
+  return IpcHello.parse({
     client: "shim", protocol_version: PROTOCOL_VERSION, runtime_contract: RUNTIME_CONTRACT, pid: process.pid, ppid: claude ? claudeOwnerPid() : process.ppid,
     cwd: process.cwd(), vendor: codex ? "codex" : claude ? "claude-code" : "other",
     ...(vendorId ? { vendor_session_id: vendorId } : {}),
@@ -59,7 +66,7 @@ export function shimHello(clientInfo?: { name: string; version?: string }): Hell
 }
 
 export function cliHello(): Hello {
-  return Methods["ipc.hello"].parse({ client: "cli", protocol_version: PROTOCOL_VERSION, pid: process.pid, ppid: process.ppid, cwd: process.cwd(),
+  return IpcHello.parse({ client: "cli", protocol_version: PROTOCOL_VERSION, pid: process.pid, ppid: process.ppid, cwd: process.cwd(),
     ...(process.env.KOM_PROJECT ? { project_key: process.env.KOM_PROJECT } : {}),
   });
 }
@@ -182,7 +189,9 @@ export class IpcClient implements RpcClient {
       this.cancelOpening = () => { clearTimeout(timer); this.cancelOpening = undefined; socket.destroy(); reject(new IpcError("IPC client closed")); };
       socket.once("connect", () => { established = true; clearTimeout(timer); this.cancelOpening = undefined; resolve(); });
       socket.on("error", (error) => {
-        clearTimeout(timer); this.cancelOpening = undefined;
+        clearTimeout(timer);
+        if (this.socket !== socket) return;
+        this.cancelOpening = undefined;
         // Preserve the original OS error and code; attach only local fixed phase metadata.
         Object.assign(error, { diagnostic: { phase: transportPhase(), reason: "transport-error" } satisfies IpcDiagnostic });
         reject(error); if (this.socket === socket) this.disconnect(error);
@@ -239,7 +248,12 @@ export class IpcClient implements RpcClient {
         reject(new IpcError("Daemon request timed out; delivery state may be uncertain; do not resend blindly", undefined, { phase, reason: "timeout" }));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer, phase, ...(observed ? { helloPhase: observed } : {}) });
-      socket.write(frame, (error) => { if (error) this.disconnect(error); });
+      socket.write(frame, (error) => {
+        if (error && this.socket === socket) {
+          Object.assign(error, { diagnostic: { phase, reason: "transport-error" } satisfies IpcDiagnostic });
+          this.disconnect(error);
+        }
+      });
     });
   }
 }

@@ -96,10 +96,10 @@ it.each(["complete", "client-observer-missing", "wrappers-missing", "project-wra
     const cli = new IpcClient({ ...observer, endpoint: daemon.paths.ipc, timeoutMs: 500,
       hello: () => ({ client: "cli", protocol_version: 1, pid: process.pid }) });
     const hook = new IpcClient({ ...observer, endpoint: daemon.paths.ipc, timeoutMs: 500,
-      hello: () => ({ client: "hook", protocol_version: 1, runtime_contract: 4, pid: process.pid,
+      hello: () => ({ client: "hook", hook_event: "SessionStart", protocol_version: 1, runtime_contract: 4, pid: process.pid,
         ppid: process.ppid, vendor: "claude-code", vendor_session_id: "fixture-conversation", cwd: home }) });
     try {
-      await cli.call("daemon.status");
+      await cli.call("daemon.runtime", {});
       await hook.call("whoami");
       const snapshot = trace.snapshot(COLD_HELLO_COVERAGE);
       expect(snapshot.coverage.complete, JSON.stringify(snapshot.coverage)).toBe(mode === "complete");
@@ -107,10 +107,12 @@ it.each(["complete", "client-observer-missing", "wrappers-missing", "project-wra
         expect(snapshot.clock_domain).toBe("fixture-process-monotonic");
         const start = snapshot.events.findIndex(event => event.phase === "registration-result" && event.edge === "begin");
         const committed = snapshot.events.findIndex((event, index) => index > start && event.phase === "registry-commit" && event.edge === "end");
-        const reply = snapshot.events.findIndex((event, index) => index > committed && event.phase === "server-hello-reply" && event.edge === "end");
+        const admission = snapshot.events.findIndex(event => event.phase === "registry-commit" && event.edge === "end");
+        expect(admission).toBeGreaterThan(-1);
+        const reply = snapshot.events.findIndex((event, index) => index > admission && event.phase === "server-hello-reply" && event.edge === "end");
         const receive = snapshot.events.findIndex((event, index) => index > reply && event.phase === "client-hello-receive" && event.edge === "end");
         expect(start).toBeGreaterThan(-1); expect(committed).toBeGreaterThan(start);
-        expect(reply).toBeGreaterThan(committed); expect(receive).toBeGreaterThan(reply);
+        expect(reply).toBeGreaterThan(-1); expect(receive).toBeGreaterThan(reply); expect(start).toBeGreaterThan(receive);
       }
     } finally {
       cli.close(); hook.close(); restore(); await daemon.close(); hub.close(); await rm(home, { recursive: true, force: true });

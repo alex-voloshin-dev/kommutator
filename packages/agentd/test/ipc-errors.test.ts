@@ -160,3 +160,35 @@ it("drops queued lookup dispatches when their socket closes", async () => {
   await new Promise(resolve => setTimeout(resolve, 10));
   expect(lookups).toBe(1);
 });
+
+it.each([true, false])("holds an early hello until startup completes, success=%s", async success => {
+  const home = await mkdtemp(join(tmpdir(), "kom-early-hello-"));
+  cleanup.push(() => rm(home, { recursive: true, force: true }));
+  const path = join(home, "agentd.sock");
+  let peers = 0;
+  const methods: string[] = [];
+  const ipc = await startIpc({ path, deferAccept: true, peer() { peers++; return {}; },
+    disconnect() {}, async request(_peer, method) { methods.push(method); return { bound: false }; } });
+  if (success) cleanup.push(ipc.close);
+  const accepted = once(ipc.server, "connection");
+  const client = connect(path);
+  cleanup.push(() => { client.destroy(); });
+  client.on("error", () => { /* A failed startup may reset buffered input. */ });
+  client.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ipc.hello", params: {} }) + "\n");
+  await accepted;
+  expect(peers).toBe(0);
+  expect(methods).toEqual([]);
+  if (success) {
+    const response = once(client, "data");
+    ipc.activate();
+    ipc.activate();
+    expect(JSON.parse(String((await response)[0]))).toMatchObject({ id: 1, result: { bound: false } });
+    expect(peers).toBe(1);
+    expect(methods).toEqual(["ipc.hello"]);
+  } else {
+    const closed = new Promise<void>(resolve => client.once("close", () => resolve()));
+    await ipc.close();
+    await closed;
+    expect(peers).toBe(0);
+  }
+});
